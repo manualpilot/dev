@@ -1,0 +1,195 @@
+import { test as base, expect, type Page } from "@playwright/test";
+
+export { expect };
+
+type PanelName = "Left panel" | "Right panel" | "Bottom panel";
+/** The parts of the page that have tabs. */
+type TabArea = "Main section" | "Bottom panel";
+type Side = "left" | "right";
+type Edge = "top" | "bottom" | Side;
+type MenuName = "File" | "Help";
+
+/** Finds and drives the panels of the application frame (src/web/layout/Workbench.tsx). */
+export class Workbench {
+  constructor(private readonly page: Page) {}
+
+  panel(name: PanelName) {
+    return this.page.getByRole("region", { name });
+  }
+
+  /** The fixed bar on an edge of the page. */
+  bar(edge: Edge) {
+    if (edge === "top") return this.page.getByRole("banner");
+    if (edge === "bottom") return this.page.getByRole("contentinfo");
+    return this.page.locator(`.edge-bar[data-side="${edge}"]`);
+  }
+
+  /** The name of a menu in the top bar, which opens it. */
+  menuButton(name: MenuName) {
+    return this.bar("top").getByRole("menuitem", { name });
+  }
+
+  /** The items of a menu in the top bar while it is open. */
+  menuItems(name: MenuName) {
+    return this.page.getByRole("menu", { name }).getByRole("menuitem");
+  }
+
+  /** The tab for one of the main section's views, counting from 1. */
+  mainTab(view: number) {
+    return this.page.getByRole("main").getByRole("tab", { name: `Main view ${view}` });
+  }
+
+  /** The tab for one of the bottom panel's views, counting from 1. */
+  bottomTab(view: number) {
+    return this.panel("Bottom panel").getByRole("tab", { name: `Bottom view ${view}` });
+  }
+
+  /** The open tabs, from left to right. */
+  tabs(area: TabArea) {
+    return this.area(area).getByRole("tab");
+  }
+
+  /** The button on a tab that closes it, for one of the area's views, counting from 1. */
+  closeTabButton(area: TabArea, view: number) {
+    const title = area === "Main section" ? "Main view" : "Bottom view";
+    return this.area(area).getByRole("button", { name: `Close ${title} ${view}` });
+  }
+
+  /** What the area shows below its tabs. */
+  view(area: TabArea) {
+    return this.area(area).locator(".view-tabs-body");
+  }
+
+  newTabButton(area: TabArea) {
+    return this.area(area).getByRole("button", { name: "New tab" });
+  }
+
+  /**
+   * Presses the mouse on a tab and moves it to the middle of another one, or as far past that as given in
+   * pixels. The caller releases it. Both tabs are positions in the row, counting from 0.
+   */
+  async dragTab(area: TabArea, from: number, to: number, past = 0) {
+    await this.settle();
+    const start = await this.tabs(area).nth(from).boundingBox();
+    const end = await this.tabs(area).nth(to).boundingBox();
+    if (!start || !end) throw new Error("the tabs are not visible");
+    await this.page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+    await this.page.mouse.down();
+    await this.page.mouse.move(end.x + end.width / 2 + past, end.y + end.height / 2, { steps: 5 });
+  }
+
+  /**
+   * Presses the mouse on a tab and moves it to the middle of a tab in the other area, or as far below that
+   * as given in pixels. The caller releases it. Both tabs are positions in their row, counting from 0.
+   */
+  async dragTabOver(from: TabArea, fromIndex: number, toIndex: number, below = 0) {
+    const to = from === "Main section" ? "Bottom panel" : "Main section";
+    await this.settle();
+    const start = await this.tabs(from).nth(fromIndex).boundingBox();
+    const end = await this.tabs(to).nth(toIndex).boundingBox();
+    if (!start || !end) throw new Error("the tabs are not visible");
+    await this.page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+    await this.page.mouse.down();
+    await this.page.mouse.move(end.x + end.width / 2, end.y + end.height / 2 + below, { steps: 5 });
+  }
+
+  /** Waits for tabs and icons that still slide after a drop, which are not where they are going to be. */
+  private async settle() {
+    await this.page.evaluate(async () => {
+      const items = [...document.querySelectorAll("[data-view]")];
+      await Promise.allSettled(items.flatMap((item) => item.getAnimations().map(({ finished }) => finished)));
+    });
+  }
+
+  private area(area: TabArea) {
+    return area === "Main section" ? this.page.getByRole("main") : this.panel(area);
+  }
+
+  /** The icon for one of a side panel's views, counting from 1. */
+  icon(name: "Left panel" | "Right panel", view: number) {
+    return this.page.getByRole("button", { name: `${name.replace("panel", "view")} ${view}` });
+  }
+
+  /** The icons in the bar on a side, from top to bottom. */
+  icons(side: Side) {
+    return this.bar(side).getByRole("button");
+  }
+
+  /**
+   * Presses the mouse on an icon and moves it to the middle of another one, or as far from that as given in
+   * pixels. The caller releases it. Both icons are positions in their bar, counting from 0.
+   */
+  async dragIcon(from: [Side, number], to: [Side, number], offset = { x: 0, y: 0 }) {
+    await this.settle();
+    const start = await this.icons(from[0]).nth(from[1]).boundingBox();
+    const end = await this.icons(to[0]).nth(to[1]).boundingBox();
+    if (!start || !end) throw new Error("the icons are not visible");
+    await this.page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+    await this.page.mouse.down();
+    await this.page.mouse.move(end.x + end.width / 2 + offset.x, end.y + end.height / 2 + offset.y, {
+      steps: 5,
+    });
+  }
+
+  /** The button that closes the panel. For a side panel, that is as long as it is on its first view. */
+  closeButton(name: PanelName) {
+    if (name !== "Bottom panel") return this.icon(name, 1);
+    return this.panel(name).getByRole("button", { name: "Close bottom panel" });
+  }
+
+  /** The button that opens the panel. For a side panel, that is on its first view. */
+  openButton(name: PanelName) {
+    if (name !== "Bottom panel") return this.icon(name, 1);
+    return this.page.getByRole("main").getByRole("button", { name: "Open bottom panel" });
+  }
+
+  handle(name: PanelName) {
+    return this.page.getByRole("separator", { name: `Resize ${name.toLowerCase()}` });
+  }
+
+  /** The panel's size along the axis it resizes on, in whole pixels. */
+  async size(name: PanelName) {
+    const box = await this.panel(name).boundingBox();
+    if (!box) throw new Error(`${name} is not visible`);
+    return Math.round(name === "Bottom panel" ? box.height : box.width);
+  }
+
+  /** Drags the panel's edge by a number of pixels: positive is right or down. */
+  async drag(name: PanelName, distance: number) {
+    const box = await this.handle(name).boundingBox();
+    if (!box) throw new Error(`the edge of ${name} is not visible`);
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const [toX, toY] = name === "Bottom panel" ? [x, y + distance] : [x + distance, y];
+    await this.page.mouse.move(x, y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(toX, toY, { steps: 5 });
+    await this.page.mouse.up();
+  }
+}
+
+interface Fixtures {
+  workbench: Workbench;
+  failOnPageErrors: undefined;
+}
+
+export const test = base.extend<Fixtures>({
+  workbench: async ({ page }, use) => use(new Workbench(page)),
+
+  // Runs for every test: an uncaught exception or a console.error in the page fails it.
+  failOnPageErrors: [
+    async ({ page }, use) => {
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
+      page.on("console", (message) => {
+        // Chromium logs failed requests itself; tests that fail them on purpose assert on the UI.
+        if (message.type() === "error" && !message.text().startsWith("Failed to load resource")) {
+          errors.push(message.text());
+        }
+      });
+      await use(undefined);
+      expect(errors, "errors in the page").toEqual([]);
+    },
+    { auto: true },
+  ],
+});

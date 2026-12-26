@@ -1,0 +1,97 @@
+.workbench {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+/* The bars on the top and bottom edges; those on the sides are in EdgeBar.css. */
+.workbench-header,
+.workbench-footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px;
+  border: 0 solid var(--mantine-color-default-border);
+}
+
+.workbench-header {
+  /* The same as above and below the menus. */
+  padding: 0 4px;
+  border-bottom-width: 1px;
+}
+
+.workbench-footer {
+  border-top-width: 1px;
+}
+
+/* Everything between the top and bottom bars. */
+.workbench-middle {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.workbench-columns {
+  flex: 1;
+  min-width: 0;
+}
+
+.workbench-main {
+  position: relative;
+  height: 100%;
+  overflow: auto;
+}
+
+/* Floats over the content of the main section while the bottom panel is closed. */
+.workbench-reopen {
+  position: absolute;
+  z-index: 1;
+  right: 4px;
+  bottom: 4px;
+}
+
+/* Panes only clip; their content scrolls on its own. */
+.workbench-pane {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* A collapsed panel stays mounted, so take its content out of the tab order. */
+.workbench-pane[data-collapsed] {
+  visibility: hidden;
+}
+
+.workbench-handle {
+  transition: background-color 100ms ease;
+}
+
+/* Next to a closed panel the line would double the border of the bar. It can still be dragged open. */
+.workbench-pane[data-collapsed] + .workbench-handle,
+.workbench-handle:has(+ .workbench-pane[data-collapsed]) {
+  background-color: transparent;
+}
+
+.workbench-pane ~ .workbench-handle:hover,
+.workbench-pane ~ .workbench-handle:focus-visible,
+.workbench-pane ~ .workbench-handle[data-active] {
+  background-color: var(--mantine-primary-color-filled);
+}
+
+/* The edge of a side panel without any views, which has nothing to open. */
+.workbench-handle[data-disabled] {
+  visibility: hidden;
+}
+
+/* The line is 1px wide; this widens the area that can be grabbed. */
+.workbench-handle::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0 -4px;
+}
+
+.workbench-handle[data-orientation="vertical"]::before {
+  inset: -4px 0;
+}

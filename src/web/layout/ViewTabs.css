@@ -1,0 +1,124 @@
+.view-tabs {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.view-tabs-header {
+  flex: none;
+  display: flex;
+  height: 36px;
+}
+
+/*
+ * The line below the row is drawn in pieces, by each tab and by what comes after them. The active tab
+ * leaves its piece out, so that it opens into the view below.
+ */
+.view-tabs-tab,
+.view-tabs-rest {
+  border: 0 solid var(--mantine-color-default-border);
+  border-bottom-width: 1px;
+}
+
+.view-tabs-header [role="tablist"] {
+  min-width: 0;
+  /* One row that scrolls sideways: on a second one, not every tab would be next to the view. */
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+/* Mantine's own line, which runs on under the active tab. */
+.view-tabs-header [role="tablist"]::before {
+  display: none;
+}
+
+.view-tabs-tab {
+  position: relative;
+  flex: none;
+  display: flex;
+  border-right-width: 1px;
+}
+
+.view-tabs-tab[data-active] {
+  border-bottom-color: transparent;
+}
+
+/* The tabs that make way for a dragged one. After the drop they only finish a slide to where they are. */
+[data-dragging] > .view-tabs-tab:not([data-dragged]) {
+  /* On top of the gap, which they slide over. */
+  z-index: 1;
+  transition: transform 120ms ease;
+}
+
+/* The gap where the dragged tab would go. It takes up room at the end of the row, and shows further on. */
+.view-tabs-header [data-drop]::after {
+  content: "";
+  flex: none;
+  width: var(--dragged-size);
+  transform: translateX(var(--drop-shift, 0));
+  border: 0 solid var(--mantine-color-default-border);
+  border-width: 0 1px 1px 0;
+  background-color: color-mix(in srgb, var(--mantine-primary-color-filled) 15%, transparent);
+}
+
+/* Follows the pointer over the whole page. Fixed, as its row would clip it. */
+.view-tabs-tab[data-dragged] {
+  position: fixed;
+  z-index: 2;
+  border-color: transparent;
+  /* The same as while the pointer is on it. */
+  background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+  box-shadow:
+    0 0 0 1px var(--mantine-color-default-border),
+    var(--mantine-shadow-md);
+}
+
+.view-tabs-tab [role="tab"] {
+  border: 0;
+  border-radius: 0;
+  /* Room for the close button. */
+  padding-right: 32px;
+  /* Inside the tab, as the list clips what is around it. */
+  outline-offset: -2px;
+}
+
+/* Stays on while the pointer is on the close button, which lies on top of the tab. */
+.view-tabs-tab:hover [role="tab"] {
+  background-color: var(--tab-hover-color);
+}
+
+.view-tabs-tab[data-dragged] [role="tab"] {
+  cursor: grabbing;
+}
+
+.view-tabs-close {
+  position: absolute;
+  z-index: 1;
+  top: calc(50% - 9px);
+  right: 8px;
+}
+
+.view-tabs-close:hover {
+  background-color: var(--mantine-color-default-border);
+}
+
+/* The rest of the row, which keeps its buttons in view when the tabs do not fit. */
+.view-tabs-rest {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 4px 4px 0;
+}
+
+.view-tabs-action {
+  margin-left: auto;
+}
+
+/* Scrolls on its own, so the tabs stay in view. */
+.view-tabs-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}

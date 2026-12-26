@@ -1,0 +1,65 @@
+.edge-bar {
+  flex: none;
+  width: 36px;
+  padding: 2px 0;
+  border: 0 solid var(--mantine-color-default-border);
+}
+
+.edge-bar[data-side="left"] {
+  border-right-width: 1px;
+}
+
+.edge-bar[data-side="right"] {
+  border-left-width: 1px;
+}
+
+.edge-bar-icons {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* The space between icons is part of them, so that the gap for a dragged one is exactly its size. */
+.edge-bar-item {
+  display: flex;
+  padding: 2px 0;
+}
+
+/* The icons that make way for a dragged one. After the drop they only finish a slide to where they are. */
+[data-dragging] > .edge-bar-item:not([data-dragged]) {
+  /* On top of the gap, which they slide over. */
+  position: relative;
+  z-index: 1;
+  transition: transform 120ms ease;
+  /* No tooltips when the pointer gets ahead of the dragged icon. */
+  pointer-events: none;
+}
+
+/* The gap where the dragged icon would go. It takes up room at the end of the bar, and shows further up. */
+.edge-bar-icons[data-drop]::after {
+  content: "";
+  flex: none;
+  width: 28px;
+  height: calc(var(--dragged-size) - 4px);
+  margin: 2px 0;
+  border-radius: var(--mantine-radius-default);
+  transform: translateY(var(--drop-shift, 0));
+  background-color: color-mix(in srgb, var(--mantine-primary-color-filled) 15%, transparent);
+}
+
+/* Follows the pointer over the whole page. */
+.edge-bar-item[data-dragged] {
+  position: fixed;
+  z-index: 2;
+}
+
+.edge-bar-item[data-dragged] button {
+  cursor: grabbing;
+  box-shadow:
+    0 0 0 1px var(--mantine-color-default-border),
+    var(--mantine-shadow-md);
+}
+
+.edge-bar-item[data-dragged] button[aria-pressed="false"] {
+  background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+}
