@@ -1,0 +1,500 @@
+import { chmodSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
+import { git } from "../src/server/test-repository.ts";
+import { controlConnection, expect, test, Workbench } from "./fixtures.ts";
+
+const LONG = Array.from({ length: 300 }, (_, index) => `line ${index + 1}`).join("\n");
+
+test.beforeEach(async ({ repository, workbench }) => {
+  const files = {
+    "src/app.ts": "const double = (a: number) => a > 1;",
+    "docs/a, b?.md": "# Title",
+    "long.txt": LONG,
+    "README.md": "Read me",
+  };
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(repository, file)), { recursive: true });
+    writeFileSync(join(repository, file), text);
+  }
+  git(repository, "add", ".");
+  git(repository, "commit", "--message=Files");
+  await workbench.open();
+});
+
+/** A file or directory in the worktree, by its name. */
+function row(page: Page, name: string) {
+  return page.locator(".worktree-label").filter({ has: page.getByText(name, { exact: true }) });
+}
+
+/** What the editor shows of a file. */
+function text(page: Page, name: string) {
+  return editor(page, name).locator(".view-lines");
+}
+
+function editor(page: Page, name: string) {
+  return page.locator(".monaco-editor").filter({ has: page.getByRole("textbox", { name, exact: true }) });
+}
+
+test("a click on a file opens it in the main section, and another click goes back to its tab", async ({
+  page,
+  workbench,
+}) => {
+  const tabs = workbench.tabs("Main section");
+  await workbench.newTabButton("Main section").click();
+  await row(page, "README.md").click();
+  await expect(tabs).toHaveText(["Main view 1", "README.md"]);
+  await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(text(page, "README.md")).toHaveText("Read me");
+  // The focus stays, so that the arrow keys go on from there.
+  const item = page.locator('[role="treeitem"][data-value="README.md"]');
+  await expect(item).toBeFocused();
+  await expect(item).toHaveAttribute("aria-selected", "true");
+
+  await row(page, "docs").click();
+  await row(page, "a, b?.md").click();
+  await expect(tabs).toHaveText(["Main view 1", "README.md", "a, b?.md"]);
+  await expect(text(page, "a, b?.md")).toHaveText("# Title");
+  await expect(item).toHaveAttribute("aria-selected", "false");
+
+  await row(page, "README.md").click();
+  await expect(tabs).toHaveCount(3);
+  await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(text(page, "README.md")).toHaveText("Read me");
+
+  await page.getByRole("button", { name: "Close README.md" }).click();
+  await expect(tabs).toHaveText(["Main view 1", "a, b?.md"]);
+  await row(page, "README.md").click();
+  await expect(tabs).toHaveText(["Main view 1", "a, b?.md", "README.md"]);
+});
+
+test("Enter opens a file or directory, and the arrow keys do not open a file", async ({
+  page,
+  workbench,
+}) => {
+  await page.locator('[role="treeitem"][data-value="docs/"]').focus();
+  await page.keyboard.press("Enter");
+  await expect(row(page, "a, b?.md")).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+ArrowUp");
+  await expect(page.locator('[role="treeitem"][data-value="docs/a, b?.md"]')).toBeFocused();
+  await expect(workbench.tabs("Main section")).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(workbench.tabs("Main section")).toHaveText(["a, b?.md"]);
+});
+
+test("code has colors, also on a dark page, and nothing for that comes from another site", async ({
+  page,
+}) => {
+  const origin = new URL(page.url()).origin;
+  const others: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (!["data:", "blob:"].includes(url.protocol) && url.origin !== origin) others.push(url.href);
+  });
+  await row(page, "src").click();
+  await row(page, "app.ts").click();
+  const color = (word: string) =>
+    text(page, "app.ts")
+      .locator("span span")
+      .getByText(word, { exact: true })
+      .first()
+      .evaluate((element) => getComputedStyle(element).color);
+  await expect.poll(() => color("const")).toBe("rgb(0, 0, 255)");
+  // The editor would take this for a bracket that is not closed.
+  await expect(text(page, "app.ts").locator(".unexpected-closing-bracket")).toHaveCount(0);
+  await expect(editor(page, "app.ts")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(() => color("const")).toBe("rgb(86, 156, 214)");
+  const background = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await expect(editor(page, "app.ts")).toHaveCSS("background-color", background);
+  expect(others).toEqual([]);
+});
+
+/** Puts the cursor at the end of the file. */
+async function goToEnd(page: Page, name: string) {
+  await text(page, name).click();
+  await page.keyboard.press("Control+End");
+}
+
+test("what is typed is saved once there is a pause, and shows in other windows", async ({
+  context,
+  page,
+  repository,
+}) => {
+  const read = () => readFileSync(join(repository, "README.md"), "utf8");
+  await row(page, "README.md").click();
+  const other = await context.newPage();
+  await new Workbench(other).open();
+  await expect(text(other, "README.md")).toHaveText("Read me");
+
+  await goToEnd(page, "README.md");
+  await page.keyboard.type(" first");
+  expect(read()).toBe("Read me");
+  await expect.poll(read).toBe("Read me first");
+  await expect(text(other, "README.md")).toHaveText("Read me first");
+  // The answer from the server leaves the cursor where it is.
+  await page.keyboard.type("!");
+  await expect.poll(read).toBe("Read me first!");
+
+  await goToEnd(other, "README.md");
+  await other.keyboard.type("?");
+  await expect(text(page, "README.md")).toHaveText("Read me first!?");
+  // The cursor stays in its place in the line that the other window changes.
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.type("1");
+  await expect(text(other, "README.md")).toHaveText("1Read me first!?");
+  await other.keyboard.type("2");
+  await expect(text(page, "README.md")).toHaveText("1Read me first!?2");
+  await page.keyboard.type("3");
+  await expect.poll(read).toBe("13Read me first!?2");
+});
+
+test("Control and S save right away, and so do leaving the tab and closing the page", async ({
+  page,
+  repository,
+  workbench,
+}) => {
+  const read = () => readFileSync(join(repository, "README.md"), "utf8");
+  // Less than it takes until a change is saved without this.
+  const soon = { timeout: 400, intervals: [10] };
+  await row(page, "src").click();
+  await row(page, "app.ts").click();
+  await row(page, "README.md").click();
+  await goToEnd(page, "README.md");
+  await page.keyboard.type("1");
+  await page.keyboard.press("Control+s");
+  await expect.poll(read, soon).toBe("Read me1");
+  await page.keyboard.type("2");
+  await workbench.tabs("Main section").nth(0).click();
+  await expect.poll(read, soon).toBe("Read me12");
+
+  await workbench.tabs("Main section").nth(1).click();
+  await goToEnd(page, "README.md");
+  await page.keyboard.type("3");
+  await page.getByRole("button", { name: "Close README.md" }).click();
+  await expect.poll(read, soon).toBe("Read me123");
+
+  await row(page, "README.md").click();
+  await goToEnd(page, "README.md");
+  await page.keyboard.type("4");
+  await page.reload();
+  await expect.poll(read).toBe("Read me1234");
+  await expect(text(page, "README.md")).toHaveText("Read me1234");
+});
+
+test("a change to the file goes together with what is typed at the same time", async ({
+  page,
+  repository,
+}) => {
+  const path = join(repository, "long.txt");
+  await row(page, "long.txt").click();
+  await goToEnd(page, "long.txt");
+  await page.keyboard.type(" mine");
+  // This is before what was typed is saved, and the line moves because of it.
+  writeFileSync(path, `added\n${LONG.replace("line 200\n", "theirs\n")}`);
+  const merged = `added\n${LONG.replace("line 200\n", "theirs\n")} mine`;
+  await expect.poll(() => readFileSync(path, "utf8")).toBe(merged);
+  // The cursor has moved along.
+  await page.keyboard.type("!");
+  await expect.poll(() => readFileSync(path, "utf8")).toBe(`${merged}!`);
+});
+
+test("changes can be undone, also after another tab has shown", async ({ page, repository, workbench }) => {
+  const read = () => readFileSync(join(repository, "README.md"), "utf8");
+  await row(page, "long.txt").click();
+  await row(page, "README.md").click();
+  await goToEnd(page, "README.md");
+  await page.keyboard.type("!");
+  await expect.poll(read).toBe("Read me!");
+  await workbench.tabs("Main section").nth(0).click();
+  await expect(text(page, "long.txt")).toContainText("line 1");
+  await workbench.tabs("Main section").nth(1).click();
+  await text(page, "README.md").click();
+  await page.keyboard.press("Control+z");
+  await expect(text(page, "README.md")).toHaveText("Read me");
+  await expect.poll(read).toBe("Read me");
+});
+
+/** Opens the same page in another window, where the file has its tab too, and waits until it shows. */
+async function openOther(context: BrowserContext, name: string, content: string) {
+  const other = await context.newPage();
+  await new Workbench(other).open();
+  await expect(text(other, name)).toHaveText(content);
+  return other;
+}
+
+test("undo is only for the changes of this window", async ({ context, page, repository }) => {
+  const read = () => readFileSync(join(repository, "README.md"), "utf8");
+  await row(page, "README.md").click();
+  const other = await openOther(context, "README.md", "Read me");
+  await goToEnd(page, "README.md");
+  await page.keyboard.type(" mine");
+  await expect(text(other, "README.md")).toHaveText("Read me mine");
+  await goToEnd(other, "README.md");
+  await other.keyboard.press("Control+Home");
+  await other.keyboard.type("theirs ");
+  await expect(text(page, "README.md")).toHaveText("theirs Read me mine");
+  await expect.poll(read).toBe("theirs Read me mine");
+  writeFileSync(join(repository, "README.md"), "theirs Read me mine, disk");
+  await expect(text(page, "README.md")).toHaveText("theirs Read me mine, disk");
+
+  await page.keyboard.press("Control+z");
+  await expect(text(page, "README.md")).toHaveText("theirs Read me, disk");
+  await page.keyboard.press("Control+z");
+  await expect(text(page, "README.md")).toHaveText("theirs Read me, disk");
+  await page.keyboard.press("Control+Shift+z");
+  await expect(text(other, "README.md")).toHaveText("theirs Read me mine, disk");
+  // The cursor is where that was done.
+  await page.keyboard.type("!");
+  await expect.poll(read).toBe("theirs Read me mine!, disk");
+});
+
+test("two that type in the same place do not mix up their texts", async ({ context, page }) => {
+  await row(page, "README.md").click();
+  const other = await openOther(context, "README.md", "Read me");
+  for (const viewer of [page, other]) await goToEnd(viewer, "README.md");
+  for (const [one, two] of ["ax", "by", "cz"]) {
+    await page.keyboard.type(one ?? "");
+    await expect(text(other, "README.md")).toContainText(one ?? "");
+    await other.keyboard.type(two ?? "");
+    await expect(text(page, "README.md")).toContainText(two ?? "");
+  }
+  await expect(text(page, "README.md")).toHaveText(/^Read\sme(abcxyz|xyzabc)$/);
+});
+
+test("others show with their cursor and what they have selected, each in a color of its own", async ({
+  context,
+  page,
+}) => {
+  await row(page, "README.md").click();
+  await expect(text(page, "README.md")).toHaveText("Read me");
+  const second = await openOther(context, "README.md", "Read me");
+  const third = await openOther(context, "README.md", "Read me");
+  const cursors = page.locator(".collaborator-cursor");
+  const selections = page.locator(".collaborator-selection");
+  /** The left and right end of something, in whole pixels. */
+  const ends = async (locator: Locator) => {
+    const box = await locator.boundingBox();
+    return box && { left: Math.round(box.x), right: Math.round(box.x + box.width) };
+  };
+  const words = await ends(text(page, "README.md").locator(".view-line > span"));
+  if (!words) throw new Error("the text is not visible");
+
+  // Nobody has put the cursor anywhere.
+  await expect(cursors).toHaveCount(0);
+  await goToEnd(second, "README.md");
+  await expect(cursors).toHaveCount(1);
+  await expect.poll(async () => (await ends(cursors))?.left).toBe(words.right);
+  await second.keyboard.press("Home");
+  await expect.poll(async () => (await ends(cursors))?.left).toBe(words.left);
+  await expect(selections).toHaveCount(0);
+
+  await second.keyboard.press("Shift+End");
+  await expect(selections).toHaveCount(1);
+  await expect.poll(() => ends(selections)).toEqual(words);
+  await expect.poll(async () => (await ends(cursors))?.left).toBe(words.right);
+  const border = (locator: Locator) =>
+    locator.evaluate((element) => getComputedStyle(element).borderLeftColor);
+  const orange = await border(cursors);
+  // The selection has the same color, but lets the text through.
+  const background = await selections.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const toNumbers = (color: string) => color.match(/[\d.]+/g)?.map(Number) ?? [];
+  const scaled = toNumbers(background)
+    .slice(0, 3)
+    .map((value) => Math.round(value * (value <= 1 ? 255 : 1)));
+  expect(scaled).toEqual(toNumbers(orange).slice(0, 3));
+  expect(toNumbers(background)[3]).toBeCloseTo(0.3);
+
+  // They stay with their text when that moves.
+  await goToEnd(page, "README.md");
+  await page.keyboard.press("Home");
+  await page.keyboard.type("Do ");
+  await expect(text(second, "README.md")).toHaveText("Do Read me");
+  await expect.poll(async () => (await ends(selections))?.left).toBeGreaterThan(words.left);
+  await second.keyboard.press("Control+c");
+  await expect(second.locator(".collaborator-cursor")).toHaveCount(1);
+
+  await goToEnd(third, "README.md");
+  await expect(cursors).toHaveCount(2);
+  const colors = await Promise.all((await cursors.all()).map(border));
+  expect(new Set(colors).size).toBe(2);
+  // Everyone has the same color for each other.
+  await expect(third.locator(".collaborator-cursor")).toHaveCount(2);
+  expect(await border(second.locator(".collaborator-cursor").first())).not.toBe(orange);
+  expect(await Promise.all((await third.locator(".collaborator-cursor").all()).map(border))).toContain(
+    orange,
+  );
+
+  // They are gone with their window, or when they look at something else.
+  await third.close();
+  await expect(cursors).toHaveCount(1);
+  await new Workbench(second).newTabButton("Main section").click();
+  await expect(cursors).toHaveCount(0);
+  await expect(selections).toHaveCount(0);
+});
+
+test("only what is typed changes the file", async ({ page, repository, workbench }) => {
+  const mixed = "\uFEFFone\r\ntwo\r\n\r\nno end";
+  writeFileSync(join(repository, "README.md"), mixed);
+  await row(page, "README.md").click();
+  await expect(text(page, "README.md")).toContainText("no end");
+  await text(page, "README.md").click();
+  await workbench.newTabButton("Main section").click();
+  // Longer than it takes to save a change.
+  await page.waitForTimeout(800);
+  expect(readFileSync(join(repository, "README.md"), "utf8")).toBe(mixed);
+
+  await workbench.tabs("Main section").nth(0).click();
+  await goToEnd(page, "README.md");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("more");
+  await expect.poll(() => readFileSync(join(repository, "README.md"), "utf8")).toBe(`${mixed}\r\nmore`);
+});
+
+test("a file that cannot be saved cannot be edited, until it can", async ({ page, repository }) => {
+  test.skip(process.getuid?.() === 0, "the superuser can write everything");
+  const path = join(repository, "README.md");
+  chmodSync(path, 0o444);
+  await row(page, "README.md").click();
+  await goToEnd(page, "README.md");
+  await page.keyboard.type("no");
+  await expect(text(page, "README.md")).toHaveText("Read me");
+  chmodSync(path, 0o644);
+  // Longer than it takes to notice that.
+  await page.waitForTimeout(500);
+  await goToEnd(page, "README.md");
+  await page.keyboard.type("!");
+  await expect.poll(() => readFileSync(path, "utf8")).toBe("Read me!");
+});
+
+test("changes to a file show right away, in every window, and leave it scrolled as it is", async ({
+  context,
+  page,
+  repository,
+}) => {
+  await row(page, "long.txt").click();
+  await expect(text(page, "long.txt")).toContainText("line 1");
+  const other = await context.newPage();
+  await new Workbench(other).open();
+  await expect(text(other, "long.txt")).toContainText("line 1");
+
+  await text(page, "long.txt").click();
+  await page.keyboard.press("Control+End");
+  await expect(text(page, "long.txt")).toContainText("line 300");
+  writeFileSync(
+    join(repository, "long.txt"),
+    LONG.replace("line 300", "changed").replace("line 1\n", "first\n"),
+  );
+  await expect(text(page, "long.txt")).toContainText("changed");
+  await expect(text(other, "long.txt")).toContainText("first");
+});
+
+test("a file is scrolled to where it was when its tab shows again", async ({ page, workbench }) => {
+  await row(page, "README.md").click();
+  await row(page, "long.txt").click();
+  await expect(text(page, "long.txt")).toContainText("line 1");
+  await text(page, "long.txt").click();
+  await page.keyboard.press("Control+End");
+  await expect(text(page, "long.txt")).toContainText("line 300");
+  await workbench.tabs("Main section").nth(0).click();
+  await expect(text(page, "README.md")).toHaveText("Read me");
+  await workbench.tabs("Main section").nth(1).click();
+  await expect(text(page, "long.txt")).toContainText("line 300");
+});
+
+test("a file that cannot show says why, until it can", async ({ page, repository }) => {
+  const alert = page.getByRole("main").getByRole("alert");
+  await row(page, "README.md").click();
+  await expect(text(page, "README.md")).toHaveText("Read me");
+  unlinkSync(join(repository, "README.md"));
+  await expect(alert).toHaveText("The server could not read this file");
+  writeFileSync(join(repository, "README.md"), new Uint8Array([0, 1, 2]));
+  await expect(alert).toHaveText("This file is not text");
+  writeFileSync(join(repository, "README.md"), "Back");
+  await expect(text(page, "README.md")).toHaveText("Back");
+  await expect(alert).toHaveCount(0);
+});
+
+test("a tab with a file can move to the bottom panel, and a click on the file brings it back", async ({
+  page,
+  workbench,
+}) => {
+  const [main, bottom] = [workbench.tabs("Main section"), workbench.tabs("Bottom panel")];
+  await workbench.newTabButton("Bottom panel").click();
+  await row(page, "README.md").click();
+  await expect(text(page, "README.md")).toHaveText("Read me");
+  await workbench.dragTabOver("Main section", 0, 0);
+  await page.mouse.up();
+  await expect(main).toHaveCount(0);
+  await expect(bottom).toHaveText(["README.md", "Bottom view 1"]);
+  await expect(text(page, "README.md")).toHaveText("Read me");
+
+  await workbench.closeButton("Bottom panel").click();
+  await row(page, "README.md").click();
+  await expect(main).toHaveText(["README.md"]);
+  await expect(text(page, "README.md")).toHaveText("Read me");
+  await workbench.openButton("Bottom panel").click();
+  await expect(bottom).toHaveText(["Bottom view 1"]);
+});
+
+test("open files are still there after a reload, and every session has those of its own worktree", async ({
+  page,
+  root,
+  workbench,
+}) => {
+  await row(page, "README.md").click();
+  await page.reload();
+  await expect(text(page, "README.md")).toHaveText("Read me");
+
+  await workbench.addSession("other");
+  await expect(workbench.tabs("Main section")).toHaveCount(0);
+  writeFileSync(join(root, "config/mp-develop/worktrees/e2e-other/README.md"), "Other");
+  await row(page, "README.md").click();
+  await expect(text(page, "README.md")).toHaveText("Other");
+  await workbench.sessions().nth(0).click();
+  await expect(text(page, "README.md")).toHaveText("Read me");
+});
+
+test("an open file is up to date after the server could not be reached", async ({ page, repository }) => {
+  const connection = await controlConnection(page);
+  await page.reload();
+  await row(page, "README.md").click();
+  await expect(text(page, "README.md")).toHaveText("Read me");
+  connection.lose();
+  const warning = page.getByRole("dialog", { name: "Disconnected" });
+  await expect(warning).toBeVisible();
+  // As an editor would save it.
+  writeFileSync(join(repository, "temporary"), "New");
+  renameSync(join(repository, "temporary"), join(repository, "README.md"));
+  connection.restore();
+  await expect(warning).toHaveCount(0);
+  await expect(text(page, "README.md")).toHaveText("New");
+});
+
+test("what was typed just before the connection was lost is there once it is back", async ({
+  page,
+  repository,
+}) => {
+  const path = join(repository, "long.txt");
+  const connection = await controlConnection(page);
+  await page.reload();
+  await row(page, "long.txt").click();
+  await goToEnd(page, "long.txt");
+  await page.keyboard.type(" mine");
+  connection.lose();
+  await expect(page.getByRole("dialog", { name: "Disconnected" })).toBeVisible();
+  await expect.poll(() => readFileSync(path, "utf8")).toBe(`${LONG} mine`);
+  writeFileSync(path, readFileSync(path, "utf8").replace("line 1\n", "theirs\n"));
+  connection.restore();
+  const merged = `${LONG.replace("line 1\n", "theirs\n")} mine`;
+  await text(page, "long.txt").click();
+  await page.keyboard.press("Control+Home");
+  await expect(text(page, "long.txt")).toContainText("theirs");
+  await goToEnd(page, "long.txt");
+  await page.keyboard.type("!");
+  await expect.poll(() => readFileSync(path, "utf8")).toBe(`${merged}!`);
+});

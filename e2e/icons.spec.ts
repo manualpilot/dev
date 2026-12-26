@@ -1,9 +1,9 @@
 import { HocuspocusProvider } from "@hocuspocus/provider";
-import { expect, test, type Workbench } from "./fixtures.ts";
+import { expect, sideViewTitle, test, type Workbench } from "./fixtures.ts";
 
 const SIDES = [
-  { side: "left", other: "right", panel: "Left panel", otherPanel: "Right panel", title: "Left view" },
-  { side: "right", other: "left", panel: "Right panel", otherPanel: "Left panel", title: "Right view" },
+  { side: "left", other: "right", panel: "Left panel", otherPanel: "Right panel" },
+  { side: "right", other: "left", panel: "Right panel", otherPanel: "Left panel" },
 ] as const;
 
 const expectIcons = async (workbench: Workbench, side: "left" | "right", names: string[]) => {
@@ -16,10 +16,10 @@ test.beforeEach(async ({ workbench }) => {
   await workbench.open();
 });
 
-for (const { side, other, panel, otherPanel, title } of SIDES) {
-  const otherTitle = otherPanel.replace("panel", "view");
-  const names = (...views: number[]) => views.map((view) => `${title} ${view}`);
-  const otherNames = (...views: number[]) => views.map((view) => `${otherTitle} ${view}`);
+for (const { side, other, panel, otherPanel } of SIDES) {
+  const title = (view: number) => sideViewTitle(panel, view);
+  const names = (...views: number[]) => views.map(title);
+  const otherNames = (...views: number[]) => views.map((view) => sideViewTitle(otherPanel, view));
 
   test.describe(`${side} bar`, () => {
     test("dragging an icon moves it, which survives a reload", async ({ page, workbench }) => {
@@ -36,7 +36,7 @@ for (const { side, other, panel, otherPanel, title } of SIDES) {
       await expectIcons(workbench, side, names(3, 2, 1));
       // The panel goes on showing the same view.
       await expect(workbench.icon(panel, 1)).toHaveAttribute("aria-pressed", "true");
-      await expect(workbench.panel(panel)).toContainText(`Placeholder for ${title.toLowerCase()} 1`);
+      await expect(workbench.panel(panel)).toContainText(title(1));
     });
 
     test("an icon dragged to the other bar takes its view along, also after a reload", async ({
@@ -45,13 +45,13 @@ for (const { side, other, panel, otherPanel, title } of SIDES) {
     }) => {
       const expectMoved = async () => {
         await expectIcons(workbench, side, names(2, 3));
-        await expectIcons(workbench, other, [`${otherTitle} 1`, `${title} 1`, ...otherNames(2, 3)]);
+        await expectIcons(workbench, other, [...otherNames(1), ...names(1), ...otherNames(2, 3)]);
         await expect(workbench.icon(panel, 1)).toHaveAttribute("aria-pressed", "true");
         await expect(workbench.icon(otherPanel, 1)).toHaveAttribute("aria-pressed", "false");
-        await expect(workbench.panel(otherPanel)).toContainText(`Placeholder for ${title.toLowerCase()} 1`);
+        await expect(workbench.panel(otherPanel)).toContainText(title(1));
         // It was the active one, so the next one took over.
         await expect(workbench.icon(panel, 2)).toHaveAttribute("aria-pressed", "true");
-        await expect(workbench.panel(panel)).toContainText(`Placeholder for ${title.toLowerCase()} 2`);
+        await expect(workbench.panel(panel)).toContainText(title(2));
       };
 
       await workbench.dragIcon([side, 0], [other, 1]);
@@ -77,7 +77,7 @@ for (const { side, other, panel, otherPanel, title } of SIDES) {
       await workbench.dragIcon([side, 1], [other, 2], { x: 0, y: 200 });
       await page.mouse.up();
       await expectIcons(workbench, side, names(1, 3));
-      await expectIcons(workbench, other, [...otherNames(1, 2, 3), `${title} 2`]);
+      await expectIcons(workbench, other, [...otherNames(1, 2, 3), title(2)]);
       // Moving an inactive icon leaves the active one on its old side as it is.
       await expect(workbench.icon(panel, 1)).toHaveAttribute("aria-pressed", "true");
     });
@@ -89,16 +89,16 @@ for (const { side, other, panel, otherPanel, title } of SIDES) {
       await workbench.dragIcon([side, 0], [side, 1]);
       await page.mouse.up();
       await expectIcons(workbench, side, names(2, 1, 3));
-      await expect(workbench.panel(panel)).toContainText(`Placeholder for ${title.toLowerCase()} 1`);
+      await expect(workbench.panel(panel)).toContainText(title(1));
 
       await workbench.dragIcon([side, 0], [other, 0]);
       await page.mouse.up();
-      await expectIcons(workbench, other, [`${title} 2`, ...otherNames(1, 2, 3)]);
+      await expectIcons(workbench, other, [title(2), ...otherNames(1, 2, 3)]);
       await expect(workbench.panel(otherPanel)).toHaveCount(0);
       await expect(workbench.panel(panel)).toBeVisible();
 
       await workbench.icon(panel, 2).click();
-      await expect(workbench.panel(otherPanel)).toContainText(`Placeholder for ${title.toLowerCase()} 2`);
+      await expect(workbench.panel(otherPanel)).toContainText(title(2));
     });
 
     test("an icon let go away from its place, but nearest to it, goes back without a click", async ({
@@ -144,7 +144,7 @@ for (const { side, other, panel, otherPanel, title } of SIDES) {
         await expectIcons(workbench, other, [...names(3, 2, 1), ...otherNames(1, 2, 3)]);
         await expect(workbench.panel(panel)).toHaveCount(0);
         await expect(workbench.handle(panel)).toHaveCount(0);
-        await expect(workbench.panel(otherPanel)).toContainText(`Placeholder for ${title.toLowerCase()} 3`);
+        await expect(workbench.panel(otherPanel)).toContainText(title(3));
         await expect.poll(() => workbench.size(otherPanel)).toBe(otherSize);
       };
       await expectEmpty();
@@ -160,7 +160,7 @@ for (const { side, other, panel, otherPanel, title } of SIDES) {
       await page.mouse.up();
       await expectIcons(workbench, side, names(3));
       await expectIcons(workbench, other, [...names(2, 1), ...otherNames(1, 2, 3)]);
-      await expect(workbench.panel(panel)).toContainText(`Placeholder for ${title.toLowerCase()} 3`);
+      await expect(workbench.panel(panel)).toContainText(title(3));
       await expect.poll(() => workbench.size(panel)).toBe(size);
       await expect.poll(() => workbench.size(otherPanel)).toBe(otherSize + 40);
     });
@@ -183,7 +183,7 @@ for (const { side, other, panel, otherPanel, title } of SIDES) {
       await expectIcons(workbench, side, names(3));
       await expect(workbench.panel(panel)).toHaveCount(0);
       await workbench.icon(panel, 3).click();
-      await expect(workbench.panel(panel)).toContainText(`Placeholder for ${title.toLowerCase()} 3`);
+      await expect(workbench.panel(panel)).toContainText(title(3));
     });
   });
 }
@@ -212,14 +212,14 @@ test("the other icons make way during a drag, in the bar that the pointer is nea
   await expect.poll(async () => (await tops("left")).slice(1)).toEqual([72, 104]);
   await expect.poll(() => tops("right")).toEqual(rest);
   await page.mouse.up();
-  await expectIcons(workbench, "left", ["Left view 1", "Left view 2", "Left view 3"]);
+  await expectIcons(workbench, "left", ["Worktree", "Left view 2", "Left view 3"]);
   await expectIcons(workbench, "right", ["Right view 1", "Right view 2", "Right view 3"]);
 });
 
 test("no tooltip shows during a drag", async ({ page, workbench }) => {
   const tooltip = page.getByRole("tooltip");
   await workbench.icon("Left panel", 1).hover();
-  await expect(tooltip).toHaveText("Left view 1");
+  await expect(tooltip).toHaveText("Worktree");
   await workbench.dragIcon(["left", 0], ["left", 1]);
   await expect(tooltip).toHaveCount(0);
 
@@ -252,10 +252,10 @@ test.describe("icons that are in the layout already", () => {
     await placeIcons(baseURL, {
       "right-2": { side: "left", position: -1 },
       gone: { side: "left", position: 0.5 },
-      "left-1": { side: "right", position: 0.5 },
+      worktree: { side: "right", position: 0.5 },
     });
     await expectIcons(workbench, "left", ["Right view 2", "Left view 2", "Left view 3"]);
-    await expectIcons(workbench, "right", ["Right view 1", "Left view 1", "Right view 3"]);
+    await expectIcons(workbench, "right", ["Right view 1", "Worktree", "Right view 3"]);
     // The view that the left panel showed is on the other side.
     await expect(workbench.panel("Left panel")).toContainText("Placeholder for right view 2");
   });
@@ -266,16 +266,16 @@ test.describe("icons that are in the layout already", () => {
     workbench,
   }) => {
     await placeIcons(baseURL, {
-      "left-1": { side: "left", position: 1 },
+      worktree: { side: "left", position: 1 },
       "left-2": { side: "left", position: 1 },
       "right-1": { side: "left", position: 1 },
     });
-    await expectIcons(workbench, "left", ["Left view 1", "Left view 2", "Right view 1", "Left view 3"]);
+    await expectIcons(workbench, "left", ["Worktree", "Left view 2", "Right view 1", "Left view 3"]);
     await workbench.dragIcon(["left", 3], ["left", 1]);
     await page.mouse.up();
-    await expectIcons(workbench, "left", ["Left view 1", "Left view 3", "Left view 2", "Right view 1"]);
+    await expectIcons(workbench, "left", ["Worktree", "Left view 3", "Left view 2", "Right view 1"]);
     await workbench.dragIcon(["left", 0], ["left", 2]);
     await page.mouse.up();
-    await expectIcons(workbench, "left", ["Left view 3", "Left view 2", "Left view 1", "Right view 1"]);
+    await expectIcons(workbench, "left", ["Left view 3", "Left view 2", "Worktree", "Right view 1"]);
   });
 });

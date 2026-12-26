@@ -1,0 +1,22 @@
+.worktree-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  /* Inside the row, as the panel cuts off what sticks out. */
+  outline-offset: -2px;
+}
+
+/* Only what has an icon does something when it is clicked. The selected one has a color of its own. */
+.worktree-label:has(> .worktree-icon):not([data-selected]):hover {
+  background-color: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6));
+}
+
+.worktree-icon {
+  flex: none;
+}
+
+/* Not the whole row, as that has the outline for the focus. */
+.worktree-label > [data-ignored] {
+  opacity: 0.5;
+}

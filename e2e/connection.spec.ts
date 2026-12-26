@@ -1,31 +1,5 @@
-import type { Page, WebSocketRoute } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
-
-/** Stands between the page and the server, to cut the connection. Has to be there before the page opens. */
-async function controlConnection(page: Page) {
-  let down = false;
-  const open = new Set<WebSocketRoute>();
-  const cut = () => {
-    for (const socket of open) socket.close();
-    open.clear();
-  };
-  await page.routeWebSocket(/\/api\/documents/, (socket) => {
-    if (down) return void socket.close();
-    socket.connectToServer();
-    open.add(socket);
-  });
-  return {
-    /** Cuts the connection once. The page can connect again right away. */
-    interrupt: cut,
-    lose() {
-      down = true;
-      cut();
-    },
-    restore() {
-      down = false;
-    },
-  };
-}
+import type { Page } from "@playwright/test";
+import { controlConnection, expect, test } from "./fixtures.ts";
 
 function warning(page: Page) {
   return page.getByRole("dialog", { name: "Disconnected" });

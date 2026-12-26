@@ -2,12 +2,14 @@ import type { Database } from "bun:sqlite";
 import { Elysia, t } from "elysia";
 import { expandHome, findWorktreePathError, suggestDirectories } from "./directories.ts";
 import { createDocumentsApi, openDocuments } from "./documents.ts";
+import { collectIcons } from "./icons.ts" with { type: "macro" };
 import { collectLicenses } from "./licenses.ts" with { type: "macro" };
 import { createPreferencesApi, openPreferences } from "./preferences.ts";
 import { createSessionsApi, querySessions } from "./sessions.ts";
 import { createWorkspacesApi } from "./workspaces.ts";
 
 const LICENSES = collectLicenses();
+const ICONS = new Map(Object.entries(collectIcons()));
 
 export function createApi(db: Database) {
   const documents = openDocuments(db);
@@ -17,6 +19,13 @@ export function createApi(db: Database) {
     new Elysia({ prefix: "/api" })
       .get("/health", () => ({ status: "ok" as const }))
       .get("/licenses", () => LICENSES)
+      .get("/icons/:name", ({ params, set, status }) => {
+        const icon = ICONS.get(params.name);
+        if (icon === undefined) return status(404, { error: "Not found" });
+        set.headers["content-type"] = "image/svg+xml";
+        set.headers["cache-control"] = "max-age=86400";
+        return icon;
+      })
       .use(createWorkspacesApi(db, sessions))
       .use(createSessionsApi(sessions, documents))
       .use(createDocumentsApi(documents))

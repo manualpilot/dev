@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { expect, test, WORKSPACE } from "./fixtures.ts";
+import { expect, sideViewTitle, test, WORKSPACE } from "./fixtures.ts";
 
 // `outward` is the direction that grows the panel when its edge is dragged: 1 is right or down.
 const PANELS = [
@@ -60,12 +60,11 @@ for (const { name, size, outward, growKey } of PANELS) {
 
 for (const name of ["Left panel", "Right panel"] as const) {
   test(`${name} shows the view whose icon is clicked`, async ({ workbench }) => {
-    const title = name.replace("panel", "view");
-    await expect(workbench.panel(name)).toContainText(`${title} 1`);
+    await expect(workbench.panel(name)).toContainText(sideViewTitle(name, 1));
     const size = await workbench.size(name);
 
     await workbench.icon(name, 2).click();
-    await expect(workbench.panel(name)).toContainText(`${title} 2`);
+    await expect(workbench.panel(name)).toContainText(sideViewTitle(name, 2));
     await expect(workbench.icon(name, 1)).toHaveAttribute("aria-pressed", "false");
     await expect(workbench.icon(name, 2)).toHaveAttribute("aria-pressed", "true");
     expect(await workbench.size(name)).toBe(size);
@@ -75,7 +74,7 @@ for (const name of ["Left panel", "Right panel"] as const) {
     await expect(workbench.panel(name)).toHaveCount(0);
     await expect(workbench.icon(name, 2)).toHaveAttribute("aria-pressed", "false");
     await workbench.icon(name, 3).click();
-    await expect(workbench.panel(name)).toContainText(`${title} 3`);
+    await expect(workbench.panel(name)).toContainText(sideViewTitle(name, 3));
   });
 }
 
@@ -203,9 +202,7 @@ test("the top bar only has the menus and the sessions, and the bottom bar is emp
 }) => {
   await expect(workbench.bar("top").getByRole("menuitem")).toHaveText(["File", "Help"]);
   await expect(workbench.sessions()).toHaveText(["main"]);
-  // The other 1 is the count of the windows that have the session open.
-  await expect.poll(() => workbench.sessionCounts()).toEqual(["1"]);
-  await expect(workbench.bar("top")).toHaveText("FileHelp1main");
+  await expect(workbench.bar("top")).toHaveText("FileHelpmain");
   await expect(workbench.bar("bottom")).toBeEmpty();
 });
 

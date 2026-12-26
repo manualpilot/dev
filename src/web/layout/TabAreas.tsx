@@ -1,37 +1,17 @@
-import { createContext, type ReactNode, useContext } from "react";
+import { type ReactNode, useEffect } from "react";
 import type { Doc } from "yjs";
+import { toFilePath, toFileViewId } from "../files/file-views.ts";
+import { keepFiles } from "../files/open-files.ts";
+import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { useSharedMap } from "../useSharedDocument.ts";
 import { findPositions } from "./positions.ts";
-import { findTabView, TAB_VIEWS, type TabArea, type View } from "./views.tsx";
+import { type TabAreas, TabAreasContext } from "./useTabAreas.ts";
+import { findTabView, TAB_VIEWS, type TabArea } from "./views.tsx";
 
 /** Where the tab of a view is. */
 interface TabPlace {
   area: TabArea;
   position: number;
-}
-
-interface TabAreas {
-  /** The views that have a tab, in order. A view has a tab in one area at most. */
-  open: Record<TabArea, readonly View[]>;
-  /** The view that is showing. There is none in an area without tabs. */
-  active: Record<TabArea, View | undefined>;
-  select: (area: TabArea, id: string) => void;
-  /** Opens a new tab at the end of the row and selects it. */
-  add: (area: TabArea) => void;
-  close: (id: string) => void;
-  /**
-   * Puts a tab in a place in an area, counted without the tab itself. In another area than its own it
-   * becomes the active one.
-   */
-  move: (id: string, area: TabArea, index: number) => void;
-}
-
-const TabAreasContext = createContext<TabAreas | null>(null);
-
-export function useTabAreas() {
-  const areas = useContext(TabAreasContext);
-  if (!areas) throw new Error("useTabAreas needs a TabAreasProvider around it");
-  return areas;
 }
 
 /**
@@ -45,6 +25,16 @@ export function TabAreasProvider({ session, children }: { session: Doc; children
   const activeMap = session.getMap<string>("active-tabs");
   const places = useSharedMap(placeMap);
   const activeIds = useSharedMap(activeMap);
+
+  // Another window can close the tab of a file too.
+  const { name } = useCurrentSession();
+  useEffect(() => {
+    const paths = Object.keys(places).flatMap((id) => toFilePath(id) ?? []);
+    keepFiles(
+      name,
+      paths.map((path) => `${name}/${path}` as const),
+    );
+  }, [places, name]);
 
   const toTabs = (area: TabArea) =>
     Object.entries(places)
@@ -88,6 +78,16 @@ export function TabAreasProvider({ session, children }: { session: Doc; children
       session.transact(() => {
         put(id, area, open[area].length);
         activeMap.set(area, id);
+      });
+    },
+    openFile: (path) => {
+      const id = toFileViewId(path);
+      if (id === active.main?.id) return;
+      const from = places[id]?.area;
+      session.transact(() => {
+        if (from !== "main") put(id, "main", open.main.length);
+        if (from === "bottom") passOn(id, from);
+        activeMap.set("main", id);
       });
     },
     close: (id) => {

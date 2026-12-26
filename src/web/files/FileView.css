@@ -1,0 +1,10 @@
+.file-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.file-view-editor {
+  flex: 1;
+  min-height: 0;
+}

@@ -36,8 +36,8 @@ test("other browsers show changes to the icons and the side panels right away", 
   await expect.poll(() => names(other.workbench, "left")).toEqual(["Left view 2", "Left view 3"]);
   await expect
     .poll(() => names(other.workbench, "right"))
-    .toEqual(["Right view 1", "Left view 1", "Right view 2", "Right view 3"]);
-  await expect(other.workbench.panel("Right panel")).toContainText("Placeholder for left view 1");
+    .toEqual(["Right view 1", "Worktree", "Right view 2", "Right view 3"]);
+  await expect(other.workbench.panel("Right panel")).toContainText("Worktree");
   await expect(other.workbench.panel("Left panel")).toContainText("Placeholder for left view 2");
 
   await other.workbench.icon("Left panel", 3).click();
@@ -86,7 +86,7 @@ test("changes that two browsers make at the same time both stay", async ({ page,
   await other.workbench.dragIcon(["right", 2], ["right", 0]);
   await Promise.all([page.mouse.up(), other.page.mouse.up()]);
   for (const viewer of [workbench, other.workbench]) {
-    await expect.poll(() => names(viewer, "left")).toEqual(["Left view 2", "Left view 3", "Left view 1"]);
+    await expect.poll(() => names(viewer, "left")).toEqual(["Left view 2", "Left view 3", "Worktree"]);
     await expect.poll(() => names(viewer, "right")).toEqual(["Right view 3", "Right view 1", "Right view 2"]);
   }
 });

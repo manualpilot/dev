@@ -7,6 +7,10 @@
     <meta name="darkreader-lock" />
     <title>Develop</title>
     <link rel="icon" href="data:," />
+    <!-- modern-monaco looks here for the editor, which it would get from a CDN otherwise. -->
+    <script type="importmap">
+      { "imports": { "modern-monaco/editor-core": "/modern-monaco/editor-core.mjs" } }
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Page, type WebSocketRoute } from "@playwright/test";
 import { createTemporaryDirectory, initRepository } from "../src/server/test-repository.ts";
 
 export { expect };
@@ -15,6 +15,12 @@ type TabArea = "Main section" | "Bottom panel";
 type Side = "left" | "right";
 type Edge = "top" | "bottom" | Side;
 type MenuName = "File" | "Help";
+
+/** The title of one of a side panel's views, counting from 1 as they are at first. */
+export function sideViewTitle(name: "Left panel" | "Right panel", view: number) {
+  if (name === "Left panel" && view === 1) return "Worktree";
+  return `${name.replace("panel", "view")} ${view}`;
+}
 
 /** Finds and drives the panels of the application frame (src/web/layout/Workbench.tsx). */
 export class Workbench {
@@ -231,7 +237,7 @@ export class Workbench {
 
   /** The icon for one of a side panel's views, counting from 1. */
   icon(name: "Left panel" | "Right panel", view: number) {
-    return this.page.getByRole("button", { name: `${name.replace("panel", "view")} ${view}` });
+    return this.page.getByRole("button", { name: sideViewTitle(name, view), exact: true });
   }
 
   /** The icons in the bar on a side, from top to bottom. */
@@ -290,6 +296,32 @@ export class Workbench {
     await this.page.mouse.move(toX, toY, { steps: 5 });
     await this.page.mouse.up();
   }
+}
+
+/** Stands between the page and the server, to cut the connection. Has to be there before the page opens. */
+export async function controlConnection(page: Page) {
+  let down = false;
+  const open = new Set<WebSocketRoute>();
+  const cut = () => {
+    for (const socket of open) socket.close();
+    open.clear();
+  };
+  await page.routeWebSocket(/\/api\/documents/, (socket) => {
+    if (down) return void socket.close();
+    socket.connectToServer();
+    open.add(socket);
+  });
+  return {
+    /** Cuts the connection once. The page can connect again right away. */
+    interrupt: cut,
+    lose() {
+      down = true;
+      cut();
+    },
+    restore() {
+      down = false;
+    },
+  };
 }
 
 interface Fixtures {

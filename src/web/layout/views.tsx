@@ -1,7 +1,10 @@
 import { Box, Center, Text } from "@mantine/core";
-import { type Icon, IconCircle, IconSquare, IconTriangle } from "@tabler/icons-react";
+import { type Icon, IconCircle, IconListTree, IconSquare, IconTriangle } from "@tabler/icons-react";
 import type { ReactNode } from "react";
+import { FileView } from "../files/FileView.tsx";
+import { toFilePath } from "../files/file-views.ts";
 import { HomePage } from "../pages/HomePage.tsx";
+import { WorktreeView } from "../worktree/WorktreeView.tsx";
 
 /** Something the main section or a panel can show. */
 export interface View {
@@ -44,7 +47,13 @@ export type TabArea = keyof typeof TAB_VIEWS;
 
 /** Finds a view that can have a tab, whichever area it is in. */
 export function findTabView(id: string) {
-  return TAB_VIEWS.main.find(id) ?? TAB_VIEWS.bottom.find(id);
+  return TAB_VIEWS.main.find(id) ?? TAB_VIEWS.bottom.find(id) ?? findFileView(id);
+}
+
+function findFileView(id: string): View | undefined {
+  const path = toFilePath(id);
+  if (path === undefined) return;
+  return { id, title: path.replace(/.*\//s, ""), content: <FileView path={path} /> };
 }
 
 /** The sides of the page that have a panel and a bar with icons for its views. */
@@ -56,7 +65,7 @@ export type Side = "left" | "right";
  */
 export const SIDE_VIEWS: Record<Side, readonly IconView[]> = {
   left: [
-    { ...panelPlaceholder("Left", "1"), icon: IconSquare },
+    { id: "worktree", title: "Worktree", content: <WorktreeView />, icon: IconListTree },
     { ...panelPlaceholder("Left", "2"), icon: IconCircle },
     { ...panelPlaceholder("Left", "3"), icon: IconTriangle },
   ],

@@ -3,7 +3,7 @@ import { useMergedRef } from "@mantine/hooks";
 import { IconPlus } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
-import { useTabAreas } from "./TabAreas.tsx";
+import { useTabAreas } from "./useTabAreas.ts";
 import { TAB_DRAG, useViewDrag } from "./useViewDrag.ts";
 import type { TabArea } from "./views.tsx";
 import "./ViewTabs.css";

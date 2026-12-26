@@ -6,10 +6,15 @@
   "exports": {
     "./api": "./api.ts",
     "./documents": "./documents.ts",
+    "./file-text": "./file-text.ts",
+    "./files": "./files.ts",
     "./git": "./git.ts",
+    "./icons": "./icons.ts",
     "./licenses": "./licenses.ts",
+    "./open-directories": "./open-directories.ts",
     "./preferences": "./preferences.ts",
     "./sessions": "./sessions.ts",
+    "./shared-file": "./shared-file.ts",
     "./workspaces": "./workspaces.ts",
     "./worktree-path": "./worktree-path.ts"
   },
@@ -17,7 +22,11 @@
     "@develop/web": "workspace:*",
     "@hocuspocus/server": "4.11.0",
     "elysia": "catalog:",
+    "modern-monaco": "catalog:",
+    "node-diff3": "4.0.0",
     "simple-git": "4.3.0",
+    "tm-grammars": "1.31.15",
+    "vscode-icons": "github:vscode-icons/vscode-icons#v13.0.0",
     "yjs": "catalog:"
   },
   "devDependencies": {

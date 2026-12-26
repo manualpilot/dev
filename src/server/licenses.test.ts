@@ -30,6 +30,16 @@ test("the project's own packages and what is only for development are not there"
   }
 });
 
+test("the icons are there, without what the extension that they come from depends on", () => {
+  expect(names).toContain("vscode-icons");
+  for (const name of ["inversify", "lodash", "open"]) expect(names).not.toContain(name);
+});
+
+test("the editor is there with its grammars and themes, without the TypeScript that it does not use", () => {
+  expect(names).toContainValues(["modern-monaco", "tm-grammars", "tm-themes"]);
+  expect(names).not.toContain("typescript");
+});
+
 test("each is there once, with its license and the text of it", () => {
   expect(new Set(licenses.map(({ name, version }) => `${name}@${version}`)).size).toBe(licenses.length);
   expect(licenses.filter(({ license, text }) => !license || !text)).toEqual([]);

@@ -1,5 +1,5 @@
 import type { DocumentName } from "@develop/server/documents";
-import { HocuspocusProvider } from "@hocuspocus/provider";
+import { HocuspocusProvider, type HocuspocusProviderConfiguration } from "@hocuspocus/provider";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Doc, type Map as SharedMap } from "yjs";
 import { WINDOW_ID } from "./api.ts";
@@ -12,8 +12,17 @@ const SERVER_URL = `${window.location.origin.replace(/^http/, "ws")}/api/documen
  */
 const RETRY = { delay: 500, minDelay: 500, maxDelay: 2000 };
 
-interface SharedDocument {
+/** Connects to a document. That happens again each time that the server cannot be reached for a while. */
+export function connect(name: DocumentName, options: Partial<HocuspocusProviderConfiguration>) {
+  return new HocuspocusProvider({ ...RETRY, url: SERVER_URL, name, ...options });
+}
+
+interface SharedDocument<Name> {
+  /** The one that it was opened with, which can be from before the name changed. */
+  name: Name;
   doc: Doc;
+  /** The last one that the server sent to everyone that has the document open, if any. */
+  message: string | undefined;
   /** False while this is still the document from before the name changed. Changes to that one go nowhere. */
   live: boolean;
   /** False while the server cannot be reached. */
@@ -26,23 +35,26 @@ interface SharedDocument {
  * until the server has sent the next one, so that there is always something to show. `onMessage` is called
  * when the server has something to tell to everyone that has the document open.
  */
-export function useSharedDocument(name: DocumentName, onMessage?: () => void) {
-  const [shared, setShared] = useState<SharedDocument>();
+export function useSharedDocument<Name extends DocumentName>(name: Name, onMessage?: () => void) {
+  const [shared, setShared] = useState<SharedDocument<Name>>();
   const handleMessage = useEffectEvent(() => onMessage?.());
 
   useEffect(() => {
     const doc = new Doc();
+    // The first one can come before the document.
+    let message: string | undefined;
     const setConnected = (connected: boolean) =>
       setShared((before) => (before && before.connected !== connected ? { ...before, connected } : before));
-    const provider = new HocuspocusProvider({
-      ...RETRY,
-      url: SERVER_URL,
-      name,
+    const provider = connect(name, {
       document: doc,
-      onSynced: () => setShared({ doc, live: true, connected: true }),
+      onSynced: () => setShared({ name, doc, message, live: true, connected: true }),
       onConnect: () => setConnected(true),
       onDisconnect: () => setConnected(false),
-      onStateless: () => handleMessage(),
+      onStateless: ({ payload }) => {
+        message = payload;
+        setShared((before) => (before?.doc === doc ? { ...before, message } : before));
+        handleMessage();
+      },
     });
     return () => {
       provider.destroy();

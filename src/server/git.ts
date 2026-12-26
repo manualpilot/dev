@@ -137,6 +137,44 @@ export async function openWorktree(
   return { field: "worktree", error: describeGitError(failure) };
 }
 
+/**
+ * Finds the directory that has the index of a worktree, which lists the files that Git keeps. There is none if this is
+ * not in a repository.
+ */
+export async function findIndexDirectory(directory: string) {
+  try {
+    return await simpleGit(directory).revparse(["--absolute-git-dir"]);
+  } catch {}
+}
+
+/**
+ * Finds which of the files and directories in a directory Git ignores, by their names. That is none of them if this is
+ * not in a repository.
+ */
+export async function findIgnored(directory: string, names: readonly string[]) {
+  // Git does not ignore what is in its index, but looking there takes long for many names. Few of them have a rule.
+  const matches = await checkIgnore(directory, names, "--no-index");
+  return new Set(await checkIgnore(directory, matches));
+}
+
+/** This does not use simple-git, which cannot send the names as input. There can be too many for arguments. */
+async function checkIgnore(directory: string, names: readonly string[], ...options: string[]) {
+  if (names.length === 0) return [];
+  try {
+    const { stdout } = Bun.spawn(["git", "check-ignore", "--stdin", "-z", ...options], {
+      cwd: directory,
+      // Without the ./ a colon at the start of a name would mean something to Git.
+      stdin: Buffer.from(names.map((name) => `./${name}\0`).join("")),
+      stderr: "ignore",
+    });
+    const paths = (await new Response(stdout).text()).split("\0").slice(0, -1);
+    return paths.map((path) => path.slice("./".length));
+  } catch {
+    // The directory is gone.
+    return [];
+  }
+}
+
 interface Ref {
   /** In full, e.g. "refs/heads/main". */
   name: string;

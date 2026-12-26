@@ -5,6 +5,7 @@ import { type ReactNode, useRef } from "react";
 import { flushSync } from "react-dom";
 import type { Doc } from "yjs";
 import { ConnectionWarning } from "../ConnectionWarning.tsx";
+import { CurrentSessionProvider } from "../sessions/CurrentSession.tsx";
 import { SessionBar } from "../sessions/SessionBar.tsx";
 import { useSessions } from "../sessions/useSessions.ts";
 import { useSharedDocument } from "../useSharedDocument.ts";
@@ -66,11 +67,18 @@ export function Workbench({ children }: { children: ReactNode }) {
       </header>
 
       {/* The key keeps what is going on in one session from carrying over to the next. */}
-      <TabAreasProvider key={session.doc.guid} session={session.doc}>
-        <Middle layout={layout.doc} session={session.doc} inert={!session.live}>
-          {children}
-        </Middle>
-      </TabAreasProvider>
+      <CurrentSessionProvider
+        key={session.doc.guid}
+        name={session.name}
+        doc={session.doc}
+        message={session.message}
+      >
+        <TabAreasProvider session={session.doc}>
+          <Middle layout={layout.doc} session={session.doc} inert={!session.live}>
+            {children}
+          </Middle>
+        </TabAreasProvider>
+      </CurrentSessionProvider>
 
       <footer className="workbench-footer" />
       <ConnectionWarning connected={layout.connected && session.connected} />

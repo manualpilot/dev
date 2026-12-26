@@ -1,0 +1,43 @@
+/* One for each number of collaborators.ts. The first ones are the furthest from the color of the own selection. */
+.collaborator-0 {
+  --collaborator-color: var(--mantine-color-orange-6);
+}
+
+.collaborator-1 {
+  --collaborator-color: var(--mantine-color-green-6);
+}
+
+.collaborator-2 {
+  --collaborator-color: var(--mantine-color-pink-6);
+}
+
+.collaborator-3 {
+  --collaborator-color: var(--mantine-color-violet-6);
+}
+
+.collaborator-4 {
+  --collaborator-color: var(--mantine-color-teal-6);
+}
+
+.collaborator-5 {
+  --collaborator-color: var(--mantine-color-red-6);
+}
+
+.collaborator-6 {
+  --collaborator-color: var(--mantine-color-yellow-6);
+}
+
+.collaborator-7 {
+  --collaborator-color: var(--mantine-color-blue-6);
+}
+
+.collaborator-selection {
+  background-color: color-mix(in srgb, var(--collaborator-color) 30%, transparent);
+}
+
+/* Takes up no room, so that the text does not move. */
+.collaborator-cursor {
+  position: absolute;
+  height: 100%;
+  border-left: 2px solid var(--collaborator-color);
+}

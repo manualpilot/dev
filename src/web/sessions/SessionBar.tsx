@@ -10,7 +10,8 @@ import "./SessionBar.css";
 
 /**
  * A button for each session of the workspace, which switches to it, and one to add a session. A session has a count of
- * the windows that have it open, if any, and a context menu to rename or close it.
+ * the windows that have it open, if any, and a context menu to rename or close it. The counts only show while there is
+ * more than one window in the workspace.
  */
 export function SessionBar(sessions: ReturnType<typeof useSessions>) {
   const { list, current, select, add, rename, close } = sessions;
@@ -19,6 +20,7 @@ export function SessionBar(sessions: ReturnType<typeof useSessions>) {
   const [stopped, setStopped] = useState<StoppedClose>();
   const [modalOpened, setModalOpened] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const showCounts = list.reduce((total, { connected }) => total + connected, 0) > 1;
 
   const handleClose = async (session: Session, force: boolean) => {
     const problem = await close(session.id, force);
@@ -39,6 +41,7 @@ export function SessionBar(sessions: ReturnType<typeof useSessions>) {
             key={session.id}
             session={session}
             active={session.id === current.id}
+            showCount={showCounts}
             onSelect={() => select(session.id)}
             onRename={(name) => rename(session.id, name)}
             onClose={() => handleClose(session, false)}
@@ -63,13 +66,14 @@ export function SessionBar(sessions: ReturnType<typeof useSessions>) {
 interface SessionButtonProps {
   session: Session;
   active: boolean;
+  showCount: boolean;
   onSelect: () => void;
   /** Returns whether it worked. */
   onRename: (name: string) => Promise<boolean>;
   onClose: () => void;
 }
 
-function SessionButton({ session, active, onSelect, onRename, onClose }: SessionButtonProps) {
+function SessionButton({ session, active, showCount, onSelect, onRename, onClose }: SessionButtonProps) {
   const { name, connected } = session;
   const [renaming, setRenaming] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -93,6 +97,7 @@ function SessionButton({ session, active, onSelect, onRename, onClose }: Session
       classNames={{ indicator: "session-indicator" }}
       label={connected}
       showZero={false}
+      disabled={!showCount}
       color="gray.5"
       autoContrast
       size={14}

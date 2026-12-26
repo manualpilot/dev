@@ -22,6 +22,12 @@ interface Manifest {
   peerDependenciesMeta?: Record<string, { optional?: boolean }>;
 }
 
+/**
+ * Packages that are only there in part, without what depends on others: the icons of vscode-icons, and modern-monaco
+ * without its language servers.
+ */
+const WITHOUT_DEPENDENCIES = ["modern-monaco", "vscode-icons"];
+
 const LICENSE_FILE = /^(licen[sc]e|copying|notice)/i;
 
 /**
@@ -38,6 +44,7 @@ export function collectLicenses(): License[] {
     const manifest = readManifest(directory);
     // The project's own packages are private, and are under the license of the project.
     if (!manifest.private) packages.push(readLicense(directory));
+    if (WITHOUT_DEPENDENCIES.includes(manifest.name)) return;
     for (const name of getDependencies(manifest)) {
       const dependency = findPackage(name, directory);
       // One that is not there is optional, or else the install would have failed.

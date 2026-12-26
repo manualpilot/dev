@@ -122,7 +122,7 @@ test("the icons are in the same order in every session", async ({ page, workbenc
   await workbench.addSession("2");
   await expectCurrent(workbench, 1);
   const names = () => workbench.icons("left").evaluateAll((icons) => icons.map((icon) => icon.ariaLabel));
-  await expect.poll(names).toEqual(["Left view 2", "Left view 3", "Left view 1"]);
+  await expect.poll(names).toEqual(["Left view 2", "Left view 3", "Worktree"]);
 });
 
 test("the page is never empty while it switches", async ({ page, workbench }) => {
@@ -230,11 +230,9 @@ test("a session has the count of the windows that have it open, which stays up t
   page,
   workbench,
 }) => {
-  await expectCounts(workbench, ["1"]);
   await addSessions(workbench, 2);
-  await expectCounts(workbench, ["", "1"]);
   await workbench.sessions().nth(0).click();
-  await expectCounts(workbench, ["1", ""]);
+  await expectCurrent(workbench, 0);
 
   const other = new Workbench(await context.newPage());
   await other.open();
@@ -254,17 +252,30 @@ test("a session has the count of the windows that have it open, which stays up t
   await expectCounts(other, ["1", "1"]);
 });
 
+test("there are no counts while the workspace has only one window", async ({ context, workbench }) => {
+  await addSessions(workbench, 2);
+  await expectCounts(workbench, ["", ""]);
+
+  const page = await context.newPage();
+  const other = new Workbench(page);
+  await other.open();
+  await expectCounts(workbench, ["", "2"]);
+  await other.sessions().nth(0).click();
+  await expectCounts(workbench, ["1", "1"]);
+  await page.close();
+  await expectCounts(workbench, ["", ""]);
+});
+
 test("the count is in full view, does not move the buttons, and lets clicks through", async ({
   context,
   page,
   workbench,
 }) => {
   await addSessions(workbench, 2);
-  await expectCounts(workbench, ["", "1"]);
+  await expectCounts(workbench, ["", ""]);
   const boxes = () => Promise.all([0, 1].map((index) => workbench.sessions().nth(index).boundingBox()));
   const before = await boxes();
   const indicators = workbench.bar("top").locator(".session-indicator");
-  await expect(indicators).toBeInViewport({ ratio: 1 });
 
   const other = new Workbench(await context.newPage());
   await other.open();
