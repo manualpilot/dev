@@ -13,7 +13,7 @@ test("the project itself comes first, with both of its licenses", () => {
   const [project] = licenses;
   expect(project).toMatchObject({ name: "Develop", license: "MIT OR Apache-2.0" });
   for (const file of ["LICENSE-MIT", "LICENSE-APACHE"]) {
-    const text = readFileSync(join(import.meta.dir, "../..", file), "utf8");
+    const text = readFileSync(join(import.meta.dir, "../../..", file), "utf8");
     expect(project?.text).toContain(text.trimEnd());
   }
 });

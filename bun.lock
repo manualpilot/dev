@@ -12,7 +12,7 @@
         "typescript": "7.1.2",
       },
     },
-    "src/server": {
+    "packages/server": {
       "name": "@develop/server",
       "dependencies": {
         "@develop/web": "workspace:*",
@@ -31,7 +31,7 @@
         "@types/bun": "catalog:",
       },
     },
-    "src/web": {
+    "packages/web": {
       "name": "@develop/web",
       "dependencies": {
         "@develop/server": "workspace:*",
@@ -87,9 +87,9 @@
 
     "@borewit/text-codec": ["@borewit/text-codec@0.2.3", "", {}, "sha512-49CycTz1aAZmvFcwkeFyhud1HUmRIB5Tabf7ALV+VA4Iu85MTfz2cUwzPagMFAdVBvrWdkCxG67I30tUwwpKsw=="],
 
-    "@develop/server": ["@develop/server@workspace:src/server"],
+    "@develop/server": ["@develop/server@workspace:packages/server"],
 
-    "@develop/web": ["@develop/web@workspace:src/web"],
+    "@develop/web": ["@develop/web@workspace:packages/web"],
 
     "@elysiajs/eden": ["@elysiajs/eden@1.4.9", "", { "peerDependencies": { "elysia": ">=1.4.19" } }, "sha512-3CKVD4ycVjB8nCNssfmhnUuq3SzSHkUES3v5PNCFr9LxIrx39/HVRAZ8z2sLxrFqzUs48dCBZaxoZzJ5UUVHDA=="],
 

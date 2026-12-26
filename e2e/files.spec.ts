@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
-import { git } from "../src/server/test-repository.ts";
+import { git } from "../packages/server/src/test-repository.ts";
 import { controlConnection, expect, test, Workbench } from "./fixtures.ts";
 
 const LONG = Array.from({ length: 300 }, (_, index) => `line ${index + 1}`).join("\n");

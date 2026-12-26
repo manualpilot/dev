@@ -3,11 +3,11 @@
   "private": true,
   "license": "MIT OR Apache-2.0",
   "type": "module",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "workspaces": {
     "packages": [
-      "src/server",
-      "src/web"
+      "packages/server",
+      "packages/web"
     ],
     "catalog": {
       "@elysiajs/eden": "1.4.9",
@@ -19,13 +19,13 @@
     }
   },
   "scripts": {
-    "dev": "bun --hot --no-clear-screen src/server/index.ts",
-    "build": "bun build src/server/index.ts --compile --production --outfile=dist/develop",
+    "dev": "bun --hot --no-clear-screen packages/server/src/index.ts",
+    "build": "bun build packages/server/src/index.ts --compile --production --outfile=dist/develop",
     "start": "NODE_ENV=production ./dist/develop",
-    "typecheck": "tsc --noEmit -p src/server && tsc --noEmit -p src/web && tsc --noEmit",
+    "typecheck": "tsc --noEmit -p packages/server && tsc --noEmit -p packages/web && tsc --noEmit",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "test": "bun test src",
+    "test": "bun test packages",
     "e2e": "bun --bun playwright test"
   },
   "devDependencies": {

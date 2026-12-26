@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { test as base, expect, type Page, type WebSocketRoute } from "@playwright/test";
-import { createTemporaryDirectory, initRepository } from "../src/server/test-repository.ts";
+import { createTemporaryDirectory, initRepository } from "../packages/server/src/test-repository.ts";
 
 export { expect };
 
@@ -22,7 +22,7 @@ export function sideViewTitle(name: "Left panel" | "Right panel", view: number) 
   return `${name.replace("panel", "view")} ${view}`;
 }
 
-/** Finds and drives the panels of the application frame (src/web/layout/Workbench.tsx). */
+/** Finds and drives the panels of the application frame (packages/web/src/layout/Workbench.tsx). */
 export class Workbench {
   constructor(private readonly page: Page) {}
 

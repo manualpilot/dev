@@ -30,6 +30,10 @@ const WITHOUT_DEPENDENCIES = ["modern-monaco", "vscode-icons"];
 
 const LICENSE_FILE = /^(licen[sc]e|copying|notice)/i;
 
+/** The directory of the server's package, and that of the whole project. */
+const SERVER = join(import.meta.dir, "..");
+const PROJECT = join(SERVER, "../..");
+
 /**
  * The licenses of all that is in the executable: first the project itself, then Bun and the packages by name.
  * This is for use as a macro, which runs when the server is built, as the executable has no node_modules.
@@ -51,9 +55,9 @@ export function collectLicenses(): License[] {
       if (dependency) visit(dependency);
     }
   };
-  visit(import.meta.dir);
+  visit(SERVER);
 
-  const project = { ...readLicense(join(import.meta.dir, "../..")), name: "Develop" };
+  const project = { ...readLicense(PROJECT), name: "Develop" };
   return [project, ...[readBunLicense(), ...packages].sort((a, b) => a.name.localeCompare(b.name))];
 }
 
@@ -70,7 +74,7 @@ function readLicense(directory: string): License {
 
 /** Bun is in the executable too. Its license, with those of the libraries in it, comes with its types. */
 function readBunLicense(): License {
-  const bunTypes = findPackage("bun-types", findPackage("@types/bun", import.meta.dir) ?? "");
+  const bunTypes = findPackage("bun-types", findPackage("@types/bun", SERVER) ?? "");
   if (!bunTypes) throw new Error("bun-types is not installed");
   const text = readFileSync(join(bunTypes, "docs/project/license.mdx"), "utf8")
     .replace(/^---\n.*?\n---\n/s, "")

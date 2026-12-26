@@ -2,7 +2,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import type { Page } from "@playwright/test";
-import { git, initRepository } from "../src/server/test-repository.ts";
+import { git, initRepository } from "../packages/server/src/test-repository.ts";
 import { expect, test, WORKSPACE } from "./fixtures.ts";
 
 let count = 0;

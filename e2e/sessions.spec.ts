@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { git } from "../src/server/test-repository.ts";
+import { git } from "../packages/server/src/test-repository.ts";
 import { expect, test, WORKSPACE, Workbench } from "./fixtures.ts";
 
 const MAIN = "Main section";

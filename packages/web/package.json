@@ -4,7 +4,7 @@
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "exports": {
-    "./index.html": "./index.html"
+    "./index.html": "./src/index.html"
   },
   "dependencies": {
     "@develop/server": "workspace:*",
