@@ -1,0 +1,26 @@
+.preferences-header {
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+/* The size is fixed, so that the modal stays as it is whatever it shows. Each side scrolls on its own. */
+.preferences {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  height: min(480px, 70dvh);
+}
+
+.preferences-categories {
+  overflow-y: auto;
+  border-right: 1px solid var(--mantine-color-default-border);
+}
+
+/* Inside the row, as the list cuts off what sticks out. */
+.preferences-categories > :focus-visible {
+  outline-offset: -2px;
+}
+
+.preferences-content {
+  overflow-y: auto;
+  padding: 16px;
+}

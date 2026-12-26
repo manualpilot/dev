@@ -12,6 +12,8 @@ export function createApp(db: Database) {
       development: process.env.NODE_ENV !== "production" && { hmr: true, console: true },
       // Elysia's default lets a second server share the port silently; fail with EADDRINUSE instead.
       reusePort: false,
+      // In seconds. This is the maximum, as a worktree of a large repository can take long to make.
+      idleTimeout: 255,
       // The web app finds out itself whether there is a workspace with the name in the path.
       routes: { "/": web, "/:workspace": web },
     },

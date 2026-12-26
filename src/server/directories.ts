@@ -15,6 +15,22 @@ function shortenHome(path: string) {
   return fromHome === ".." || fromHome.startsWith("../") ? path : join("~", fromHome);
 }
 
+/** Finds what is wrong with the path of a directory, whether or not that exists. */
+export function findPathError(path: string) {
+  if (!path) return "Enter a directory";
+  if (!isAbsolute(path)) return "Enter the full path, starting with / or ~";
+}
+
+/** Finds what is wrong with the path of a new worktree, which only goes where there are no files yet. */
+export async function findWorktreePathError(path: string) {
+  const pathError = findPathError(path);
+  if (pathError) return pathError;
+  const directory = resolve(path);
+  // Whatever else is wrong with it, Git says when it makes the worktree.
+  const entries = await readdir(directory).catch(() => []);
+  if (entries.length > 0) return `'${directory}' is not empty`;
+}
+
 export async function isDirectory(path: string) {
   const stats = await stat(path).catch(() => null);
   return stats?.isDirectory() ?? false;

@@ -13,7 +13,7 @@ export function ConnectionWarning({ connected }: { connected: boolean }) {
   return (
     <Modal.Root
       opened={!connected && !wasConnected}
-      onClose={() => { }}
+      onClose={() => {}}
       closeOnEscape={false}
       closeOnClickOutside={false}
       centered

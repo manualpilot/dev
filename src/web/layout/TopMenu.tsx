@@ -2,14 +2,16 @@ import { Menu, Menubar } from "@mantine/core";
 import { IconCheck } from "@tabler/icons-react";
 import { useState } from "react";
 import { LicensesModal } from "../licenses/LicensesModal.tsx";
+import { PreferencesModal } from "../preferences/PreferencesModal.tsx";
 import { useWorkspaces } from "../workspaces/WorkspacesProvider.tsx";
 
 const RECENT_WORKSPACES = 10;
 
-/** The menus in the top bar. Preferences and About do nothing yet. */
+/** The menus in the top bar. About does nothing yet. */
 export function TopMenu() {
   const workspaces = useWorkspaces();
   const recent = workspaces.list.slice(0, RECENT_WORKSPACES);
+  const [preferencesOpened, setPreferencesOpened] = useState(false);
   const [licensesOpened, setLicensesOpened] = useState(false);
 
   return (
@@ -48,7 +50,7 @@ export function TopMenu() {
                 <Menu.Item onClick={workspaces.manage}>Manage Workspaces</Menu.Item>
               </Menu.Sub.Dropdown>
             </Menu.Sub>
-            <Menu.Item>Preferences</Menu.Item>
+            <Menu.Item onClick={() => setPreferencesOpened(true)}>Preferences</Menu.Item>
           </Menubar.Dropdown>
         </Menubar.Menu>
 
@@ -60,6 +62,7 @@ export function TopMenu() {
           </Menubar.Dropdown>
         </Menubar.Menu>
       </Menubar>
+      <PreferencesModal opened={preferencesOpened} onClose={() => setPreferencesOpened(false)} />
       <LicensesModal opened={licensesOpened} onClose={() => setLicensesOpened(false)} />
     </>
   );

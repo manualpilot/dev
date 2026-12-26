@@ -202,16 +202,16 @@ test("the top bar only has the menus and the sessions, and the bottom bar is emp
   workbench,
 }) => {
   await expect(workbench.bar("top").getByRole("menuitem")).toHaveText(["File", "Help"]);
-  await expect(workbench.sessions()).toHaveText(["1"]);
+  await expect(workbench.sessions()).toHaveText(["main"]);
   // The other 1 is the count of the windows that have the session open.
   await expect.poll(() => workbench.sessionCounts()).toEqual(["1"]);
-  await expect(workbench.bar("top")).toHaveText("FileHelp11");
+  await expect(workbench.bar("top")).toHaveText("FileHelp1main");
   await expect(workbench.bar("bottom")).toBeEmpty();
 });
 
-// Each with an item that does nothing but close the menu.
+// With an item that does nothing but close the menu, if there is one.
 for (const { name, items, idle } of [
-  { name: "File", items: ["Workspaces", "Preferences"], idle: "Preferences" },
+  { name: "File", items: ["Workspaces", "Preferences"], idle: undefined },
   { name: "Help", items: ["About", "Licenses"], idle: "About" },
 ] as const) {
   test(`the ${name} menu opens when clicked, and closes again`, async ({ page, workbench }) => {
@@ -222,9 +222,11 @@ for (const { name, items, idle } of [
     await workbench.menuButton(name).click();
     await expect(page.getByRole("menu")).toHaveCount(0);
 
-    await workbench.menuButton(name).click();
-    await workbench.menuItems(name).filter({ hasText: idle }).click();
-    await expect(page.getByRole("menu")).toHaveCount(0);
+    if (idle) {
+      await workbench.menuButton(name).click();
+      await workbench.menuItems(name).filter({ hasText: idle }).click();
+      await expect(page.getByRole("menu")).toHaveCount(0);
+    }
 
     await workbench.menuButton(name).click();
     await page.getByRole("main").click();

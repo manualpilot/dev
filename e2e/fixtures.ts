@@ -1,5 +1,8 @@
 import { spawn } from "node:child_process";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { test as base, expect, type Page } from "@playwright/test";
+import { createTemporaryDirectory, initRepository } from "../src/server/test-repository.ts";
 
 export { expect };
 
@@ -116,6 +119,50 @@ export class Workbench {
 
   newSessionButton() {
     return this.bar("top").getByRole("button", { name: "New session" });
+  }
+
+  /** The modal to add a session, and what is in it. */
+  newSession() {
+    const modal = this.page.getByRole("dialog", { name: "New session" });
+    return {
+      modal,
+      /** For the name of a new branch, or one of the existing ones. */
+      branchInput: modal.getByRole("combobox", { name: "Branch" }),
+      /** The existing branches that go with what is typed, while the list is open. */
+      branchOptions: this.page.getByRole("listbox", { name: "Branch" }).getByRole("option"),
+      worktreeInput: modal.getByRole("combobox", { name: "Worktree path" }),
+      addButton: modal.getByRole("button", { name: "Add session" }),
+    };
+  }
+
+  /** Adds a session for a new branch, and waits until it shows. */
+  async addSession(branch: string) {
+    const count = await this.sessions().count();
+    await this.newSessionButton().click();
+    const { modal, branchInput } = this.newSession();
+    await branchInput.fill(branch);
+    await branchInput.press("Enter");
+    await expect(this.sessions()).toHaveCount(count + 1);
+    await expect(modal).toHaveCount(0);
+  }
+
+  /** Opens the modal with the preferences. */
+  async openPreferences() {
+    await this.menuButton("File").click();
+    await this.menuItems("File").filter({ hasText: "Preferences" }).click();
+    return this.preferences();
+  }
+
+  /** The modal with the preferences, and what is in it. */
+  preferences() {
+    const modal = this.page.getByRole("dialog", { name: "Preferences" });
+    return {
+      modal,
+      categories: modal.getByRole("navigation", { name: "Categories" }).getByRole("button"),
+      worktreeInput: modal.getByRole("combobox", { name: "Default Worktree Path" }),
+      saveButton: modal.getByRole("button", { name: "Save" }),
+      closeButton: modal.getByRole("button", { name: "Close" }),
+    };
   }
 
   /** Opens the context menu of the session in a place in the bar, counting from 0, and returns its items. */
@@ -246,14 +293,26 @@ export class Workbench {
 }
 
 interface Fixtures {
+  /** A directory for the files of the test, which is deleted after it. */
+  root: string;
+  /** The Git repository of the workspace that is always there. */
+  repository: string;
+  /** One that is in no workspace yet, as two cannot have the same. */
+  otherRepository: string;
   workbench: Workbench;
   failOnPageErrors: undefined;
 }
 
 /** Starts the server on a free port, with an empty database, and returns its address. */
-async function startServer() {
+async function startServer(configHome: string) {
   const server = spawn("dist/develop", {
-    env: { ...process.env, NODE_ENV: "production", PORT: "0", DATABASE_PATH: ":memory:" },
+    env: {
+      ...process.env,
+      NODE_ENV: "production",
+      PORT: "0",
+      DATABASE_PATH: ":memory:",
+      XDG_CONFIG_HOME: configHome,
+    },
     stdio: ["ignore", "pipe", "inherit"],
   });
   const url = await new Promise<string>((resolve, reject) => {
@@ -270,15 +329,24 @@ async function startServer() {
 }
 
 export const test = base.extend<Fixtures>({
-  // Every test has a server of its own, as all browsers that use the same one have the same layout.
   // biome-ignore lint/correctness/noEmptyPattern: Playwright needs it.
-  baseURL: async ({}, use) => {
-    const server = await startServer();
+  root: async ({}, use) => {
+    const root = createTemporaryDirectory();
+    await use(root);
+    rmSync(root, { recursive: true });
+  },
+
+  repository: async ({ root }, use) => use(initRepository(join(root, "repository"))),
+  otherRepository: async ({ root }, use) => use(initRepository(join(root, "other"))),
+
+  // Every test has a server of its own, as all browsers that use the same one have the same layout.
+  baseURL: async ({ root, repository }, use) => {
+    const server = await startServer(join(root, "config"));
     try {
       const response = await fetch(new URL("/api/workspaces", server.url), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: WORKSPACE.slice(1), directory: process.cwd() }),
+        body: JSON.stringify({ name: WORKSPACE.slice(1), directory: repository }),
       });
       if (!response.ok) throw new Error(`could not add the workspace: ${await response.text()}`);
       await use(server.url);

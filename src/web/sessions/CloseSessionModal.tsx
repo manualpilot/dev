@@ -16,8 +16,9 @@ interface CloseSessionModalProps {
   onConfirm: () => void;
 }
 
-/** Asks whether to close a session that others have open, or to try again if the server failed. */
+/** Asks whether to close a session that others have open, or to try again if something went wrong. */
 export function CloseSessionModal({ opened, stopped, onCancel, onConfirm }: CloseSessionModalProps) {
+  const problem = stopped?.problem;
   return (
     <Modal
       title={`Close session ${stopped?.session.name}?`}
@@ -28,12 +29,12 @@ export function CloseSessionModal({ opened, stopped, onCancel, onConfirm }: Clos
       opened={opened}
       onClose={onCancel}
     >
-      {stopped?.problem === "failed" ? (
-        <Text size="sm" c="red" role="alert">
-          The server could not close the session
+      {problem && "error" in problem ? (
+        <Text size="sm" c="red" role="alert" style={{ overflowWrap: "anywhere" }}>
+          {problem.error}
         </Text>
       ) : (
-        <Text size="sm">{stopped && describeOthers(stopped.problem.others)}</Text>
+        <Text size="sm">{problem && describeOthers(problem.others)}</Text>
       )}
       <Group justify="flex-end" gap={8} mt="md">
         <Button variant="default" data-autofocus onClick={onCancel}>

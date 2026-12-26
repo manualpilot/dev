@@ -1,17 +1,18 @@
+import { mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
+import { join, relative } from "node:path";
 import type { Page } from "@playwright/test";
+import { git, initRepository } from "../src/server/test-repository.ts";
 import { expect, test, WORKSPACE } from "./fixtures.ts";
-
-const DIRECTORY = process.cwd();
 
 let count = 0;
 function uniqueName() {
   return `test-${count++}`;
 }
 
-async function addWorkspace(page: Page) {
+async function addWorkspace(page: Page, directory: string) {
   const name = uniqueName();
-  const response = await page.request.post("/api/workspaces", { data: { name, directory: DIRECTORY } });
+  const response = await page.request.post("/api/workspaces", { data: { name, directory } });
   expect(response.ok()).toBe(true);
   return name;
 }
@@ -27,9 +28,10 @@ function manager(page: Page) {
   return {
     modal,
     /** The names and directories on the left, without the button for a new one. */
-    row: (name: string) =>
-      modal.getByRole("navigation").getByRole("button", { name: `${name} ${DIRECTORY}`, exact: true }),
+    row: (name: string, directory: string) =>
+      modal.getByRole("navigation").getByRole("button", { name: `${name} ${directory}`, exact: true }),
     newButton: modal.getByRole("button", { name: "New workspace" }),
+    preferencesButton: modal.getByRole("button", { name: "Preferences" }),
     closeButton: modal.getByRole("button", { name: "Close" }),
     nameInput: modal.getByLabel("Name"),
     directoryInput: modal.getByRole("combobox", { name: "Directory" }),
@@ -42,8 +44,9 @@ function manager(page: Page) {
 test.describe("the root path", () => {
   test("only shows the modal, which cannot be closed", async ({ page }) => {
     await page.goto("/");
-    const { modal, closeButton } = manager(page);
+    const { modal, newButton, closeButton } = manager(page);
     await expect(modal).toBeVisible();
+    await expect(newButton).toBeFocused();
     await expect(page).toHaveTitle("Develop");
     await expect(page.getByRole("main")).toHaveCount(0);
 
@@ -80,7 +83,43 @@ test.describe("the root path", () => {
   });
 });
 
-test("a workspace can be added and opened with the keyboard", async ({ page }) => {
+test.describe("the button for the preferences", () => {
+  test("opens them on top of the modal, which stays as it is", async ({ page, workbench }) => {
+    await page.goto(WORKSPACE);
+    await workbench.openManager();
+    const { modal, newButton, nameInput, preferencesButton } = manager(page);
+    await newButton.click();
+    await nameInput.fill("half");
+
+    const preferences = workbench.preferences();
+    await preferencesButton.click();
+    await expect(preferences.worktreeInput).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(preferences.modal).toHaveCount(0);
+    await expect(preferencesButton).toBeFocused();
+    await expect(nameInput).toHaveValue("half");
+
+    await preferencesButton.click();
+    await preferences.closeButton.click();
+    await expect(preferences.modal).toHaveCount(0);
+    await expect(modal).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(modal).toHaveCount(0);
+  });
+
+  test("is there without a workspace too", async ({ page, workbench }) => {
+    await page.goto("/");
+    const { modal, preferencesButton } = manager(page);
+    await preferencesButton.click();
+    const preferences = workbench.preferences();
+    await expect(preferences.worktreeInput).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(preferences.modal).toHaveCount(0);
+    await expect(modal).toBeVisible();
+  });
+});
+
+test("a workspace can be added and opened with the keyboard", async ({ page, otherRepository }) => {
   const name = uniqueName();
   await page.goto("/");
   const { newButton, nameInput, openLink, heading } = manager(page);
@@ -88,7 +127,7 @@ test("a workspace can be added and opened with the keyboard", async ({ page }) =
   await expect(nameInput).toBeFocused();
   await page.keyboard.type(name);
   await page.keyboard.press("Tab");
-  await page.keyboard.type(DIRECTORY);
+  await page.keyboard.type(otherRepository);
   await page.keyboard.press("Enter");
 
   await expect(heading(name)).toBeVisible();
@@ -100,14 +139,17 @@ test("a workspace can be added and opened with the keyboard", async ({ page }) =
   await expect(manager(page).modal).toHaveCount(0);
 });
 
-test("the form shows what is wrong with a workspace, at the field that it is about", async ({ page }) => {
-  const taken = await addWorkspace(page);
+test("the form shows what is wrong with a workspace, at the field that it is about", async ({
+  page,
+  otherRepository,
+}) => {
+  const taken = await addWorkspace(page, otherRepository);
   await page.goto("/");
   const { newButton, nameInput, directoryInput, addButton } = manager(page);
   await newButton.click();
 
   await nameInput.fill("not valid");
-  await directoryInput.fill(DIRECTORY);
+  await directoryInput.fill(otherRepository);
   await addButton.click();
   await expect(nameInput).toHaveAccessibleDescription(/Use only letters, digits/);
   await expect(nameInput).toBeFocused();
@@ -117,7 +159,12 @@ test("the form shows what is wrong with a workspace, at the field that it is abo
   await expect(nameInput).toHaveAccessibleDescription(/Another workspace has this name/);
 
   await nameInput.fill(uniqueName());
-  await directoryInput.fill(`${DIRECTORY}/nope`);
+  await addButton.click();
+  await expect(directoryInput).toHaveAccessibleDescription(
+    `The workspace ${taken} already has this repository`,
+  );
+  await expect(directoryInput).toBeFocused();
+  await directoryInput.fill(`${otherRepository}/nope`);
   await addButton.click();
   await expect(directoryInput).toHaveAccessibleDescription(/cannot find this directory/);
   await expect(directoryInput).toBeFocused();
@@ -125,7 +172,12 @@ test("the form shows what is wrong with a workspace, at the field that it is abo
 });
 
 test.describe("the field for the directory", () => {
-  test("suggests directories, with the keyboard or the mouse", async ({ page }) => {
+  test("suggests directories, with the keyboard or the mouse", async ({ page, root }) => {
+    const code = join(root, "code");
+    const web = initRepository(join(code, "web"));
+    for (const directory of ["server", "web/pages", "web/workspaces"]) {
+      mkdirSync(join(code, directory), { recursive: true });
+    }
     const name = uniqueName();
     await page.goto("/");
     const { modal, newButton, nameInput, directoryInput, addButton, heading } = manager(page);
@@ -133,73 +185,73 @@ test.describe("the field for the directory", () => {
     await newButton.click();
     await nameInput.fill(name);
 
-    await directoryInput.fill(`${DIRECTORY}/src/`);
-    await expect(options).toHaveText([`${DIRECTORY}/src/server/`, `${DIRECTORY}/src/web/`]);
+    await directoryInput.fill(`${code}/`);
+    await expect(options).toHaveText([`${code}/server/`, `${web}/`]);
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
-    await expect(directoryInput).toHaveValue(`${DIRECTORY}/src/web/`);
+    await expect(directoryInput).toHaveValue(`${web}/`);
 
     // The path goes on from there.
-    await expect(options).toHaveText(
-      ["layout", "licenses", "node_modules", "pages", "sessions", "workspaces"].map(
-        (child) => `${DIRECTORY}/src/web/${child}/`,
-      ),
-    );
+    await expect(options).toHaveText([`${web}/pages/`, `${web}/workspaces/`]);
     await page.keyboard.type("W");
-    await expect(options).toHaveText([`${DIRECTORY}/src/web/workspaces/`]);
+    await expect(options).toHaveText([`${web}/workspaces/`]);
     await options.click();
-    await expect(directoryInput).toHaveValue(`${DIRECTORY}/src/web/workspaces/`);
+    await expect(directoryInput).toHaveValue(`${web}/workspaces/`);
     await expect(directoryInput).toBeFocused();
     // There are no directories in this one.
     await expect(options).toHaveCount(0);
 
+    await directoryInput.fill(web);
     await addButton.click();
     await expect(heading(name)).toBeVisible();
-    await expect(modal.getByText(`${DIRECTORY}/src/web/workspaces`, { exact: true }).last()).toBeVisible();
+    await expect(modal.getByText(web, { exact: true }).last()).toBeVisible();
   });
 
   for (const how of ["Enter", "the button"]) {
     test(`can be submitted with ${how} while it suggests what is in the picked directory`, async ({
       page,
+      root,
+      otherRepository,
     }) => {
+      mkdirSync(join(otherRepository, "src"));
       const name = uniqueName();
       await page.goto("/");
       const { modal, newButton, nameInput, directoryInput, addButton, heading } = manager(page);
       const options = page.getByRole("option");
       await newButton.click();
       await nameInput.fill(name);
-      await directoryInput.fill(`${DIRECTORY}/sr`);
+      await directoryInput.fill(join(root, "oth"));
       await options.click();
-      await expect(options).toHaveText([`${DIRECTORY}/src/server/`, `${DIRECTORY}/src/web/`]);
+      await expect(options).toHaveText([`${otherRepository}/src/`]);
 
       if (how === "Enter") await page.keyboard.press("Enter");
       else await addButton.click();
       await expect(heading(name)).toBeVisible();
       await expect(options).toHaveCount(0);
-      await expect(modal.getByText(`${DIRECTORY}/src`, { exact: true }).last()).toBeVisible();
+      await expect(modal.getByText(otherRepository, { exact: true }).last()).toBeVisible();
     });
   }
 
-  test("takes ~ for the home directory", async ({ page }) => {
+  test("takes ~ for the home directory", async ({ page, otherRepository }) => {
     const name = uniqueName();
     await page.goto("/");
     const { modal, newButton, nameInput, directoryInput, heading } = manager(page);
     await newButton.click();
     await nameInput.fill(name);
-    await directoryInput.fill("~");
+    await directoryInput.fill(`~/${relative(homedir(), otherRepository)}`);
     await directoryInput.press("Enter");
     await expect(heading(name)).toBeVisible();
-    await expect(modal.getByText(homedir(), { exact: true }).last()).toBeVisible();
+    await expect(modal.getByText(otherRepository, { exact: true }).last()).toBeVisible();
   });
 
-  test("does not hide its error behind the suggestions", async ({ page }) => {
+  test("does not hide its error behind the suggestions", async ({ page, root }) => {
     await page.goto("/");
     const { newButton, nameInput, directoryInput, addButton } = manager(page);
     const options = page.getByRole("option");
     await newButton.click();
     await nameInput.fill(uniqueName());
-    await directoryInput.fill(`${DIRECTORY}/sr`);
+    await directoryInput.fill(join(root, "repo"));
     await expect(options).toHaveCount(1);
     await directoryInput.press("Enter");
     await expect(directoryInput).toHaveAccessibleDescription(/cannot find this directory/);
@@ -211,13 +263,13 @@ test.describe("the field for the directory", () => {
     await expect(options).toHaveCount(0);
   });
 
-  test("closes the suggestions with Escape before the modal", async ({ page, workbench }) => {
+  test("closes the suggestions with Escape before the modal", async ({ page, root, workbench }) => {
     await page.goto(WORKSPACE);
     await workbench.openManager();
     const { modal, newButton, directoryInput } = manager(page);
     const options = page.getByRole("option");
     await newButton.click();
-    await directoryInput.fill(`${DIRECTORY}/sr`);
+    await directoryInput.fill(join(root, "repo"));
     await expect(options).toHaveCount(1);
     await page.keyboard.press("Escape");
     await expect(options).toHaveCount(0);
@@ -227,11 +279,43 @@ test.describe("the field for the directory", () => {
   });
 });
 
-test("a workspace is only deleted after it is confirmed", async ({ page }) => {
-  const name = await addWorkspace(page);
+test("a workspace needs a Git repository with a commit", async ({ page, root }) => {
+  const directory = join(root, "new");
+  mkdirSync(directory);
+  const name = uniqueName();
+  await page.goto("/");
+  const { newButton, nameInput, directoryInput, addButton, heading } = manager(page);
+  await newButton.click();
+  await nameInput.fill(name);
+  await directoryInput.fill(directory);
+  await addButton.click();
+  await expect(directoryInput).toHaveAccessibleDescription(/not the root of a Git repository/);
+  await expect(directoryInput).toBeFocused();
+
+  git(directory, "init", "--initial-branch=main");
+  await addButton.click();
+  await expect(directoryInput).toHaveAccessibleDescription(/no commits on its main branch/);
+
+  git(directory, "commit", "--allow-empty", "--message=First");
+  await addButton.click();
+  await expect(heading(name)).toBeVisible();
+});
+
+test("a workspace that cannot be opened says why", async ({ page, root }) => {
+  const directory = initRepository(join(root, "gone"));
+  const name = await addWorkspace(page, directory);
+  rmSync(directory, { recursive: true });
+  await page.goto(`/${name}`);
+  await expect(manager(page).modal.getByRole("alert")).toHaveText(
+    `The server could not open the workspace at /${name}: The server cannot find this directory`,
+  );
+});
+
+test("a workspace is only deleted after it is confirmed", async ({ page, otherRepository }) => {
+  const name = await addWorkspace(page, otherRepository);
   await page.goto("/");
   const { modal, row } = manager(page);
-  await row(name).click();
+  await row(name, otherRepository).click();
 
   // A double click ends up on the button that cancels.
   await modal.getByRole("button", { name: "Delete…" }).dblclick();
@@ -239,13 +323,17 @@ test("a workspace is only deleted after it is confirmed", async ({ page }) => {
 
   await modal.getByRole("button", { name: "Delete…" }).click();
   await modal.getByRole("button", { name: `Delete ${name}` }).click();
-  await expect(row(name)).toHaveCount(0);
+  await expect(row(name, otherRepository)).toHaveCount(0);
   await expect(modal.locator('nav [aria-current="true"]')).toBeFocused();
   await expect(page).toHaveURL("/");
 });
 
-test("deleting the workspace that is open goes to the root path", async ({ page, workbench }) => {
-  const name = await addWorkspace(page);
+test("deleting the workspace that is open goes to the root path", async ({
+  page,
+  otherRepository,
+  workbench,
+}) => {
+  const name = await addWorkspace(page, otherRepository);
   await page.goto(`/${name}`);
   await workbench.openManager();
   const { modal, heading } = manager(page);
@@ -277,18 +365,22 @@ test.describe("the File menu", () => {
     await expect(menu.locator(":scope > *").nth(10)).toHaveClass(/Menu-divider/);
   });
 
-  test("marks the workspace that is open, which is the last opened one", async ({ page, workbench }) => {
-    const name = await addWorkspace(page);
+  test("marks the workspace that is open, which is the last opened one", async ({
+    page,
+    otherRepository,
+    workbench,
+  }) => {
+    const name = await addWorkspace(page, otherRepository);
     await page.goto(`/${name}`);
     const menu = await workbench.openWorkspacesMenu();
     await expect(menu.getByRole("menuitem", { name, exact: true })).toHaveAttribute("aria-current", "page");
     await expect(menu.locator("[aria-current]")).toHaveCount(1);
   });
 
-  test("has workspaces that were added in another window", async ({ page, workbench }) => {
+  test("has workspaces that were added in another window", async ({ page, otherRepository, workbench }) => {
     await page.goto(WORKSPACE);
     await expect(page.getByRole("main")).toBeVisible();
-    const name = await addWorkspace(page);
+    const name = await addWorkspace(page, otherRepository);
     const menu = await workbench.openWorkspacesMenu();
     await expect(menu.getByRole("menuitem", { name, exact: true })).toBeVisible();
   });
@@ -296,9 +388,10 @@ test.describe("the File menu", () => {
   test("goes to a workspace in the same tab, or in a new one with Ctrl", async ({
     context,
     page,
+    otherRepository,
     workbench,
   }) => {
-    const name = await addWorkspace(page);
+    const name = await addWorkspace(page, otherRepository);
     await page.goto(WORKSPACE);
     let menu = await workbench.openWorkspacesMenu();
     const newTab = context.waitForEvent("page");
@@ -322,6 +415,7 @@ test.describe("the File menu", () => {
     await workbench.openManager();
     const { modal, heading, closeButton } = manager(page);
     await expect(heading("e2e")).toBeVisible();
+    await expect(closeButton).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(modal).toHaveCount(0);
 

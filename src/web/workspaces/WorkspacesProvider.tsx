@@ -51,10 +51,13 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
           document.title = `${data.name} - Develop`;
           setCurrent(data);
         } else {
+          const failed = `The server could not open the workspace at /${NAME_IN_URL}`;
           setOpenError(
             error.status === 404
               ? `There is no workspace at /${NAME_IN_URL}`
-              : `The server could not open the workspace at /${NAME_IN_URL}`,
+              : error.status === 409
+                ? `${failed}: ${error.value.error}`
+                : failed,
           );
         }
       }

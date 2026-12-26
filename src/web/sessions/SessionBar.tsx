@@ -1,9 +1,10 @@
 import type { Session } from "@develop/server/sessions";
-import { ActionIcon, Button, Indicator, Menu, TextInput, Tooltip } from "@mantine/core";
+import { ActionIcon, Button, Indicator, Menu, TextInput } from "@mantine/core";
 import { IconPlus } from "@tabler/icons-react";
 import { type KeyboardEvent, type Ref, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { CloseSessionModal, type StoppedClose } from "./CloseSessionModal.tsx";
+import { NewSessionModal } from "./NewSessionModal.tsx";
 import type { useSessions } from "./useSessions.ts";
 import "./SessionBar.css";
 
@@ -13,7 +14,7 @@ import "./SessionBar.css";
  */
 export function SessionBar(sessions: ReturnType<typeof useSessions>) {
   const { list, current, select, add, rename, close } = sessions;
-  const [addFailed, setAddFailed] = useState(false);
+  const [adding, setAdding] = useState(false);
   // What the modal is about stays the same while it fades out.
   const [stopped, setStopped] = useState<StoppedClose>();
   const [modalOpened, setModalOpened] = useState(false);
@@ -44,24 +45,16 @@ export function SessionBar(sessions: ReturnType<typeof useSessions>) {
           />
         ))}
       </div>
-      <Tooltip label="The server could not add the session" opened={addFailed}>
-        <ActionIcon
-          variant="subtle"
-          color={addFailed ? "red" : "gray"}
-          aria-label="New session"
-          onClick={async () => setAddFailed(!(await add()))}
-          onMouseLeave={() => setAddFailed(false)}
-          onBlur={() => setAddFailed(false)}
-        >
-          <IconPlus size={16} />
-        </ActionIcon>
-      </Tooltip>
+      <ActionIcon variant="subtle" color="gray" aria-label="New session" onClick={() => setAdding(true)}>
+        <IconPlus size={16} />
+      </ActionIcon>
+      <NewSessionModal opened={adding} sessions={list} onClose={() => setAdding(false)} onAdd={add} />
       <CloseSessionModal
         opened={modalOpened}
         stopped={stopped}
         onCancel={() => setModalOpened(false)}
         // After a failure it is not known whether others have it open.
-        onConfirm={() => stopped && handleClose(stopped.session, stopped.problem !== "failed")}
+        onConfirm={() => stopped && handleClose(stopped.session, "others" in stopped.problem)}
       />
     </div>
   );

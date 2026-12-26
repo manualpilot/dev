@@ -3,8 +3,6 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import { createApp } from "./app.ts";
 import { openDatabase } from "./database.ts";
-import { openDocuments } from "./documents.ts";
-import { querySessions } from "./sessions.ts";
 
 let db: Database;
 let app: ReturnType<typeof createApp>;
@@ -94,8 +92,8 @@ test("a document is saved when the last browser leaves", async () => {
 /** Adds a workspace with this many sessions. */
 function addSessions(count: number) {
   db.run("INSERT INTO workspaces (id, name, directory, last_opened_at) VALUES (1, 'one', '/', 0)");
-  const { add } = querySessions(db, openDocuments(db));
-  for (let i = 0; i < count; i++) add("one");
+  const add = db.query("INSERT INTO sessions (workspace_id, name, worktree) VALUES (1, 'main', '/')");
+  for (let i = 0; i < count; i++) add.run();
 }
 
 function savedSessions() {

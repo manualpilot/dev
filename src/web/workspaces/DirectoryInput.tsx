@@ -11,7 +11,7 @@ interface DirectoryInputProps extends AutocompleteProps {
  * A field for a directory on the server, which suggests the ones that exist while its path is typed. Picking
  * one goes on with the directories in it.
  */
-export function DirectoryInput({ value, ...props }: DirectoryInputProps) {
+export function DirectoryInput({ value, onBlur, ...props }: DirectoryInputProps) {
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [opened, setOpened] = useState(false);
 
@@ -40,7 +40,10 @@ export function DirectoryInput({ value, ...props }: DirectoryInputProps) {
         setSuggestions([]);
         setOpened(true);
       }}
-      onBlur={() => setOpened(false)}
+      onBlur={(event) => {
+        setOpened(false);
+        onBlur?.(event);
+      }}
       // The error goes where the dropdown is, so that stays closed when the form is submitted with Enter, or
       // moves the focus here.
       onKeyDown={(event) => {

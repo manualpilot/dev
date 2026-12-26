@@ -6,14 +6,18 @@
   "exports": {
     "./api": "./api.ts",
     "./documents": "./documents.ts",
+    "./git": "./git.ts",
     "./licenses": "./licenses.ts",
+    "./preferences": "./preferences.ts",
     "./sessions": "./sessions.ts",
-    "./workspaces": "./workspaces.ts"
+    "./workspaces": "./workspaces.ts",
+    "./worktree-path": "./worktree-path.ts"
   },
   "dependencies": {
     "@develop/web": "workspace:*",
     "@hocuspocus/server": "4.11.0",
     "elysia": "catalog:",
+    "simple-git": "4.3.0",
     "yjs": "catalog:"
   },
   "devDependencies": {

@@ -1,12 +1,13 @@
-import type { Session, Sessions } from "@develop/server/sessions";
+import type { BranchRejection } from "@develop/server/git";
+import type { NewSession, Session, Sessions } from "@develop/server/sessions";
 import { useLocalStorage, useSessionStorage } from "@mantine/hooks";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, WINDOW_ID } from "../api.ts";
 import { useWorkspaces } from "../workspaces/WorkspacesProvider.tsx";
 
-/** Why a session did not close: this many others have it open, or the server failed. */
-export type CloseProblem = { others: number } | "failed";
+/** Why a session did not close: this many others have it open, or something went wrong. */
+export type CloseProblem = { others: number } | { error: string };
 
 /** Keeps the sessions of the workspace, and which of them this window shows. */
 export function useSessions() {
@@ -44,13 +45,16 @@ export function useSessions() {
     refresh();
   };
 
-  /** Adds a session and goes to it. Returns whether that worked. */
-  const add = async () => {
-    const { data } = await sessionsApi.post();
-    if (!data) return false;
+  /** Adds a session and goes to it. Returns what went wrong, if anything. */
+  const add = async (session: NewSession): Promise<BranchRejection | undefined> => {
+    const { data, error } = await sessionsApi.post(session);
+    if (error) {
+      return error.status === 400 || error.status === 409
+        ? error.value
+        : { error: "The server could not add the session" };
+    }
     change((list) => (list.some(({ id }) => id === data.id) ? list : [...list, data]));
     select(data.id);
-    return true;
   };
 
   /** Gives a session another name. Returns whether that worked. */
@@ -68,7 +72,9 @@ export function useSessions() {
    */
   const close = async (id: number, force: boolean): Promise<CloseProblem | undefined> => {
     const { data, error } = await sessionsApi({ id }).delete(null, { query: { window: WINDOW_ID, force } });
-    if (error) return error.status === 409 ? error.value : "failed";
+    if (error) {
+      return error.status === 409 ? error.value : { error: "The server could not close the session" };
+    }
     flushSync(() => change(() => data));
   };
 

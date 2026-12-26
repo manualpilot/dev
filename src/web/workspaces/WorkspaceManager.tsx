@@ -1,8 +1,9 @@
 import type { Workspace } from "@develop/server/workspaces";
-import { Alert, Button, Modal, NavLink } from "@mantine/core";
-import { IconPlus } from "@tabler/icons-react";
+import { ActionIcon, Alert, Button, Group, Modal, NavLink } from "@mantine/core";
+import { IconPlus, IconSettings } from "@tabler/icons-react";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { PreferencesModal } from "../preferences/PreferencesModal.tsx";
 import { AddWorkspace } from "./AddWorkspace.tsx";
 import { WorkspaceSettings } from "./WorkspaceSettings.tsx";
 import "./WorkspaceManager.css";
@@ -29,22 +30,44 @@ interface WorkspaceManagerProps extends ContentProps {
  * one, or the form to add one.
  */
 export function WorkspaceManager({ opened, onClose, ...content }: WorkspaceManagerProps) {
+  const [preferencesOpened, setPreferencesOpened] = useState(false);
   const closable = onClose !== undefined;
   return (
-    <Modal
-      title="Workspaces"
-      size={760}
-      padding={0}
-      classNames={{ header: "workspace-manager-header" }}
-      opened={opened}
-      onClose={() => onClose?.()}
-      withCloseButton={closable}
-      closeOnClickOutside={closable}
-      closeOnEscape={closable}
-      closeButtonProps={{ "aria-label": "Close" }}
-    >
-      <Content {...content} />
-    </Modal>
+    <>
+      <Modal.Root
+        size={760}
+        padding={0}
+        opened={opened}
+        onClose={() => onClose?.()}
+        closeOnClickOutside={closable}
+        // Otherwise Escape closes this modal together with the preferences on top of it.
+        closeOnEscape={closable && !preferencesOpened}
+      >
+        <Modal.Overlay />
+        <Modal.Content>
+          <Modal.Header className="workspace-manager-header">
+            <Modal.Title>Workspaces</Modal.Title>
+            <Group gap={4} wrap="nowrap">
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                aria-label="Preferences"
+                onClick={() => setPreferencesOpened(true)}
+              >
+                <IconSettings size={18} />
+              </ActionIcon>
+              {/* The attribute keeps the focus from starting on the button for the preferences. */}
+              {closable && <Modal.CloseButton data-autofocus aria-label="Close" />}
+            </Group>
+          </Modal.Header>
+          <Modal.Body>
+            <Content {...content} />
+          </Modal.Body>
+        </Modal.Content>
+      </Modal.Root>
+      {/* After the other modal, so that it goes on top of it. */}
+      <PreferencesModal opened={preferencesOpened} onClose={() => setPreferencesOpened(false)} />
+    </>
   );
 }
 
@@ -81,6 +104,8 @@ function Content({ list, listFailed, refresh, currentName, notice }: ContentProp
         <nav ref={listRef} className="workspace-manager-list" aria-label="Workspaces">
           <NavLink
             component="button"
+            // For when there is no button to close the modal.
+            data-autofocus
             label="New workspace"
             leftSection={<IconPlus size={16} />}
             active={list && !selected}

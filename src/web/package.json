@@ -7,6 +7,7 @@
     "./index.html": "./index.html"
   },
   "dependencies": {
+    "@develop/server": "workspace:*",
     "@elysiajs/eden": "catalog:",
     "@hocuspocus/provider": "catalog:",
     "@mantine/core": "9.9.2",
@@ -18,7 +19,6 @@
     "yjs": "catalog:"
   },
   "devDependencies": {
-    "@develop/server": "workspace:*",
     "@types/bun": "catalog:",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0"

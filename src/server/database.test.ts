@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrate, openDatabase } from "./database.ts";
+import { MIGRATIONS } from "./migrations/index.ts";
 
 const FIRST = "CREATE TABLE a (x); INSERT INTO a VALUES (1);";
 const SECOND = "ALTER TABLE a ADD COLUMN y; INSERT INTO a VALUES (2, 2);";
@@ -55,4 +56,23 @@ test("the file is created along with its directory, and keeps its data", () => {
   } finally {
     rmSync(directory, { recursive: true });
   }
+});
+
+test("the sessions from before worktrees keep their tabs, in the directory of their workspace", () => {
+  const db = new Database(":memory:");
+  migrate(db, MIGRATIONS.slice(0, 1));
+  db.run("INSERT INTO workspaces (id, name, directory, last_opened_at) VALUES (7, 'one', '/srv/one', 0)");
+  const add = db.query("INSERT INTO sessions (id, workspace_id, number, name, state) VALUES (?, 7, ?, ?, ?)");
+  add.run(3, 1, "1", new Uint8Array([1, 2]));
+  add.run(5, 2, "mine", null);
+  add.run(9, 3, "3", null);
+  db.run("DELETE FROM sessions WHERE id = 9");
+
+  migrate(db, MIGRATIONS);
+  expect(db.query("SELECT id, workspace_id, name, worktree, state FROM sessions").values()).toEqual([
+    [3, 7, "1", "/srv/one", new Uint8Array([1, 2])],
+    [5, 7, "mine", "/srv/one", null],
+  ]);
+  db.run("INSERT INTO sessions (workspace_id, name, worktree) VALUES (7, 'new', '/')");
+  expect(db.query("SELECT max(id) FROM sessions").values()).toEqual([[10]]);
 });

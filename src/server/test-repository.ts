@@ -1,0 +1,34 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+/** For tests, which delete it when they are done. */
+export function createTemporaryDirectory() {
+  return realpathSync(mkdtempSync(join(tmpdir(), "develop-")));
+}
+
+/** Runs Git in a directory, without the settings of the user that runs the tests. */
+export function git(directory: string, ...args: string[]) {
+  const identity = { NAME: "Test", EMAIL: "test@example.com" };
+  const env = {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+    ...Object.fromEntries(
+      Object.entries(identity).flatMap(([key, value]) => [
+        [`GIT_AUTHOR_${key}`, value],
+        [`GIT_COMMITTER_${key}`, value],
+      ]),
+    ),
+  };
+  return execFileSync("git", args, { cwd: directory, env, encoding: "utf8", stdio: "pipe" }).trim();
+}
+
+/** Makes a directory with a repository that has one commit, and returns its path. */
+export function initRepository(directory: string, mainBranch = "main") {
+  mkdirSync(directory, { recursive: true });
+  git(directory, "init", `--initial-branch=${mainBranch}`);
+  git(directory, "commit", "--allow-empty", "--message=First");
+  return directory;
+}

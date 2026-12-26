@@ -79,6 +79,19 @@ test.each(["", "apple", "./", "~nobody/", "/nope/nope/", "/\0/"])("%j suggests n
   expect((await directories.get({ query: { path } })).data).toEqual([]);
 });
 
+test("a new worktree can only go where there are no files, by its full path", async () => {
+  const errorOf = async (path: string) =>
+    (await directories["worktree-error"].get({ query: { path } })).data?.error;
+  for (const path of ["nope", "nope/nope", "apple", "apple/"])
+    expect(await errorOf(join(root, path))).toBeNull();
+  // Also if that is another directory, or one that the path is a link to.
+  expect(await errorOf(`${root}/banana/`)).toBe(`'${root}/banana' is not empty`);
+  expect(await errorOf(join(root, "link"))).toBe(`'${root}/link' is not empty`);
+  expect(await errorOf("~")).toBe(`'${homedir()}' is not empty`);
+  expect(await errorOf("")).toBe("Enter a directory");
+  expect(await errorOf("apple")).toBe("Enter the full path, starting with / or ~");
+});
+
 test("only a ~ that is the whole first part of a path is the home directory", () => {
   expect(expandHome("~")).toBe(homedir());
   expect(expandHome("~/a/~")).toBe(`${homedir()}/a/~`);
