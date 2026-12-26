@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { treaty } from "@elysiajs/eden";
 import type { Api } from "./api.ts";
-import { app } from "./app.ts";
+import { createApp } from "./app.ts";
+import { openDatabase } from "./database.ts";
+
+const app = createApp(openDatabase(":memory:"));
 
 // Over real HTTP: Bun's native router picks the route here, which app.handle() would bypass.
 let origin: string;
@@ -27,8 +30,8 @@ test.each(["GET", "POST", "DELETE"])("%s on an unknown API path returns a JSON 4
   expect(await response.json()).toEqual({ error: "Not found" });
 });
 
-test("the root path serves the web app", async () => {
-  const response = await fetch(origin);
+test.each(["/", "/some-workspace"])("%s serves the web app", async (path) => {
+  const response = await fetch(origin + path);
   expect(response.status).toBe(200);
   expect(await response.text()).toContain('<div id="root">');
 });

@@ -1,3 +1,4 @@
+import { HocuspocusProvider } from "@hocuspocus/provider";
 import { expect, test, type Workbench } from "./fixtures.ts";
 
 const SIDES = [
@@ -11,8 +12,8 @@ const expectIcons = async (workbench: Workbench, side: "left" | "right", names: 
     .toEqual(names);
 };
 
-test.beforeEach(async ({ page }) => {
-  await page.goto("/");
+test.beforeEach(async ({ workbench }) => {
+  await workbench.open();
 });
 
 for (const { side, other, panel, otherPanel, title } of SIDES) {
@@ -232,17 +233,49 @@ test("no tooltip shows during a drag", async ({ page, workbench }) => {
   await expect(workbench.icons("right")).toHaveCount(4);
 });
 
-test("saved icons that do not match the views are left out, and the missing ones are added", async ({
-  page,
-  workbench,
-}) => {
-  await page.evaluate(() => {
-    const order = { left: ["right-2", "gone", "left-3"], right: ["right-1", "left-1"] };
-    const active = { left: "gone", right: "gone" };
-    localStorage.setItem("develop:side-views", JSON.stringify({ order, active }));
+test.describe("icons that are in the layout already", () => {
+  /** Puts icons in the layout, as another browser would. */
+  const placeIcons = async (baseURL = "", places: Record<string, { side: string; position: number }>) => {
+    const url = new URL("/api/documents", baseURL);
+    url.protocol = "ws:";
+    const provider = new HocuspocusProvider({ url: url.href, name: "layout" });
+    const icons = provider.document.getMap("icons");
+    for (const [id, place] of Object.entries(places)) icons.set(id, place);
+    await expect.poll(() => provider.isSynced && !provider.hasUnsyncedChanges).toBe(true);
+    provider.destroy();
+  };
+
+  test("are left out if they have no view, and the other views are where they are at first", async ({
+    baseURL,
+    workbench,
+  }) => {
+    await placeIcons(baseURL, {
+      "right-2": { side: "left", position: -1 },
+      gone: { side: "left", position: 0.5 },
+      "left-1": { side: "right", position: 0.5 },
+    });
+    await expectIcons(workbench, "left", ["Right view 2", "Left view 2", "Left view 3"]);
+    await expectIcons(workbench, "right", ["Right view 1", "Left view 1", "Right view 3"]);
+    // The view that the left panel showed is on the other side.
+    await expect(workbench.panel("Left panel")).toContainText("Placeholder for right view 2");
   });
-  await page.reload();
-  await expectIcons(workbench, "left", ["Right view 2", "Left view 3", "Left view 2"]);
-  await expectIcons(workbench, "right", ["Right view 1", "Left view 1", "Right view 3"]);
-  await expect(workbench.panel("Left panel")).toContainText("Placeholder for right view 2");
+
+  test("make room for one between them if they have the same position", async ({
+    baseURL,
+    page,
+    workbench,
+  }) => {
+    await placeIcons(baseURL, {
+      "left-1": { side: "left", position: 1 },
+      "left-2": { side: "left", position: 1 },
+      "right-1": { side: "left", position: 1 },
+    });
+    await expectIcons(workbench, "left", ["Left view 1", "Left view 2", "Right view 1", "Left view 3"]);
+    await workbench.dragIcon(["left", 3], ["left", 1]);
+    await page.mouse.up();
+    await expectIcons(workbench, "left", ["Left view 1", "Left view 3", "Left view 2", "Right view 1"]);
+    await workbench.dragIcon(["left", 0], ["left", 2]);
+    await page.mouse.up();
+    await expectIcons(workbench, "left", ["Left view 3", "Left view 2", "Left view 1", "Right view 1"]);
+  });
 });

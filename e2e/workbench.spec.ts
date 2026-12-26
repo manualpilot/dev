@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect, test, WORKSPACE } from "./fixtures.ts";
 
 // `outward` is the direction that grows the panel when its edge is dragged: 1 is right or down.
 const PANELS = [
@@ -8,8 +8,8 @@ const PANELS = [
   { name: "Bottom panel", size: 220, outward: -1, growKey: "ArrowUp" },
 ] as const;
 
-test.beforeEach(async ({ page }) => {
-  await page.goto("/");
+test.beforeEach(async ({ workbench }) => {
+  await workbench.open();
 });
 
 for (const { name, size, outward, growKey } of PANELS) {
@@ -79,10 +79,29 @@ for (const name of ["Left panel", "Right panel"] as const) {
   });
 }
 
+for (const { name, outward } of PANELS) {
+  test(`${name} opens with the keyboard at the size that it had, also after a reload`, async ({
+    page,
+    workbench,
+  }) => {
+    const size = await workbench.size(name);
+    await workbench.drag(name, outward * 40);
+    await workbench.closeButton(name).click();
+    await expect(workbench.panel(name)).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByRole("main")).toBeVisible();
+    await expect(workbench.panel(name)).toHaveCount(0);
+    await workbench.handle(name).press("Enter");
+    await expect.poll(() => workbench.size(name)).toBe(size + 40);
+  });
+}
+
 test("tabs in the bottom panel switch its view, which it keeps while closed and after a reload", async ({
   page,
   workbench,
 }) => {
+  await workbench.openTabs();
   const panel = workbench.panel("Bottom panel");
   await expect(workbench.bottomTab(1)).toHaveAttribute("aria-selected", "true");
   await expect(panel).toContainText("Placeholder for bottom view 1");
@@ -179,14 +198,19 @@ test("the bottom panel closes from its top right and reopens from the bottom rig
   await expect(closeButton).toBeFocused();
 });
 
-test("the top bar only has the menus, and the bottom bar is empty", async ({ workbench }) => {
+test("the top bar only has the menus and the sessions, and the bottom bar is empty", async ({
+  workbench,
+}) => {
   await expect(workbench.bar("top").getByRole("menuitem")).toHaveText(["File", "Help"]);
-  await expect(workbench.bar("top")).toHaveText("FileHelp");
+  await expect(workbench.sessions()).toHaveText(["1"]);
+  // The other 1 is the count of the windows that have the session open.
+  await expect.poll(() => workbench.sessionCounts()).toEqual(["1"]);
+  await expect(workbench.bar("top")).toHaveText("FileHelp11");
   await expect(workbench.bar("bottom")).toBeEmpty();
 });
 
 for (const { name, items } of [
-  { name: "File", items: ["New Workspace", "New File", "Preferences"] },
+  { name: "File", items: ["New Workspace", "Workspaces", "New File", "Preferences"] },
   { name: "Help", items: ["About", "Licenses"] },
 ] as const) {
   test(`the ${name} menu opens when clicked, and closes again`, async ({ page, workbench }) => {
@@ -211,6 +235,7 @@ test("tabs in the main section switch its view, which it keeps after a reload", 
   page,
   workbench,
 }) => {
+  await workbench.openTabs();
   const main = page.getByRole("main");
   await expect(workbench.mainTab(1)).toHaveAttribute("aria-selected", "true");
   await expect(main).toContainText("API online");
@@ -225,17 +250,29 @@ test("tabs in the main section switch its view, which it keeps after a reload", 
   await expect(main).toContainText("Placeholder for main view 2");
 
   // The address is the same for every view.
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL(WORKSPACE);
   await page.reload();
   await expect(workbench.mainTab(2)).toHaveAttribute("aria-selected", "true");
   await expect(main).toContainText("Placeholder for main view 2");
 });
 
-test("a saved layout with a different number of panes falls back to the default", async ({
-  page,
-  workbench,
-}) => {
-  await page.evaluate(() => localStorage.setItem("develop:rows", JSON.stringify(["160px", "100%", "300px"])));
-  await page.reload();
-  await expect.poll(() => workbench.size("Bottom panel")).toBe(220);
+test("the browser's own context menu does not show anywhere", async ({ page, workbench }) => {
+  const isPrevented = (element: Element) =>
+    !element.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  await workbench.newTabButton("Main section").click();
+  const elements = [
+    page.getByRole("main"),
+    workbench.mainTab(1),
+    workbench.icon("Left panel", 1),
+    workbench.sessions().first(),
+    workbench.bar("bottom"),
+    page.locator("html"),
+  ];
+  for (const element of elements) expect(await element.evaluate(isPrevented)).toBe(true);
+
+  // Also in a modal, which is in another place in the page, and at the root path.
+  await page.goto("/");
+  const modal = page.getByRole("dialog");
+  await modal.getByRole("button", { name: "New workspace" }).click();
+  expect(await modal.getByLabel("Name").evaluate(isPrevented)).toBe(true);
 });

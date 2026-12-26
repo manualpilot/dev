@@ -15,12 +15,15 @@
   },
   "dependencies": {
     "@elysiajs/eden": "1.4.9",
+    "@hocuspocus/provider": "4.11.0",
+    "@hocuspocus/server": "4.11.0",
     "@mantine/core": "9.9.2",
     "@mantine/hooks": "9.9.2",
     "@tabler/icons-react": "3.62.0",
     "elysia": "1.4.34",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "yjs": "13.6.33"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",

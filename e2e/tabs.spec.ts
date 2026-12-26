@@ -5,13 +5,14 @@ const AREAS = [
   { area: "Bottom panel", title: "Bottom view" },
 ] as const;
 
+test.beforeEach(async ({ workbench }) => {
+  await workbench.open();
+  await workbench.openTabs();
+});
+
 for (const { area, title } of AREAS) {
   test.describe(area, () => {
     const titles = (...views: number[]) => views.map((view) => `${title} ${view}`);
-
-    test.beforeEach(async ({ page }) => {
-      await page.goto("/");
-    });
 
     test("the plus button opens a new tab at the end, which survives a reload", async ({
       page,
@@ -206,25 +207,10 @@ for (const { area, title } of AREAS) {
   });
 }
 
-test("the same view can be closed in one window while another shows it", async ({
-  page,
-  context,
-  workbench,
-}) => {
-  const other = await context.newPage();
-  await page.goto("/");
-  await other.goto("/");
-  await workbench.closeTabButton("Main section", 1).click();
-  await expect(workbench.tabs("Main section")).toHaveText(["Main view 2", "Main view 3"]);
-  await expect(other.getByRole("main").getByRole("tab", { selected: true })).toHaveText("Main view 1");
-  await expect(workbench.tabs("Main section")).toHaveText(["Main view 2", "Main view 3"]);
-});
-
 test("a tab dragged from the main section to the bottom panel shows there, also after a reload", async ({
   page,
   workbench,
 }) => {
-  await page.goto("/");
   const [main, bottom] = [workbench.tabs("Main section"), workbench.tabs("Bottom panel")];
   await main.nth(1).click();
   const expectMoved = async () => {
@@ -250,7 +236,6 @@ test("a tab dragged from the bottom panel to the main section shows there, also 
   page,
   workbench,
 }) => {
-  await page.goto("/");
   const [main, bottom] = [workbench.tabs("Main section"), workbench.tabs("Bottom panel")];
   const expectMoved = async () => {
     await expect(main).toHaveText(["Bottom view 1", "Main view 1", "Main view 2", "Main view 3"]);
@@ -273,7 +258,6 @@ test("a tab can be dropped on the view below the other tabs, and go back the sam
   page,
   workbench,
 }) => {
-  await page.goto("/");
   const [main, bottom] = [workbench.tabs("Main section"), workbench.tabs("Bottom panel")];
   await workbench.dragTabOver("Main section", 2, 2, 100);
   await page.mouse.up();
@@ -293,7 +277,6 @@ test("a dragged tab follows the pointer out of its row, and nothing changes when
   page,
   workbench,
 }) => {
-  await page.goto("/");
   const [main, bottom] = [workbench.tabs("Main section"), workbench.tabs("Bottom panel")];
   const boxes = async () => {
     const all = await Promise.all(
@@ -332,7 +315,6 @@ test("a tab let go over its own area goes back to its place without being select
   page,
   workbench,
 }) => {
-  await page.goto("/");
   const main = workbench.tabs("Main section");
   const box = await main.nth(1).boundingBox();
   if (!box) throw new Error("the tab is not visible");
@@ -349,7 +331,6 @@ test("straying a little from the row while reordering keeps the tab in its area"
   page,
   workbench,
 }) => {
-  await page.goto("/");
   const bottom = workbench.tabs("Bottom panel");
   const box = await bottom.nth(0).boundingBox();
   if (!box) throw new Error("the tab is not visible");
@@ -365,7 +346,6 @@ for (const { area, title } of AREAS) {
     page,
     workbench,
   }) => {
-    await page.goto("/");
     const [other, otherTitle] =
       area === "Main section"
         ? (["Bottom panel", "Bottom view"] as const)
@@ -393,7 +373,6 @@ for (const { area, title } of AREAS) {
 }
 
 test("a tab stays in the main section while the bottom panel is closed", async ({ page, workbench }) => {
-  await page.goto("/");
   await workbench.closeButton("Bottom panel").click();
   const main = workbench.tabs("Main section");
   const box = await main.nth(0).boundingBox();
@@ -408,7 +387,6 @@ test("a tab stays in the main section while the bottom panel is closed", async (
 });
 
 test("a new tab is not for a view that moved to the other area", async ({ page, workbench }) => {
-  await page.goto("/");
   await workbench.dragTabOver("Main section", 1, 0);
   await page.mouse.up();
   await expect(workbench.tabs("Bottom panel")).toHaveCount(4);

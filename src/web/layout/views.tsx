@@ -17,8 +17,6 @@ export interface IconView extends View {
 
 /** The views that an area with tabs opens. */
 export interface TabViews {
-  /** The ones that have a tab at first. */
-  initialIds: readonly [string, ...string[]];
   find: (id: string) => View | undefined;
   /** Picks the view for a new tab, which is one that has no tab yet in any area. */
   nextId: (openIds: readonly string[]) => string;
@@ -69,11 +67,10 @@ export const SIDE_VIEWS: Record<Side, readonly IconView[]> = {
   ],
 };
 
-/** A view for every number from 1 up, with tabs for the first three. A new tab gets the lowest one left. */
+/** A view for every number from 1 up. A new tab gets the lowest one left. */
 function numberedViews(prefix: string, toView: (number: number) => Omit<View, "id">): TabViews {
   const toId = (number: number) => `${prefix}-${number}`;
   return {
-    initialIds: [toId(1), toId(2), toId(3)],
     find: (id) => {
       const number = Number(/\d+$/.exec(id)?.[0]);
       return number > 0 && toId(number) === id ? { ...toView(number), id } : undefined;

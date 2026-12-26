@@ -1,0 +1,61 @@
+/* On the right of the top bar, in what the menus leave of it. */
+.session-bar {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin-left: auto;
+  padding-left: 16px;
+}
+
+/* Scrolls sideways when the sessions do not fit, so that the button to add one stays in view. */
+.session-bar-list {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  /* Room for the counts, which stick out of the buttons and would be cut off. */
+  padding: 4px 4px 4px 0;
+  scroll-padding-right: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.session-bar-list > * {
+  flex: none;
+}
+
+.session-button {
+  min-width: 26px;
+  max-width: 160px;
+  /* The same as the menus. */
+  font-weight: 400;
+  /* Inside the button, as the list clips what is around it. */
+  outline-offset: -2px;
+}
+
+/* Mantine's own is a flex container, which cuts a long name off without the dots. It also trims the text to the
+ * height of a capital letter, which would cut off what is below the line. */
+.session-button-label {
+  display: block;
+  height: auto;
+  line-height: normal;
+  text-box-trim: none;
+  text-overflow: ellipsis;
+}
+
+/* As large as the button that it takes the place of. */
+.session-name-input {
+  field-sizing: content;
+  height: 26px;
+  min-height: 26px;
+  min-width: 48px;
+  max-width: 160px;
+  padding: 0 8px;
+}
+
+.session-indicator {
+  padding-inline: 3px;
+  font-size: 10px;
+  /* A click on it is for the button. */
+  pointer-events: none;
+  user-select: none;
+}

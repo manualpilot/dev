@@ -1,25 +1,17 @@
-import { useLocalStorage } from "@mantine/hooks";
 import { createContext, type ReactNode, useContext } from "react";
+import type { Doc } from "yjs";
+import { useSharedMap } from "../useSharedDocument.ts";
+import { findPositions } from "./positions.ts";
 import { findTabView, TAB_VIEWS, type TabArea, type View } from "./views.tsx";
 
-/** The ids of the views that have a tab, in order. A view has a tab in one area at most. */
-type TabIds = Record<TabArea, readonly string[]>;
-
-/** The id of the view that each area shows. An area without tabs has none. */
-type ActiveIds = Partial<Record<TabArea, string>>;
-
-interface SavedTabs {
-  open: TabIds;
-  active: ActiveIds;
+/** Where the tab of a view is. */
+interface TabPlace {
+  area: TabArea;
+  position: number;
 }
 
-const DEFAULT_TABS: SavedTabs = {
-  open: { main: TAB_VIEWS.main.initialIds, bottom: TAB_VIEWS.bottom.initialIds },
-  active: { main: TAB_VIEWS.main.initialIds[0], bottom: TAB_VIEWS.bottom.initialIds[0] },
-};
-
 interface TabAreas {
-  /** The views that have a tab, in order. */
+  /** The views that have a tab, in order. A view has a tab in one area at most. */
   open: Record<TabArea, readonly View[]>;
   /** The view that is showing. There is none in an area without tabs. */
   active: Record<TabArea, View | undefined>;
@@ -42,65 +34,80 @@ export function useTabAreas() {
   return areas;
 }
 
-/** Keeps the tabs of the main section and the bottom panel, which can move from one to the other. */
-export function TabAreasProvider({ children }: { children: ReactNode }) {
-  const [saved, setSaved] = useLocalStorage<SavedTabs>({
-    key: "develop:tab-areas",
-    defaultValue: DEFAULT_TABS,
-    getInitialValueInEffect: false,
-    // Each window has its own tabs. Otherwise all of them would switch to the tab selected in one.
-    sync: false,
-  });
+/**
+ * Keeps the tabs of the main section and the bottom panel, which can move from one to the other. They are in the
+ * document of the session, so that they are the same wherever it is open. At first there are none.
+ */
+export function TabAreasProvider({ session, children }: { session: Doc; children: ReactNode }) {
+  // The keys are the ids of the views that have a tab.
+  const placeMap = session.getMap<TabPlace>("tabs");
+  // The id of the view that each area shows.
+  const activeMap = session.getMap<string>("active-tabs");
+  const places = useSharedMap(placeMap);
+  const activeIds = useSharedMap(activeMap);
 
-  // A saved view may be gone after an update.
-  const open = {
-    main: saved.open.main.flatMap((id) => findTabView(id) ?? []),
-    bottom: saved.open.bottom.flatMap((id) => findTabView(id) ?? []),
-  };
+  const toTabs = (area: TabArea) =>
+    Object.entries(places)
+      .flatMap(([id, place]) => {
+        // A saved view may be gone after an update.
+        const view = place.area === area && findTabView(id);
+        return view ? [{ ...view, position: place.position }] : [];
+      })
+      // Two browsers can open a tab in the same place. Those have to end up in the same order in both.
+      .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+  const open = { main: toTabs("main"), bottom: toTabs("bottom") };
   const active = {
-    main: open.main.find(({ id }) => id === saved.active.main) ?? open.main[0],
-    bottom: open.bottom.find(({ id }) => id === saved.active.bottom) ?? open.bottom[0],
-  };
-  const ids: TabIds = { main: open.main.map(({ id }) => id), bottom: open.bottom.map(({ id }) => id) };
-
-  const change = (nextIds: Partial<TabIds>, nextActive: ActiveIds) => {
-    setSaved({
-      open: { ...ids, ...nextIds },
-      active: { main: active.main?.id, bottom: active.bottom?.id, ...nextActive },
-    });
+    main: open.main.find(({ id }) => id === activeIds.main) ?? open.main[0],
+    bottom: open.bottom.find(({ id }) => id === activeIds.bottom) ?? open.bottom[0],
   };
 
-  /** What changes in an area that loses a tab: if it was the active one, its neighbor takes over. */
-  const without = (id: string) => {
-    const area = ids.main.includes(id) ? "main" : "bottom";
-    const index = ids[area].indexOf(id);
-    const neighbor = ids[area][index + 1] ?? ids[area][index - 1];
-    return {
-      ids: { [area]: ids[area].toSpliced(index, 1) },
-      active: id === active[area]?.id ? { [area]: neighbor } : {},
-    };
+  const put = (id: string, area: TabArea, index: number) => {
+    const others = open[area].filter((tab) => tab.id !== id);
+    for (const { id: movedId, position } of findPositions(others, id, index)) {
+      placeMap.set(movedId, { area, position });
+    }
+  };
+
+  /** For a tab that leaves its area: if it was the active one, its neighbor takes over. */
+  const passOn = (id: string, area: TabArea) => {
+    if (active[area]?.id !== id) return;
+    const index = open[area].findIndex((tab) => tab.id === id);
+    const neighbor = open[area][index + 1] ?? open[area][index - 1];
+    if (neighbor) activeMap.set(area, neighbor.id);
+    else activeMap.delete(area);
   };
 
   const value: TabAreas = {
     open,
     active,
-    select: (area, id) => change({}, { [area]: id }),
+    select: (area, id) => {
+      activeMap.set(area, id);
+    },
     add: (area) => {
-      const id = TAB_VIEWS[area].nextId([...ids.main, ...ids.bottom]);
-      change({ [area]: [...ids[area], id] }, { [area]: id });
+      const id = TAB_VIEWS[area].nextId([...open.main, ...open.bottom].map((tab) => tab.id));
+      session.transact(() => {
+        put(id, area, open[area].length);
+        activeMap.set(area, id);
+      });
     },
     close: (id) => {
-      const rest = without(id);
-      change(rest.ids, rest.active);
+      const area = places[id]?.area;
+      if (!area) return;
+      session.transact(() => {
+        placeMap.delete(id);
+        passOn(id, area);
+      });
     },
     move: (id, area, index) => {
-      const moved = { [area]: ids[area].filter((other) => other !== id).toSpliced(index, 0, id) };
-      if (ids[area].includes(id)) {
-        change(moved, {});
-      } else {
-        const rest = without(id);
-        change({ ...rest.ids, ...moved }, { ...rest.active, [area]: id });
-      }
+      const from = places[id]?.area;
+      // Another browser can close a tab while it is dragged.
+      if (!from) return;
+      session.transact(() => {
+        put(id, area, index);
+        if (from === area) return;
+        passOn(id, from);
+        activeMap.set(area, id);
+      });
     },
   };
 

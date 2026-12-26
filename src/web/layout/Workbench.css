@@ -21,6 +21,11 @@
   border-bottom-width: 1px;
 }
 
+/* The sessions next to the menus scroll instead. */
+.workbench-header > [role="menubar"] {
+  flex: none;
+}
+
 .workbench-footer {
   border-top-width: 1px;
 }
@@ -56,6 +61,15 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+/* The panels can have sizes from a browser with a larger window. In a small one they shrink to leave this much. */
+.workbench-center {
+  min-width: 160px;
+}
+
+.workbench-top {
+  min-height: 80px;
 }
 
 /* A collapsed panel stays mounted, so take its content out of the tab order. */

@@ -1,6 +1,10 @@
+import { spawn } from "node:child_process";
 import { test as base, expect, type Page } from "@playwright/test";
 
 export { expect };
+
+/** The path of a workspace that is always there, for tests that need one but do not care which. */
+export const WORKSPACE = "/e2e";
 
 type PanelName = "Left panel" | "Right panel" | "Bottom panel";
 /** The parts of the page that have tabs. */
@@ -12,6 +16,12 @@ type MenuName = "File" | "Help";
 /** Finds and drives the panels of the application frame (src/web/layout/Workbench.tsx). */
 export class Workbench {
   constructor(private readonly page: Page) {}
+
+  /** Goes to the page of a workspace and waits for the frame, which only shows once it has the layout. */
+  async open(path = WORKSPACE) {
+    await this.page.goto(path);
+    await expect(this.page.getByRole("main")).toBeVisible();
+  }
 
   panel(name: PanelName) {
     return this.page.getByRole("region", { name });
@@ -32,6 +42,23 @@ export class Workbench {
   /** The items of a menu in the top bar while it is open. */
   menuItems(name: MenuName) {
     return this.page.getByRole("menu", { name }).getByRole("menuitem");
+  }
+
+  /** Opens the list of workspaces in the File menu, and returns it. */
+  async openWorkspacesMenu() {
+    await this.menuButton("File").click();
+    await this.menuItems("File")
+      .filter({ hasText: /^Workspaces$/ })
+      .hover();
+    const menu = this.page.getByRole("menu", { name: "Workspaces" });
+    await expect(menu).toBeVisible();
+    return menu;
+  }
+
+  /** Opens the modal to manage workspaces. */
+  async openManager() {
+    const menu = await this.openWorkspacesMenu();
+    await menu.getByRole("menuitem", { name: "Manage Workspaces" }).click();
   }
 
   /** The tab for one of the main section's views, counting from 1. */
@@ -62,6 +89,56 @@ export class Workbench {
 
   newTabButton(area: TabArea) {
     return this.area(area).getByRole("button", { name: "New tab" });
+  }
+
+  /** Opens the first three views of each area, and selects the first one. A new session has no tabs. */
+  async openTabs() {
+    for (const area of ["Main section", "Bottom panel"] as const) {
+      for (let count = 1; count <= 3; count++) {
+        await this.newTabButton(area).click();
+        await expect(this.tabs(area)).toHaveCount(count);
+      }
+      await this.tabs(area).first().click();
+    }
+  }
+
+  /** The buttons in the top bar that switch to a session, from left to right. */
+  sessions() {
+    return this.bar("top").getByRole("group", { name: "Sessions" }).getByRole("button");
+  }
+
+  /** The counts on the sessions of the windows that have them open, from left to right. One without has "". */
+  async sessionCounts() {
+    return this.sessions().evaluateAll((buttons) =>
+      buttons.map((button) => button.parentElement?.querySelector(".session-indicator")?.textContent ?? ""),
+    );
+  }
+
+  newSessionButton() {
+    return this.bar("top").getByRole("button", { name: "New session" });
+  }
+
+  /** Opens the context menu of the session in a place in the bar, counting from 0, and returns its items. */
+  async openSessionMenu(index: number) {
+    const session = this.sessions().nth(index);
+    const name = `Session ${await session.innerText()}`;
+    await session.click({ button: "right" });
+    // By its name, as the menu of another session can still be fading out.
+    const items = this.page.getByRole("menu", { name, exact: true }).getByRole("menuitem");
+    await expect(items).toHaveText(["Rename", "Close"]);
+    return { rename: items.nth(0), close: items.nth(1) };
+  }
+
+  /** Starts to rename the session in a place in the bar, counting from 0, with its context menu. */
+  async renameSession(index: number) {
+    const { rename } = await this.openSessionMenu(index);
+    await rename.click();
+    await expect(this.sessionNameInput()).toBeFocused();
+  }
+
+  /** The field that a session has in place of its button while it is renamed. */
+  sessionNameInput() {
+    return this.bar("top").getByRole("textbox", { name: "Session name" });
   }
 
   /**
@@ -173,7 +250,43 @@ interface Fixtures {
   failOnPageErrors: undefined;
 }
 
+/** Starts the server on a free port, with an empty database, and returns its address. */
+async function startServer() {
+  const server = spawn("dist/develop", {
+    env: { ...process.env, NODE_ENV: "production", PORT: "0", DATABASE_PATH: ":memory:" },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const url = await new Promise<string>((resolve, reject) => {
+    server.once("error", reject);
+    server.once("exit", (code) => reject(new Error(`the server stopped with code ${code}`)));
+    let output = "";
+    server.stdout.on("data", (data) => {
+      output += data;
+      const address = /Listening on (\S+)/.exec(output)?.[1];
+      if (address) resolve(address);
+    });
+  });
+  return { url, stop: () => server.kill() };
+}
+
 export const test = base.extend<Fixtures>({
+  // Every test has a server of its own, as all browsers that use the same one have the same layout.
+  // biome-ignore lint/correctness/noEmptyPattern: Playwright needs it.
+  baseURL: async ({}, use) => {
+    const server = await startServer();
+    try {
+      const response = await fetch(new URL("/api/workspaces", server.url), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: WORKSPACE.slice(1), directory: process.cwd() }),
+      });
+      if (!response.ok) throw new Error(`could not add the workspace: ${await response.text()}`);
+      await use(server.url);
+    } finally {
+      server.stop();
+    }
+  },
+
   workbench: async ({ page }, use) => use(new Workbench(page)),
 
   // Runs for every test: an uncaught exception or a console.error in the page fails it.

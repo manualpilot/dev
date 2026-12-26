@@ -1,0 +1,57 @@
+import { readdir, stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { isAbsolute, join, relative, resolve } from "node:path";
+
+const MAX_SUGGESTIONS = 100;
+
+/** Replaces a ~ at the start of a path by the home directory of the user that runs the server. */
+export function expandHome(path: string) {
+  return path === "~" || path.startsWith("~/") ? homedir() + path.slice(1) : path;
+}
+
+/** The other way around: starts a path with ~ if it is in the home directory. */
+function shortenHome(path: string) {
+  const fromHome = relative(homedir(), path);
+  return fromHome === ".." || fromHome.startsWith("../") ? path : join("~", fromHome);
+}
+
+export async function isDirectory(path: string) {
+  const stats = await stat(path).catch(() => null);
+  return stats?.isDirectory() ?? false;
+}
+
+/**
+ * Finds the directories that a path can go on to while it is being typed. What follows its last / is the start
+ * of a name, in upper or lower case. They are full paths, or start with ~ if the typed one does, with a / at the
+ * end to go on from.
+ */
+export async function suggestDirectories(typed: string) {
+  const path = expandHome(typed === "~" ? "~/" : typed);
+  if (!isAbsolute(path)) return [];
+  const nameIndex = path.lastIndexOf("/") + 1;
+  const parent = resolve(path.slice(0, nameIndex));
+  const start = path.slice(nameIndex);
+
+  // A parent that does not exist, or that the server cannot read, has nothing to suggest.
+  const entries = await readdir(parent, { withFileTypes: true }).catch(() => []);
+  const matches = entries.filter(
+    ({ name }) =>
+      name.toLowerCase().startsWith(start.toLowerCase()) &&
+      // It is there already.
+      name !== start &&
+      // Hidden ones only show when asked for.
+      (start.startsWith(".") || !name.startsWith(".")),
+  );
+  const found = await Promise.all(
+    matches.map(async (entry) => {
+      const child = join(parent, entry.name);
+      // It can also be a link to a directory.
+      if (!entry.isDirectory() && (entry.isFile() || !(await isDirectory(child)))) return [];
+      return [`${typed.startsWith("~") ? shortenHome(child) : child}/`];
+    }),
+  );
+  return found
+    .flat()
+    .sort((a, b) => a.localeCompare(b))
+    .slice(0, MAX_SUGGESTIONS);
+}

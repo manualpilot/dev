@@ -1,22 +1,30 @@
 import { ActionIcon, CloseButton, Splitter, Tooltip } from "@mantine/core";
-import { type SplitterPaneSize, type UseSplitterReturnValue, useLocalStorage } from "@mantine/hooks";
+import type { SplitterPaneSize } from "@mantine/hooks";
 import { IconLayoutBottombar } from "@tabler/icons-react";
 import { type ReactNode, useRef } from "react";
 import { flushSync } from "react-dom";
+import type { Doc } from "yjs";
+import { SessionBar } from "../sessions/SessionBar.tsx";
+import { useSessions } from "../sessions/useSessions.ts";
+import { useSharedDocument } from "../useSharedDocument.ts";
 import { EdgeBar } from "./EdgeBar.tsx";
 import { Panel, PanelContent } from "./Panel.tsx";
+import { TabAreasProvider } from "./TabAreas.tsx";
 import { TopMenu } from "./TopMenu.tsx";
-import { useSideViews } from "./useSideViews.ts";
+import { type PanelName, usePanels } from "./usePanels.ts";
 import { ViewTabs } from "./ViewTabs.tsx";
 import type { Side } from "./views.tsx";
 import "./Workbench.css";
 
-// Panels have fixed pixel sizes; the main section is the flexible pane and takes whatever is left.
-const COLUMNS = ["260px", "100%", "300px"] as const;
-const ROWS = ["100%", "220px"] as const;
-const LEFT = 0;
-const RIGHT = 2;
-const BOTTOM = 1;
+/**
+ * The panes of the panels, next to the one with the main section. Panels have fixed pixel sizes; the main section
+ * is the flexible pane and takes whatever is left.
+ */
+const COLUMNS = [
+  { name: "left", pane: 0 },
+  { name: "right", pane: 2 },
+] as const;
+const ROWS = [{ name: "bottom", pane: 1 }] as const;
 
 const splitterProps = {
   lineSize: 1,
@@ -36,58 +44,113 @@ const splitterProps = {
  * takes the view along. A bar without icons has no panel until it gets one again. The main section and the bottom panel have tabs instead, which can be opened,
  * closed, and dragged in the same way. The main section itself is always open; the bottom panel has a close
  * button, and an icon in the main section reopens it.
- * Panels resize by dragging their edge, collapse when dragged shut, and survive a reload as they were.
+ * Panels resize by dragging their edge, and collapse when dragged shut.
+ *
+ * The top bar has the sessions of the workspace, each with its own tabs and panels. The order of the icons is the
+ * same in all of them. The server keeps all this, and it is the same in every browser. Nothing shows until the
+ * server has sent it.
  */
 export function Workbench({ children }: { children: ReactNode }) {
-  const [columns, setColumns] = usePersistedSizes("develop:columns", COLUMNS);
-  const [rows, setRows] = usePersistedSizes("develop:rows", ROWS);
-  const columnsRef = useRef<UseSplitterReturnValue>(null);
-  const rowsRef = useRef<UseSplitterReturnValue>(null);
+  const sessions = useSessions();
+  // Other windows can change the sessions too.
+  const layout = useSharedDocument("layout", sessions.refresh);
+  const session = useSharedDocument(`session-${sessions.current.id}`);
+  if (!layout || !session) return null;
+
+  return (
+    <div className="workbench">
+      <header className="workbench-header">
+        <TopMenu />
+        <SessionBar {...sessions} />
+      </header>
+
+      {/* The key keeps what is going on in one session from carrying over to the next. */}
+      <TabAreasProvider key={session.doc.guid} session={session.doc}>
+        <Middle layout={layout.doc} session={session.doc} inert={!session.live}>
+          {children}
+        </Middle>
+      </TabAreasProvider>
+
+      <footer className="workbench-footer" />
+    </div>
+  );
+}
+
+interface MiddleProps {
+  layout: Doc;
+  session: Doc;
+  /** For when the session is about to be replaced by another. */
+  inert: boolean;
+  children: ReactNode;
+}
+
+/** Everything between the top and bottom bars. */
+function Middle({ layout, session, inert, children }: MiddleProps) {
   const closeBottomRef = useRef<HTMLButtonElement>(null);
   const openBottomRef = useRef<HTMLButtonElement>(null);
 
-  const sideViews = useSideViews();
-
+  const { panels, update, resetSize, moveIcon } = usePanels(layout, session);
   // A side panel without views takes up no room, but keeps its size for when it has one again.
-  const isEmpty = (column: number) =>
-    (column === LEFT && !sideViews.active.left) || (column === RIGHT && !sideViews.active.right);
-  const shownColumns = columns.map((size, i) => (isEmpty(i) ? "0px" : size));
+  const toColumn = ({ open, active, size }: (typeof panels)[Side]) => toPixels(open && active ? size : 0);
+  const columns: SplitterPaneSize[] = [toColumn(panels.left), "100%", toColumn(panels.right)];
+  const rows: SplitterPaneSize[] = ["100%", toPixels(panels.bottom.open ? panels.bottom.size : 0)];
 
-  const panels = {
-    left: { open: isOpen(columns[LEFT]), toggle: () => columnsRef.current?.toggleCollapse(LEFT) },
-    right: { open: isOpen(columns[RIGHT]), toggle: () => columnsRef.current?.toggleCollapse(RIGHT) },
-    bottom: { open: isOpen(rows[BOTTOM]), toggle: () => rowsRef.current?.toggleCollapse(BOTTOM) },
+  /** The panel whose edge is being dragged, with its size and those of all panes next to it from before that. */
+  const dragRef = useRef<{ name: PanelName; size: number; sizes: SplitterPaneSize[] }>(null);
+  const startDrag = (name: PanelName, sizes: SplitterPaneSize[]) => {
+    dragRef.current = { name, size: panels[name].size, sizes };
+  };
+  const endDrag = () => {
+    dragRef.current = null;
+  };
+
+  // During a drag, the splitter calls this as it was in an earlier render, so then it only uses the ref.
+  const resize = (
+    panes: typeof COLUMNS | typeof ROWS,
+    sizesBefore: SplitterPaneSize[],
+    sizes: SplitterPaneSize[],
+  ) => {
+    const drag = dragRef.current;
+    for (const { name, pane } of panes) {
+      const size = sizes[pane];
+      const before = (drag?.sizes ?? sizesBefore)[pane];
+      if (name === drag?.name) {
+        // One that is dragged shut opens again as it was before.
+        update(name, isOpen(size) ? { open: true, size: toNumber(size) } : { open: false, size: drag.size });
+      } else if (size !== before) {
+        // The keyboard also opens a panel at the size that it had. Another browser can change the panel that is
+        // not dragged, so that one is left alone.
+        update(name, isOpen(size) && isOpen(before) ? { size: toNumber(size) } : { open: isOpen(size) });
+      }
+    }
   };
 
   // The button that was clicked goes away, so the focus moves to the one that undoes it.
   const closeBottom = () => {
-    flushSync(panels.bottom.toggle);
+    flushSync(() => update("bottom", { open: false }));
     openBottomRef.current?.focus();
   };
   const openBottom = () => {
-    flushSync(panels.bottom.toggle);
+    flushSync(() => update("bottom", { open: true }));
     closeBottomRef.current?.focus();
   };
 
   const renderSideBar = (side: Side) => {
-    const { open, toggle } = panels[side];
-    const activeId = (open && sideViews.active[side]?.id) || null;
+    const { open, active, views } = panels[side];
+    const activeId = (open && active?.id) || null;
     return (
       <EdgeBar
         side={side}
-        views={sideViews.views[side]}
+        views={views}
         activeId={activeId}
-        onSelect={(id) => {
-          sideViews.select(side, id);
-          if (!open || id === activeId) toggle();
-        }}
-        onMove={sideViews.move}
+        onSelect={(id) => update(side, { open: id !== activeId, activeId: id })}
+        onMove={moveIcon}
       />
     );
   };
 
   const renderSidePanel = (side: Side, label: string) => {
-    const view = sideViews.active[side];
+    const view = panels[side].active;
     // The key keeps one view's scroll position and state from carrying over to the next.
     return (
       <Panel label={label}>
@@ -101,130 +164,111 @@ export function Workbench({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="workbench">
-      <header className="workbench-header">
-        <TopMenu />
-      </header>
+    <div className="workbench-middle" inert={inert}>
+      {renderSideBar("left")}
 
-      <div className="workbench-middle">
-        {renderSideBar("left")}
-
-        <Splitter
-          {...splitterProps}
-          className="workbench-columns"
-          splitterRef={columnsRef}
-          sizes={shownColumns}
-          onSizeChange={(sizes) =>
-            setColumns(sizes.map((size, i) => (isEmpty(i) ? (columns[i] ?? size) : size)))
-          }
-          getHandleProps={(handle) => {
-            const panel = handle === 0 ? LEFT : RIGHT;
-            return {
-              "aria-label": panel === LEFT ? "Resize left panel" : "Resize right panel",
-              disabled: isEmpty(panel),
-              onDoubleClick: () => setColumns(resetSize(columns, COLUMNS, panel)),
-            };
-          }}
+      <Splitter
+        {...splitterProps}
+        className="workbench-columns"
+        sizes={columns}
+        onSizeChange={(sizes) => resize(COLUMNS, columns, sizes)}
+        onResizeStart={(handle) => startDrag(handle === 0 ? "left" : "right", columns)}
+        onResizeEnd={endDrag}
+        getHandleProps={(handle) => {
+          const side = handle === 0 ? "left" : "right";
+          return {
+            "aria-label": `Resize ${side} panel`,
+            disabled: !panels[side].active,
+            onDoubleClick: () => resetSize(side),
+          };
+        }}
+      >
+        <Splitter.Pane
+          defaultSize={toPixels(panels.left.size)}
+          min="180px"
+          max="50%"
+          collapsible
+          collapseThreshold="100px"
         >
-          <Splitter.Pane
-            defaultSize={COLUMNS[LEFT]}
-            min="180px"
-            max="50%"
-            collapsible
-            collapseThreshold="100px"
-          >
-            {renderSidePanel("left", "Left panel")}
-          </Splitter.Pane>
+          {renderSidePanel("left", "Left panel")}
+        </Splitter.Pane>
 
-          <Splitter.Pane defaultSize={COLUMNS[1]} min="160px">
-            <Splitter
-              {...splitterProps}
-              orientation="vertical"
-              h="100%"
-              splitterRef={rowsRef}
-              sizes={rows}
-              onSizeChange={setRows}
-              getHandleProps={() => ({
-                "aria-label": "Resize bottom panel",
-                onDoubleClick: () => setRows(resetSize(rows, ROWS, BOTTOM)),
-              })}
+        <Splitter.Pane className="workbench-center" defaultSize="100%" min="160px">
+          <Splitter
+            {...splitterProps}
+            orientation="vertical"
+            h="100%"
+            sizes={rows}
+            onSizeChange={(sizes) => resize(ROWS, rows, sizes)}
+            onResizeStart={() => startDrag("bottom", rows)}
+            onResizeEnd={endDrag}
+            getHandleProps={() => ({
+              "aria-label": "Resize bottom panel",
+              onDoubleClick: () => resetSize("bottom"),
+            })}
+          >
+            <Splitter.Pane className="workbench-top" defaultSize="100%" min="80px">
+              <main className="workbench-main">
+                {children}
+                {!panels.bottom.open && (
+                  <Tooltip label="Open bottom panel" position="left">
+                    <ActionIcon
+                      ref={openBottomRef}
+                      className="workbench-reopen"
+                      variant="default"
+                      aria-label="Open bottom panel"
+                      onClick={openBottom}
+                    >
+                      <IconLayoutBottombar size={18} />
+                    </ActionIcon>
+                  </Tooltip>
+                )}
+              </main>
+            </Splitter.Pane>
+            <Splitter.Pane
+              defaultSize={toPixels(panels.bottom.size)}
+              min="100px"
+              max="80%"
+              collapsible
+              collapseThreshold="60px"
             >
-              <Splitter.Pane defaultSize={ROWS[0]} min="80px">
-                <main className="workbench-main">
-                  {children}
-                  {!panels.bottom.open && (
-                    <Tooltip label="Open bottom panel" position="left">
-                      <ActionIcon
-                        ref={openBottomRef}
-                        className="workbench-reopen"
-                        variant="default"
-                        aria-label="Open bottom panel"
-                        onClick={openBottom}
-                      >
-                        <IconLayoutBottombar size={18} />
-                      </ActionIcon>
-                    </Tooltip>
-                  )}
-                </main>
-              </Splitter.Pane>
-              <Splitter.Pane
-                defaultSize={ROWS[BOTTOM]}
-                min="100px"
-                max="80%"
-                collapsible
-                collapseThreshold="60px"
-              >
-                <Panel label="Bottom panel">
-                  <ViewTabs
-                    area="bottom"
-                    label="Bottom panel views"
-                    action={
-                      <CloseButton
-                        ref={closeBottomRef}
-                        aria-label="Close bottom panel"
-                        onClick={closeBottom}
-                      />
-                    }
-                  />
-                </Panel>
-              </Splitter.Pane>
-            </Splitter>
-          </Splitter.Pane>
+              <Panel label="Bottom panel">
+                <ViewTabs
+                  area="bottom"
+                  label="Bottom panel views"
+                  action={
+                    <CloseButton ref={closeBottomRef} aria-label="Close bottom panel" onClick={closeBottom} />
+                  }
+                />
+              </Panel>
+            </Splitter.Pane>
+          </Splitter>
+        </Splitter.Pane>
 
-          <Splitter.Pane
-            defaultSize={COLUMNS[RIGHT]}
-            min="180px"
-            max="50%"
-            collapsible
-            collapseThreshold="100px"
-          >
-            {renderSidePanel("right", "Right panel")}
-          </Splitter.Pane>
-        </Splitter>
+        <Splitter.Pane
+          defaultSize={toPixels(panels.right.size)}
+          min="180px"
+          max="50%"
+          collapsible
+          collapseThreshold="100px"
+        >
+          {renderSidePanel("right", "Right panel")}
+        </Splitter.Pane>
+      </Splitter>
 
-        {renderSideBar("right")}
-      </div>
-
-      <footer className="workbench-footer" />
+      {renderSideBar("right")}
     </div>
   );
 }
 
-function usePersistedSizes(key: string, defaults: readonly SplitterPaneSize[]) {
-  const [saved, setSizes] = useLocalStorage<SplitterPaneSize[]>({
-    key,
-    defaultValue: [...defaults],
-    getInitialValueInEffect: false,
-  });
-  // Sizes saved when there were more or fewer panes do not fit.
-  const sizes = saved.length === defaults.length ? saved : [...defaults];
-  return [sizes, setSizes] as const;
+function toNumber(size: SplitterPaneSize | undefined) {
+  return Number.parseFloat(String(size));
+}
+
+function toPixels(size: number) {
+  return `${size}px` as const;
 }
 
 function isOpen(size: SplitterPaneSize | undefined) {
-  return Number.parseFloat(String(size)) > 0;
-}
-
-function resetSize(sizes: SplitterPaneSize[], defaults: readonly SplitterPaneSize[], index: number) {
-  return sizes.map((size, i) => (i === index ? (defaults[i] ?? size) : size));
+  return toNumber(size) > 0;
 }

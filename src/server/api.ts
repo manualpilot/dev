@@ -1,7 +1,24 @@
-import { Elysia } from "elysia";
+import type { Database } from "bun:sqlite";
+import { Elysia, t } from "elysia";
+import { suggestDirectories } from "./directories.ts";
+import { createDocumentsApi, openDocuments } from "./documents.ts";
+import { createSessionsApi } from "./sessions.ts";
+import { createWorkspacesApi } from "./workspaces.ts";
 
-export const api = new Elysia({ prefix: "/api" })
-  .get("/health", () => ({ status: "ok" as const }))
-  .all("/*", ({ status }) => status(404, { error: "Not found" }));
+export function createApi(db: Database) {
+  const documents = openDocuments(db);
+  return (
+    new Elysia({ prefix: "/api" })
+      .get("/health", () => ({ status: "ok" as const }))
+      .use(createWorkspacesApi(db, documents))
+      .use(createSessionsApi(db, documents))
+      .use(createDocumentsApi(documents))
+      // For the field where a directory is typed.
+      .get("/directories", ({ query }) => suggestDirectories(query.path), {
+        query: t.Object({ path: t.String() }),
+      })
+      .all("/*", ({ status }) => status(404, { error: "Not found" }))
+  );
+}
 
-export type Api = typeof api;
+export type Api = ReturnType<typeof createApi>;
