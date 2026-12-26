@@ -142,7 +142,9 @@ test.describe("the field for the directory", () => {
 
     // The path goes on from there.
     await expect(options).toHaveText(
-      ["layout", "pages", "sessions", "workspaces"].map((child) => `${DIRECTORY}/src/web/${child}/`),
+      ["layout", "node_modules", "pages", "sessions", "workspaces"].map(
+        (child) => `${DIRECTORY}/src/web/${child}/`,
+      ),
     );
     await page.keyboard.type("W");
     await expect(options).toHaveText([`${DIRECTORY}/src/web/workspaces/`]);

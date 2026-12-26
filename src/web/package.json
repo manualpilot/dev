@@ -1,0 +1,25 @@
+{
+  "name": "@develop/web",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./index.html": "./index.html"
+  },
+  "dependencies": {
+    "@elysiajs/eden": "catalog:",
+    "@hocuspocus/provider": "catalog:",
+    "@mantine/core": "9.9.2",
+    "@mantine/hooks": "9.9.2",
+    "@tabler/icons-react": "3.62.0",
+    "elysia": "catalog:",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "yjs": "catalog:"
+  },
+  "devDependencies": {
+    "@develop/server": "workspace:*",
+    "@types/bun": "catalog:",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0"
+  }
+}

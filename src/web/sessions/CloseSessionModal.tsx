@@ -1,5 +1,5 @@
+import type { Session } from "@develop/server/sessions";
 import { Button, Group, Modal, Text } from "@mantine/core";
-import type { Session } from "../../server/sessions.ts";
 import type { CloseProblem } from "./useSessions.ts";
 
 /** A session that did not close. */

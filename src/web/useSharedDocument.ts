@@ -1,7 +1,7 @@
+import type { DocumentName } from "@develop/server/documents";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Doc, type Map as SharedMap } from "yjs";
-import type { DocumentName } from "../server/documents.ts";
 import { WINDOW_ID } from "./api.ts";
 
 const SERVER_URL = `${window.location.origin.replace(/^http/, "ws")}/api/documents?window=${WINDOW_ID}`;

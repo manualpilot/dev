@@ -1,6 +1,6 @@
+import type { Workspace } from "@develop/server/workspaces";
 import { Button, Group, Text, Title } from "@mantine/core";
 import { type ReactNode, type Ref, useState } from "react";
-import type { Workspace } from "../../server/workspaces.ts";
 import { api } from "../api.ts";
 
 interface WorkspaceSettingsProps {

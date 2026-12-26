@@ -1,5 +1,5 @@
+import type { OpenWorkspace, Workspace } from "@develop/server/workspaces";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
-import type { OpenWorkspace, Workspace } from "../../server/workspaces.ts";
 import { api } from "../api.ts";
 import { type ManagerStart, WorkspaceManager } from "./WorkspaceManager.tsx";
 

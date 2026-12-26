@@ -1,0 +1,22 @@
+{
+  "name": "@develop/server",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./api": "./api.ts",
+    "./documents": "./documents.ts",
+    "./sessions": "./sessions.ts",
+    "./workspaces": "./workspaces.ts"
+  },
+  "dependencies": {
+    "@develop/web": "workspace:*",
+    "@hocuspocus/server": "4.11.0",
+    "elysia": "catalog:",
+    "yjs": "catalog:"
+  },
+  "devDependencies": {
+    "@elysiajs/eden": "catalog:",
+    "@hocuspocus/provider": "catalog:",
+    "@types/bun": "catalog:"
+  }
+}

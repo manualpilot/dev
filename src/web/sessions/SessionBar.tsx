@@ -1,8 +1,8 @@
+import type { Session } from "@develop/server/sessions";
 import { ActionIcon, Button, Indicator, Menu, TextInput, Tooltip } from "@mantine/core";
 import { IconPlus } from "@tabler/icons-react";
 import { type KeyboardEvent, type Ref, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { Session } from "../../server/sessions.ts";
 import { CloseSessionModal, type StoppedClose } from "./CloseSessionModal.tsx";
 import type { useSessions } from "./useSessions.ts";
 import "./SessionBar.css";

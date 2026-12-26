@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
+import web from "@develop/web/index.html";
 import { Elysia } from "elysia";
-import web from "../web/index.html";
 import { createApi } from "./api.ts";
 
 /** The whole server: the API under /api, and the web app at the root path and at that of each workspace. */

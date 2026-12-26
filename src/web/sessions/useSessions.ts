@@ -1,7 +1,7 @@
+import type { Session, Sessions } from "@develop/server/sessions";
 import { useLocalStorage, useSessionStorage } from "@mantine/hooks";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { Session, Sessions } from "../../server/sessions.ts";
 import { api, WINDOW_ID } from "../api.ts";
 import { useWorkspaces } from "../workspaces/WorkspacesProvider.tsx";
 
