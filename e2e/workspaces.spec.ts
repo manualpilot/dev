@@ -142,7 +142,7 @@ test.describe("the field for the directory", () => {
 
     // The path goes on from there.
     await expect(options).toHaveText(
-      ["layout", "node_modules", "pages", "sessions", "workspaces"].map(
+      ["layout", "licenses", "node_modules", "pages", "sessions", "workspaces"].map(
         (child) => `${DIRECTORY}/src/web/${child}/`,
       ),
     );
@@ -320,14 +320,12 @@ test.describe("the File menu", () => {
   test("opens the modal, which can be closed", async ({ page, workbench }) => {
     await page.goto(WORKSPACE);
     await workbench.openManager();
-    const { modal, heading, nameInput, closeButton } = manager(page);
+    const { modal, heading, closeButton } = manager(page);
     await expect(heading("e2e")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(modal).toHaveCount(0);
 
-    await workbench.menuButton("File").click();
-    await workbench.menuItems("File").filter({ hasText: "New Workspace" }).click();
-    await expect(nameInput).toBeFocused();
+    await workbench.openManager();
     await closeButton.click();
     await expect(modal).toHaveCount(0);
   });

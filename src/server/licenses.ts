@@ -1,0 +1,89 @@
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+export interface License {
+  name: string;
+  /** The project itself has none. */
+  version?: string;
+  /** The short form, e.g. "MIT OR Apache-2.0". */
+  license: string;
+  /** What the license files say. */
+  text: string;
+}
+
+interface Manifest {
+  name: string;
+  version?: string;
+  private?: boolean;
+  license: string;
+  dependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+  peerDependenciesMeta?: Record<string, { optional?: boolean }>;
+}
+
+const LICENSE_FILE = /^(licen[sc]e|copying|notice)/i;
+
+/**
+ * The licenses of all that is in the executable: first the project itself, then Bun and the packages by name.
+ * This is for use as a macro, which runs when the server is built, as the executable has no node_modules.
+ */
+export function collectLicenses(): License[] {
+  const packages: License[] = [];
+  const visited = new Set<string>();
+
+  const visit = (directory: string) => {
+    if (visited.has(directory)) return;
+    visited.add(directory);
+    const manifest = readManifest(directory);
+    // The project's own packages are private, and are under the license of the project.
+    if (!manifest.private) packages.push(readLicense(directory));
+    for (const name of getDependencies(manifest)) {
+      const dependency = findPackage(name, directory);
+      // One that is not there is optional, or else the install would have failed.
+      if (dependency) visit(dependency);
+    }
+  };
+  visit(import.meta.dir);
+
+  const project = { ...readLicense(join(import.meta.dir, "../..")), name: "Develop" };
+  return [project, ...[readBunLicense(), ...packages].sort((a, b) => a.name.localeCompare(b.name))];
+}
+
+function readManifest(directory: string): Manifest {
+  return JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
+}
+
+function readLicense(directory: string): License {
+  const { name, version, license } = readManifest(directory);
+  const files = readdirSync(directory).filter((file) => LICENSE_FILE.test(file));
+  const texts = files.sort().map((file) => readFileSync(join(directory, file), "utf8").trimEnd());
+  return { name, version, license, text: texts.join("\n\n\n") };
+}
+
+/** Bun is in the executable too. Its license, with those of the libraries in it, comes with its types. */
+function readBunLicense(): License {
+  const bunTypes = findPackage("bun-types", findPackage("@types/bun", import.meta.dir) ?? "");
+  if (!bunTypes) throw new Error("bun-types is not installed");
+  const text = readFileSync(join(bunTypes, "docs/project/license.mdx"), "utf8")
+    .replace(/^---\n.*?\n---\n/s, "")
+    // The tables are padded to be far wider than the page.
+    .replace(/ {2,}/g, " ")
+    .replace(/-{4,}/g, "---");
+  return { name: "Bun", version: Bun.version, license: readManifest(bunTypes).license, text: text.trim() };
+}
+
+/** The packages that come along with one. Optional peers do not: here those only have types. */
+function getDependencies(manifest: Manifest) {
+  const { dependencies, optionalDependencies, peerDependencies, peerDependenciesMeta } = manifest;
+  const peers = Object.keys(peerDependencies ?? {}).filter((name) => !peerDependenciesMeta?.[name]?.optional);
+  return [...Object.keys({ ...dependencies, ...optionalDependencies }), ...peers];
+}
+
+/** Looks where an import would, but also finds packages that do not export their package.json. */
+function findPackage(name: string, from: string): string | undefined {
+  const directory = join(from, "node_modules", name);
+  if (existsSync(join(directory, "package.json"))) return realpathSync(directory);
+  const parent = dirname(from);
+  return parent === from ? undefined : findPackage(name, parent);
+}

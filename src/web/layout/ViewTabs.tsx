@@ -1,4 +1,4 @@
-import { ActionIcon, CloseButton, Tabs, Tooltip } from "@mantine/core";
+import { ActionIcon, CloseButton, Tabs } from "@mantine/core";
 import { useMergedRef } from "@mantine/hooks";
 import { IconPlus } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useRef } from "react";
@@ -78,17 +78,15 @@ export function ViewTabs({ area, label, action }: ViewTabsProps) {
           ))}
         </Tabs.List>
         <div className="view-tabs-rest">
-          <Tooltip label="New tab">
-            <ActionIcon
-              ref={newTabRef}
-              variant="subtle"
-              color="gray"
-              aria-label="New tab"
-              onClick={() => tabs.add(area)}
-            >
-              <IconPlus size={16} />
-            </ActionIcon>
-          </Tooltip>
+          <ActionIcon
+            ref={newTabRef}
+            variant="subtle"
+            color="gray"
+            aria-label="New tab"
+            onClick={() => tabs.add(area)}
+          >
+            <IconPlus size={16} />
+          </ActionIcon>
           {action && <div className="view-tabs-action">{action}</div>}
         </div>
       </div>

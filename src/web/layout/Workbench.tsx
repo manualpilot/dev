@@ -4,6 +4,7 @@ import { IconLayoutBottombar } from "@tabler/icons-react";
 import { type ReactNode, useRef } from "react";
 import { flushSync } from "react-dom";
 import type { Doc } from "yjs";
+import { ConnectionWarning } from "../ConnectionWarning.tsx";
 import { SessionBar } from "../sessions/SessionBar.tsx";
 import { useSessions } from "../sessions/useSessions.ts";
 import { useSharedDocument } from "../useSharedDocument.ts";
@@ -72,6 +73,7 @@ export function Workbench({ children }: { children: ReactNode }) {
       </TabAreasProvider>
 
       <footer className="workbench-footer" />
+      <ConnectionWarning connected={layout.connected && session.connected} />
     </div>
   );
 }

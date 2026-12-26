@@ -1,6 +1,7 @@
 {
   "name": "develop",
   "private": true,
+  "license": "MIT OR Apache-2.0",
   "type": "module",
   "packageManager": "bun@1.4.5",
   "workspaces": {
@@ -17,7 +18,7 @@
     }
   },
   "scripts": {
-    "dev": "bun --hot src/server/index.ts",
+    "dev": "bun --hot --no-clear-screen src/server/index.ts",
     "build": "bun build src/server/index.ts --compile --production --outfile=dist/develop",
     "start": "NODE_ENV=production ./dist/develop",
     "typecheck": "tsc --noEmit -p src/server && tsc --noEmit -p src/web && tsc --noEmit",

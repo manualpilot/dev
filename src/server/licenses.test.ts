@@ -1,0 +1,41 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { treaty } from "@elysiajs/eden";
+import { createApi } from "./api.ts";
+import { openDatabase } from "./database.ts";
+import { collectLicenses } from "./licenses.ts";
+
+const licenses = collectLicenses();
+const names = licenses.map(({ name }) => name);
+
+test("the project itself comes first, with both of its licenses", () => {
+  const [project] = licenses;
+  expect(project).toMatchObject({ name: "Develop", license: "MIT OR Apache-2.0" });
+  for (const file of ["LICENSE-MIT", "LICENSE-APACHE"]) {
+    const text = readFileSync(join(import.meta.dir, "../..", file), "utf8");
+    expect(project?.text).toContain(text.trimEnd());
+  }
+});
+
+test("Bun and the packages of the server and the web app are there, also those that they need", () => {
+  expect(names).toContainValues(["Bun", "elysia", "react", "scheduler"]);
+  // A peer dependency.
+  expect(names).toContain("y-protocols");
+});
+
+test("the project's own packages and what is only for development are not there", () => {
+  for (const name of ["@develop/server", "@develop/web", "typescript", "@types/react", "@playwright/test"]) {
+    expect(names).not.toContain(name);
+  }
+});
+
+test("each is there once, with its license and the text of it", () => {
+  expect(new Set(licenses.map(({ name, version }) => `${name}@${version}`)).size).toBe(licenses.length);
+  expect(licenses.filter(({ license, text }) => !license || !text)).toEqual([]);
+});
+
+test("the API sends them as they are, after they went through the macro", async () => {
+  const { data } = await treaty(createApi(openDatabase(":memory:"))).api.licenses.get();
+  expect(data).toEqual(licenses);
+});

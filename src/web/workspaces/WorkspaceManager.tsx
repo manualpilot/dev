@@ -7,15 +7,11 @@ import { AddWorkspace } from "./AddWorkspace.tsx";
 import { WorkspaceSettings } from "./WorkspaceSettings.tsx";
 import "./WorkspaceManager.css";
 
-/** What the modal shows first: a workspace from the list, or the form to add one. */
-export type ManagerStart = "list" | "new";
-
 interface ContentProps {
   /** Undefined until the server has sent it. */
   list: readonly Workspace[] | undefined;
   listFailed: boolean;
   refresh: () => Promise<void>;
-  start: ManagerStart;
   /** The workspace whose page this is, if any. */
   currentName?: string;
   /** Goes above everything else. */
@@ -52,9 +48,9 @@ export function WorkspaceManager({ opened, onClose, ...content }: WorkspaceManag
   );
 }
 
-function Content({ list, listFailed, refresh, start, currentName, notice }: ContentProps) {
+function Content({ list, listFailed, refresh, currentName, notice }: ContentProps) {
   // The name of a workspace, null for the form, or undefined for the last opened workspace.
-  const [picked, setPicked] = useState<string | null | undefined>(start === "new" ? null : currentName);
+  const [picked, setPicked] = useState<string | null | undefined>(currentName);
   const listRef = useRef<HTMLElement>(null);
   const openRef = useRef<HTMLAnchorElement>(null);
 

@@ -1,7 +1,8 @@
 import type { OpenWorkspace, Workspace } from "@develop/server/workspaces";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { api } from "../api.ts";
-import { type ManagerStart, WorkspaceManager } from "./WorkspaceManager.tsx";
+import { StandaloneConnectionWarning } from "../ConnectionWarning.tsx";
+import { WorkspaceManager } from "./WorkspaceManager.tsx";
 
 interface Workspaces {
   /** The one whose page this is. */
@@ -11,7 +12,7 @@ interface Workspaces {
   /** Gets the list again, which other windows can change. */
   refresh: () => void;
   /** Opens the modal to manage workspaces. */
-  manage: (start: ManagerStart) => void;
+  manage: () => void;
 }
 
 const WorkspacesContext = createContext<Workspaces | null>(null);
@@ -34,11 +35,7 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
   const [openError, setOpenError] = useState<string>();
   const [list, setList] = useState<readonly Workspace[]>();
   const [listFailed, setListFailed] = useState(false);
-  // What the modal started with stays the same while it fades out.
-  const [manager, setManager] = useState<{ opened: boolean; start: ManagerStart }>({
-    opened: false,
-    start: "list",
-  });
+  const [managerOpened, setManagerOpened] = useState(false);
 
   const refresh = useCallback(async () => {
     const { data } = await api.workspaces.get();
@@ -70,7 +67,14 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
   if (NAME_IN_URL && !current && !openError) return null;
 
   const managerProps = { list, listFailed, refresh };
-  if (!current) return <WorkspaceManager {...managerProps} opened start="list" notice={openError} />;
+  if (!current) {
+    return (
+      <>
+        <WorkspaceManager {...managerProps} opened notice={openError} />
+        <StandaloneConnectionWarning />
+      </>
+    );
+  }
 
   return (
     <WorkspacesContext
@@ -78,15 +82,15 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
         current,
         list: list ?? [],
         refresh,
-        manage: (start) => setManager({ opened: true, start }),
+        manage: () => setManagerOpened(true),
       }}
     >
       {children}
       <WorkspaceManager
         {...managerProps}
-        {...manager}
+        opened={managerOpened}
         currentName={current.name}
-        onClose={() => setManager({ ...manager, opened: false })}
+        onClose={() => setManagerOpened(false)}
       />
     </WorkspacesContext>
   );

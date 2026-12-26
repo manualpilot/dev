@@ -29,6 +29,15 @@ for (const { area, title } of AREAS) {
       await expect(tabs.nth(3)).toHaveAttribute("aria-selected", "true");
     });
 
+    test("the plus button has no tooltip", async ({ page, workbench }) => {
+      const button = workbench.newTabButton(area);
+      await button.hover();
+      // Longer than a tooltip takes to show.
+      await page.waitForTimeout(300);
+      await expect(page.getByRole("tooltip")).toHaveCount(0);
+      await expect(button).not.toHaveAttribute("title");
+    });
+
     test("closing an inactive tab leaves the active one as it is", async ({ page, workbench }) => {
       const tabs = workbench.tabs(area);
       await workbench.closeTabButton(area, 2).click();

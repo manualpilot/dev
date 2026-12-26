@@ -1,0 +1,23 @@
+.licenses-header {
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+/* The size is fixed, so that the modal stays as it is while the list loads and when a license opens. */
+.licenses {
+  height: min(480px, 70dvh);
+  overflow-y: auto;
+}
+
+/* Inside the row, as the list cuts off what sticks out. */
+.licenses button:focus-visible {
+  outline-offset: -2px;
+}
+
+.licenses-text {
+  margin: 0;
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

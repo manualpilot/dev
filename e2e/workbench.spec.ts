@@ -209,9 +209,10 @@ test("the top bar only has the menus and the sessions, and the bottom bar is emp
   await expect(workbench.bar("bottom")).toBeEmpty();
 });
 
-for (const { name, items } of [
-  { name: "File", items: ["New Workspace", "Workspaces", "New File", "Preferences"] },
-  { name: "Help", items: ["About", "Licenses"] },
+// Each with an item that does nothing but close the menu.
+for (const { name, items, idle } of [
+  { name: "File", items: ["Workspaces", "Preferences"], idle: "Preferences" },
+  { name: "Help", items: ["About", "Licenses"], idle: "About" },
 ] as const) {
   test(`the ${name} menu opens when clicked, and closes again`, async ({ page, workbench }) => {
     await expect(page.getByRole("menu")).toHaveCount(0);
@@ -222,7 +223,7 @@ for (const { name, items } of [
     await expect(page.getByRole("menu")).toHaveCount(0);
 
     await workbench.menuButton(name).click();
-    await workbench.menuItems(name).last().click();
+    await workbench.menuItems(name).filter({ hasText: idle }).click();
     await expect(page.getByRole("menu")).toHaveCount(0);
 
     await workbench.menuButton(name).click();
