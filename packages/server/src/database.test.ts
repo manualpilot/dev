@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { getDatabasePath, migrate, openDatabase } from "./database.ts";
 import { MIGRATIONS } from "./migrations/index.ts";
 
@@ -22,7 +22,7 @@ afterEach(() => setEnvironment({ DATABASE_PATH, NODE_ENV, XDG_CONFIG_HOME }));
 
 test.each([
   ["production", undefined, "/srv/config/mp-develop/develop.sqlite"],
-  [undefined, undefined, "data/develop.sqlite"],
+  [undefined, undefined, resolve("data/develop.sqlite")],
   ["production", "/srv/other.sqlite", "/srv/other.sqlite"],
   [undefined, "/srv/other.sqlite", "/srv/other.sqlite"],
 ])("with NODE_ENV %j and DATABASE_PATH %j, the database is %s", (mode, path, expected) => {

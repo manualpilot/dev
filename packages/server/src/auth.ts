@@ -12,7 +12,15 @@ const MAX_FAILURES = 3;
 export const MAX_PASSWORD_LENGTH = 1024;
 
 /** The prefix makes browsers refuse one that is not secure, or that is from another host. */
-export const LOGIN_COOKIE = "__Host-develop-login";
+const INSTALLED_LOGIN_COOKIE = "__Host-develop-login";
+/**
+ * Browsers have the same cookies for all ports of a host. In development, one with the same name would replace that of an
+ * installed server.
+ */
+export const LOGIN_COOKIE =
+  process.env.NODE_ENV === "production" ? INSTALLED_LOGIN_COOKIE : `${INSTALLED_LOGIN_COOKIE}-dev`;
+/** What only a server like this one may see. In development, this has the login of an installed server too. */
+export const LOGIN_COOKIES: ReadonlySet<string> = new Set([INSTALLED_LOGIN_COOKIE, LOGIN_COOKIE]);
 const LOGIN_PATH = "/api/login";
 
 export type Auth = ReturnType<typeof openAuth>;

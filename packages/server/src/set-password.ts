@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { MAX_PASSWORD_LENGTH, openAuth } from "./auth.ts";
@@ -6,6 +7,7 @@ import { openDatabase } from "./database.ts";
 /** Asks for a password and puts it in the database. Someone has to type it. Returns what went wrong, if anything. */
 export async function runSetPassword(databasePath: string) {
   if (!process.stdin.isTTY || !process.stdout.isTTY) return "The password has to be typed in a terminal";
+  console.log(`Database: ${resolve(databasePath)}`);
   const password = await readPassword();
   if (password === undefined) return "The passwords are not the same";
   if (password === "") return "The password cannot be empty";

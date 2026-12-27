@@ -477,7 +477,9 @@ describe("a file in the worktree of a session", () => {
 
   test("can be copied with its directory, which keeps links and who can use what", async () => {
     mkdirSync(join(worktree, "src/web"));
-    writeFileSync(join(worktree, "src/web/run"), "run", { mode: 0o755 });
+    writeFileSync(join(worktree, "src/web/run"), "run");
+    // Unlike the mode of a new file, this does not depend on the umask.
+    chmodSync(join(worktree, "src/web/run"), 0o755);
     symlinkSync("web", join(worktree, "src/link"));
     symlinkSync("nowhere", join(worktree, "src/dangling"));
     expect((await files().copy.post({ name: "session-1/src", to: "session-1/lib" })).status).toBe(200);

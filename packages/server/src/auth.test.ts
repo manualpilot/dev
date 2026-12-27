@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "./app.ts";
-import { getAddress, getRange, openAuth } from "./auth.ts";
+import { getAddress, getRange, LOGIN_COOKIE, openAuth } from "./auth.ts";
 import { openDatabase } from "./database.ts";
 import { getExpectedOrigin } from "./documents.ts";
 
@@ -78,7 +78,7 @@ test("a WebSocket needs a login", async () => {
   const cookie = await getCookie();
   for (const path of ["/api/documents", "/api/terminals?name=session-1/terminal-1"]) {
     expect(await canConnect(path)).toBe(false);
-    expect(await canConnect(path, "__Host-develop-login=nope")).toBe(false);
+    expect(await canConnect(path, `${LOGIN_COOKIE}=nope`)).toBe(false);
     expect(await canConnect(path, cookie)).toBe(true);
   }
 });
@@ -91,6 +91,13 @@ test.each(["/", "/some-workspace"])("%s has the page to log in until there is a 
   expect(html).toContain('type="password"');
   expect(html).not.toContain(APP);
   expect(await (await get(path, await getCookie())).text()).toContain(APP);
+});
+
+test("outside of production, the cookie is not that of an installed server", async () => {
+  const [name, token] = (await getCookie()).split("=");
+  expect(name).toBe("__Host-develop-login-dev");
+  expect((await get("/api/health", `${name}=${token}`)).status).toBe(200);
+  expect((await get("/api/health", `__Host-develop-login=${token}`)).status).toBe(401);
 });
 
 test("the cookie is only for the server, and lasts 14 days", async () => {
@@ -319,6 +326,7 @@ test("the command sets the password, which has to be typed", async () => {
     const typed = await type("from the command", "from the command");
     expect(typed.exitCode).toBe(0);
     expect(typed.output).not.toContain("from the command");
+    expect(typed.output).toStartWith(`Database: ${path}\r\nNew password: `);
     const auth = openAuth(openDatabase(path));
     expect(await auth.login("127.0.0.1", "from the command")).toBeString();
 

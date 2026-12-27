@@ -38,7 +38,11 @@ export function createApp(db: Database, forwards = openForwards(db)) {
     serve: {
       // HMR only works without CSS modules: Bun's HMR bundler (still in 1.5.0) drops their imports, and
       // the page fails with "import_X_module is not defined". Use plain .css files.
-      development: process.env.NODE_ENV !== "production" && { hmr: true, console: true },
+      development: process.env.NODE_ENV !== "production" && {
+        hmr: true,
+        console: true,
+        allowedHosts: getAllowedHosts(),
+      },
       // Elysia's default lets a second server share the port silently; fail with EADDRINUSE instead.
       reusePort: false,
       // In seconds. This is the maximum, as a worktree of a large repository can take long to make.
@@ -55,6 +59,15 @@ export function createApp(db: Database, forwards = openForwards(db)) {
   })
     .use(createAuthApi(auth))
     .use(createApi(db, forwards));
+}
+
+/**
+ * The names, apart from localhost, at which browsers can reach the server in development, from ALLOWED_HOSTS. They are
+ * separated by commas, and have no port. Bun refuses to serve the scripts and styles of a page at any other name.
+ */
+function getAllowedHosts() {
+  const { ALLOWED_HOSTS } = process.env;
+  return ALLOWED_HOSTS ? ALLOWED_HOSTS.split(",").map((host) => host.trim()) : undefined;
 }
 
 /** Reads the HTML of a page. In development, only the server itself can make it. */

@@ -31,6 +31,10 @@
         "@types/bun": "catalog:",
       },
     },
+    "packages/symbols-nerd-font": {
+      "name": "symbols-nerd-font",
+      "version": "3.5.1",
+    },
     "packages/web": {
       "name": "@manualpilot/develop-web",
       "dependencies": {
@@ -42,7 +46,10 @@
         "@expo-google-fonts/ibm-plex-sans": "0.4.1",
         "@expo-google-fonts/jetbrains-mono": "0.4.1",
         "@expo-google-fonts/noto-emoji": "0.4.8",
+        "@expo-google-fonts/noto-sans": "0.4.2",
+        "@expo-google-fonts/noto-sans-mono": "0.4.2",
         "@expo-google-fonts/noto-sans-symbols": "0.4.1",
+        "@expo-google-fonts/noto-sans-symbols-2": "0.4.1",
         "@expo-google-fonts/roboto": "0.4.3",
         "@expo-google-fonts/roboto-mono": "0.4.2",
         "@hocuspocus/provider": "catalog:",
@@ -56,6 +63,7 @@
         "react": "19.3.1",
         "react-dom": "19.3.1",
         "restty": "0.3.2",
+        "symbols-nerd-font": "workspace:*",
         "tm-themes": "1.12.2",
         "yjs": "catalog:",
       },
@@ -118,7 +126,13 @@
 
     "@expo-google-fonts/noto-emoji": ["@expo-google-fonts/noto-emoji@0.4.8", "", {}, "sha512-zuq8xBS8nfdgqHXIwfdotQNObA22aMLdPJbFmzJt1AUjbBE4hP/K3az/GftD3e2/JTzRnX30C5lmpuNkVewRlA=="],
 
+    "@expo-google-fonts/noto-sans": ["@expo-google-fonts/noto-sans@0.4.2", "", {}, "sha512-zYD8G2ijWLxqmquoQgghNh/x9p0yxWwArD0oxO1oXY1qx5vOd4t0Kbhnu/Cx8RTy08OgA8RtxuULZFaXwVPnPw=="],
+
+    "@expo-google-fonts/noto-sans-mono": ["@expo-google-fonts/noto-sans-mono@0.4.2", "", {}, "sha512-Am5TeZeLlqPiDbWH71OprS/LZTuWwvpZ0cEObA9I3/FO2uhZEHgbp+fm/3aDPbEiMNr7xN8YpUAnuyBGuEeHoQ=="],
+
     "@expo-google-fonts/noto-sans-symbols": ["@expo-google-fonts/noto-sans-symbols@0.4.1", "", {}, "sha512-LlXM1nLfz0FO1UA/COHlVau8DcDsvex3uWVA/BqeT8tJt+Hk8ju5XfmoShdjiW8IP4Z3ukKp7VFh4DDmNImYKA=="],
+
+    "@expo-google-fonts/noto-sans-symbols-2": ["@expo-google-fonts/noto-sans-symbols-2@0.4.1", "", {}, "sha512-jFymG5s4OLlXpy9E9FQvSXpSnf43BIYcJiPXEHSw6LFNvbahkjmUWb/cj4vsX/KdUksGLTPbjB9iRuu8L3yJ8A=="],
 
     "@expo-google-fonts/roboto": ["@expo-google-fonts/roboto@0.4.3", "", {}, "sha512-kX3wmpmu06fN1yOwYWMdjYJWNUYW6xUiAGeHbvPzzSEb3A3j23JelQ3tAgwQNKgEKRq6wtMmzixy2r7y9c8dsA=="],
 
@@ -313,6 +327,8 @@
     "simple-git": ["simple-git@4.3.0", "", { "dependencies": { "@kwsites/file-exists": "^1.1.1", "@kwsites/promise-deferred": "^1.1.1", "@simple-git/args-pathspec": "1.0.4", "@simple-git/argv-parser": "3.1.3", "debug": "^4.4.0" } }, "sha512-/S0m9P14NxrmRWcf47f+17fX7DQpFiQDjR5OMUfOiKqy/W2FSBmioKSxJAfx1rmSXt6fxF9a1M/CKgqVnSC7ag=="],
 
     "strtok3": ["strtok3@10.11.0", "", { "dependencies": { "@tokenizer/token": "^1.0.0" } }, "sha512-ptaGBJqEqycXA16kl4C/uJMfGQS/zfg0mMOmkBUUS4yFf8R5m98aZNkvStLS1EhF/B2bEHFLnxFuZGPo7PRVZQ=="],
+
+    "symbols-nerd-font": ["symbols-nerd-font@workspace:packages/symbols-nerd-font"],
 
     "tabbable": ["tabbable@6.5.3", "", {}, "sha512-j4SIctxVKG30ZFqT+NETm1f6NS5fiE6WGCXvwvwnUTKB1GptoRzY1oHbBroG2B7aAalbCOVwXZouUXqgbwnEAQ=="],
 

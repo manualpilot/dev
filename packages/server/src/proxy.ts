@@ -11,7 +11,7 @@ import { createServer as createTlsServer, type Server as TlsServer } from "node:
 import { connect } from "node:net";
 import { networkInterfaces } from "node:os";
 import type { Duplex } from "node:stream";
-import { type Auth, LOGIN_COOKIE } from "./auth.ts";
+import { type Auth, LOGIN_COOKIES } from "./auth.ts";
 
 export interface Certificate {
   cert: string;
@@ -192,7 +192,7 @@ export async function startProxy(
 
   /** Listens on the public addresses that this computer has now, and no longer on those that are gone. */
   const updateAddresses = async () => {
-    const hosts = listPublicAddresses();
+    const hosts = listPublicAddresses().map(({ address }) => address);
     // The port is free at once. The connections that are still there may not notice for a while.
     for (const host of servers.keys()) if (host && !hosts.includes(host)) close(host);
     const results = await Promise.allSettled(hosts.filter((host) => !servers.has(host)).map(listen));
@@ -246,12 +246,15 @@ export async function startProxy(
   };
 }
 
-/** The addresses at which others can reach this computer. Browsers cannot visit those that are link-local. */
-function listPublicAddresses() {
-  return Object.values(networkInterfaces())
-    .flatMap((addresses) => addresses ?? [])
+/**
+ * The addresses at which others can reach this computer, with the names of their interfaces. Browsers cannot visit those
+ * that are link-local.
+ */
+export function listPublicAddresses() {
+  return Object.entries(networkInterfaces())
+    .flatMap(([name, addresses]) => (addresses ?? []).map((address) => ({ ...address, name })))
     .filter(({ internal, address }) => !internal && !/^fe[89ab]/i.test(address))
-    .map(({ address }) => address);
+    .map(({ name, address }) => ({ name, address }));
 }
 
 function canConnect(host: string, port: number) {
@@ -311,9 +314,9 @@ function toPublicHeaders({ headers, rawHeaders }: IncomingMessage) {
   return kept;
 }
 
-/** Whether a cookie, as in "name=value", is the one of the login. */
+/** Whether a cookie, as in "name=value", is one of a login. */
 function isLoginCookie(pair: string) {
-  return pair.split("=", 1)[0]?.trim() === LOGIN_COOKIE;
+  return LOGIN_COOKIES.has(pair.split("=", 1)[0]?.trim() ?? "");
 }
 
 function toHead(status: number, headers: readonly [string, string][]) {

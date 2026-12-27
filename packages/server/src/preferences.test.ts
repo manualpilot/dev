@@ -1,30 +1,32 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { treaty } from "@elysiajs/eden";
 import { createApi } from "./api.ts";
 import { openDatabase } from "./database.ts";
 
 const KEY = "git.defaultWorktreePath";
-const configHome = process.env.XDG_CONFIG_HOME;
+const { NODE_ENV, XDG_CONFIG_HOME } = process.env;
 
 let db: Database;
 
-function setConfigHome(path: string | undefined) {
-  if (path === undefined) delete process.env.XDG_CONFIG_HOME;
-  else process.env.XDG_CONFIG_HOME = path;
+function setEnvironment(mode: string | undefined, configHome: string | undefined) {
+  for (const [name, value] of Object.entries({ NODE_ENV: mode, XDG_CONFIG_HOME: configHome })) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
 }
 
 beforeEach(() => {
   db = openDatabase(":memory:");
 });
 
-afterEach(() => setConfigHome(configHome));
+afterEach(() => setEnvironment(NODE_ENV, XDG_CONFIG_HOME));
 
 /** Starts the server with this XDG_CONFIG_HOME. */
-function start(path?: string) {
-  setConfigHome(path);
+function start(path?: string, mode = "production") {
+  setEnvironment(mode, path);
   return treaty(createApi(db)).api.preferences;
 }
 
@@ -36,6 +38,11 @@ test.each([
 ])("with %j for XDG_CONFIG_HOME, worktrees go in %s", async (path, expected) => {
   expect((await start(path).get()).data).toMatchObject({ [KEY]: expected });
   expect(db.query("SELECT value FROM preferences WHERE key = ?").values(KEY)).toEqual([[expected]]);
+});
+
+test("in development, worktrees go in the working directory", async () => {
+  const preferences = start("/srv/config", "development");
+  expect((await preferences.get()).data).toMatchObject({ [KEY]: resolve("data/worktrees") });
 });
 
 test("the default is only for when there is no value yet", async () => {

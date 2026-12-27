@@ -21,7 +21,7 @@ export interface Preferences {
 const CURSOR_STYLE = t.Union([t.Literal("block"), t.Literal("bar"), t.Literal("underline")]);
 const UNFOCUSED_CURSOR_STYLE = t.Union([CURSOR_STYLE, t.Literal("outline")]);
 /** These have a variant for the interface and a monospace one. */
-const UI_FONT = t.Union([t.Literal("roboto"), t.Literal("ibm-plex"), t.Literal("fira")]);
+const UI_FONT = t.Union([t.Literal("roboto"), t.Literal("ibm-plex"), t.Literal("fira"), t.Literal("noto")]);
 const MONOSPACE_FONT = t.Union([UI_FONT, t.Literal("jetbrains-mono"), t.Literal("cascadia-code")]);
 
 /** Keeps the preferences in the database. One that is not there yet gets its default value now. */
@@ -124,8 +124,13 @@ export function createPreferencesApi(preferences: ReturnType<typeof openPreferen
   );
 }
 
-/** Follows the XDG Base Directory Specification, which says to ignore a relative path. */
+/**
+ * Where the server keeps its files. In development, this is in the working directory, apart from those of an installed
+ * server. Otherwise, it follows the XDG Base Directory Specification, which says to ignore a relative path.
+ */
 export function getConfigDirectory() {
+  // The build only fills in NODE_ENV where it is written out like this.
+  if (process.env.NODE_ENV !== "production") return resolve("data");
   const { XDG_CONFIG_HOME } = process.env;
   const parent =
     XDG_CONFIG_HOME && isAbsolute(XDG_CONFIG_HOME) ? XDG_CONFIG_HOME : join(homedir(), ".config");

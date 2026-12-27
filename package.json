@@ -7,6 +7,7 @@
   "workspaces": {
     "packages": [
       "packages/server",
+      "packages/symbols-nerd-font",
       "packages/web"
     ],
     "catalog": {
@@ -26,7 +27,7 @@
     "typecheck": "tsc --noEmit -p packages/server && tsc --noEmit -p packages/web && tsc --noEmit",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "test": "bun test packages",
+    "test": "bun test ./packages",
     "e2e": "bun --bun playwright test"
   },
   "devDependencies": {

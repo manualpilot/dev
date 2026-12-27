@@ -9,7 +9,7 @@ import { connect as connectTls } from "node:tls";
 import { treaty } from "@elysiajs/eden";
 import type { Server, ServerWebSocket } from "bun";
 import type { Api } from "./api.ts";
-import { LOGIN_COOKIE, openAuth } from "./auth.ts";
+import { LOGIN_COOKIE, LOGIN_COOKIES, openAuth } from "./auth.ts";
 import { openDatabase } from "./database.ts";
 import { type Forward, openForwards } from "./forwards.ts";
 import { createOpenApp } from "./test-app.ts";
@@ -48,7 +48,8 @@ function serveLocal(port = 0, hostname = "127.0.0.1") {
         return new Response(body);
       }
       if (pathname === "/cookies") {
-        const cookies = ["a=1", `${LOGIN_COOKIE}=x; Path=/; Secure`, "b=2"];
+        const logins = [...LOGIN_COOKIES].map((name) => `${name}=x; Path=/; Secure`);
+        const cookies = ["a=1", ...logins, "b=2"];
         return new Response(null, { headers: cookies.map((cookie) => ["Set-Cookie", cookie]) });
       }
       if (pathname === "/headers") return Response.json(Object.fromEntries(request.headers));
@@ -179,7 +180,9 @@ test("requests go to the local port, and the answers come back as they are", asy
 test("the login stays between the browser and this server", async () => {
   const { publicPort } = await add(local.port ?? 0);
   const url = `http://localhost:${publicPort}`;
-  const headers = { cookie: `a=1; ${cookie}; b=2`, "x-forwarded-for": "192.0.2.1" };
+  // The browser can have a login of an installed server too.
+  const installed = "__Host-develop-login=x";
+  const headers = { cookie: `a=1; ${cookie}; ${installed}; b=2`, "x-forwarded-for": "192.0.2.1" };
   const received = (await (await visit(`${url}/headers`, { headers })).json()) as Record<string, string>;
   expect(received.cookie).toBe("a=1; b=2");
   expect(received.host).toBe(`localhost:${publicPort}`);

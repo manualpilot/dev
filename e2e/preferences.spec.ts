@@ -204,11 +204,14 @@ test("the fonts are those of the preferences, and come from the server", async (
 
   const options = page.getByRole("option");
   await interfaceFontInput.click();
-  await expect(options).toHaveText(["Roboto", "IBM Plex Sans", "Fira Sans"]);
+  await expect(options).toHaveText(["Roboto", "IBM Plex Sans", "Fira Sans", "Noto Sans"]);
   await options.filter({ hasText: "IBM Plex Sans" }).click();
   await expect(page.locator("body")).toHaveCSS("font-family", /^"IBM Plex Sans"/);
 
-  const monospace = ["Roboto Mono", "IBM Plex Mono", "Fira Code", "JetBrains Mono", "Cascadia Code"];
+  const monospace = [
+    ...["Roboto Mono", "IBM Plex Mono", "Fira Code", "Noto Sans Mono"],
+    ...["JetBrains Mono", "Cascadia Code"],
+  ];
   await editorFontInput.click();
   await expect(options).toHaveText(monospace);
   await options.filter({ hasText: "Cascadia Code" }).click();

@@ -20,6 +20,12 @@ import jetbrainsMonoRegular from "@expo-google-fonts/jetbrains-mono/400Regular/J
 import jetbrainsMonoItalic from "@expo-google-fonts/jetbrains-mono/400Regular_Italic/JetBrainsMono_400Regular_Italic.ttf";
 import jetbrainsMonoBold from "@expo-google-fonts/jetbrains-mono/700Bold/JetBrainsMono_700Bold.ttf";
 import jetbrainsMonoBoldItalic from "@expo-google-fonts/jetbrains-mono/700Bold_Italic/JetBrainsMono_700Bold_Italic.ttf";
+import notoSansRegular from "@expo-google-fonts/noto-sans/400Regular/NotoSans_400Regular.ttf";
+import notoSansMedium from "@expo-google-fonts/noto-sans/500Medium/NotoSans_500Medium.ttf";
+import notoSansSemiBold from "@expo-google-fonts/noto-sans/600SemiBold/NotoSans_600SemiBold.ttf";
+import notoSansBold from "@expo-google-fonts/noto-sans/700Bold/NotoSans_700Bold.ttf";
+import notoSansMonoRegular from "@expo-google-fonts/noto-sans-mono/400Regular/NotoSansMono_400Regular.ttf";
+import notoSansMonoBold from "@expo-google-fonts/noto-sans-mono/700Bold/NotoSansMono_700Bold.ttf";
 import robotoRegular from "@expo-google-fonts/roboto/400Regular/Roboto_400Regular.ttf";
 import robotoMedium from "@expo-google-fonts/roboto/500Medium/Roboto_500Medium.ttf";
 import robotoSemiBold from "@expo-google-fonts/roboto/600SemiBold/Roboto_600SemiBold.ttf";
@@ -63,6 +69,10 @@ const UI_FONTS: Record<UiFont, { name: string; files: Record<number, string> }> 
     name: "Fira Sans",
     files: { 400: firaSansRegular, 500: firaSansMedium, 600: firaSansSemiBold, 700: firaSansBold },
   },
+  noto: {
+    name: "Noto Sans",
+    files: { 400: notoSansRegular, 500: notoSansMedium, 600: notoSansSemiBold, 700: notoSansBold },
+  },
 };
 
 /** The fonts for code and terminals. */
@@ -88,6 +98,11 @@ export const MONOSPACE_FONTS: Record<MonospaceFont, MonospaceFontInfo> = {
     },
   },
   fira: { name: "Fira Code", characterWidth: 0.6, files: { regular: firaCodeRegular, bold: firaCodeBold } },
+  noto: {
+    name: "Noto Sans Mono",
+    characterWidth: 0.6,
+    files: { regular: notoSansMonoRegular, bold: notoSansMonoBold },
+  },
   "jetbrains-mono": {
     name: "JetBrains Mono",
     characterWidth: 0.6,

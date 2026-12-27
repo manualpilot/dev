@@ -3,6 +3,7 @@ import { getDatabasePath, openDatabase } from "./database.ts";
 import { getExpectedOrigin } from "./documents.ts";
 import { openForwards } from "./forwards.ts";
 import { getConfigDirectory } from "./preferences.ts";
+import { listPublicAddresses } from "./proxy.ts";
 import { reportReady, runService } from "./service.ts";
 import { runSetPassword } from "./set-password.ts";
 import { listen } from "./tls.ts";
@@ -35,5 +36,12 @@ async function serve() {
   // Browsers only keep the login over plain HTTP if the address is this one.
   url.hostname = "localhost";
   console.log(`Listening on ${url}`);
+  // With a certificate, it listens on all interfaces.
+  if (url.protocol === "https:") {
+    for (const { name, address } of listPublicAddresses()) {
+      url.hostname = address.includes(":") ? `[${address}]` : address;
+      console.log(`  ${url} (${name})`);
+    }
+  }
   reportReady();
 }
