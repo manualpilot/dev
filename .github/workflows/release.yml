@@ -1,4 +1,5 @@
 name: Release
+run-name: Release ${{ inputs.bump }}
 
 on:
   workflow_dispatch:
@@ -72,6 +73,7 @@ jobs:
           done
 
   release:
+    name: Release ${{ needs.tested.outputs.tag }}
     needs: tested
     runs-on: ubuntu-latest
     timeout-minutes: 20
