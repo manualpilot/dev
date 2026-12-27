@@ -7,6 +7,8 @@ import { MIGRATIONS } from "./migrations/index.ts";
 export function openDatabase(path: string) {
   mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path, { create: true, strict: true });
+  // In milliseconds. Another process can write too, e.g. to set the password.
+  db.run("PRAGMA busy_timeout = 5000");
   migrate(db, MIGRATIONS);
   // SQLite ignores foreign keys otherwise. Not before the migrations, which may have to replace a table.
   db.run("PRAGMA foreign_keys = ON");

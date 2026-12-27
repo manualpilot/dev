@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { spawn } from "node:child_process";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -8,6 +9,9 @@ export { expect };
 
 /** The path of a workspace that is always there, for tests that need one but do not care which. */
 export const WORKSPACE = "/e2e";
+
+/** The password of the server. Every test is logged in from the start, unless it has another `storageState`. */
+export const PASSWORD = "correct horse";
 
 type PanelName = "Left panel" | "Right panel" | "Bottom panel";
 /** The parts of the page that have tabs. */
@@ -228,7 +232,8 @@ export class Workbench {
       modal,
       categories: modal.getByRole("navigation", { name: "Categories" }).getByRole("button"),
       worktreeInput: modal.getByRole("combobox", { name: "Default Worktree Path" }),
-      cursorStyleInput: modal.getByRole("combobox", { name: "Cursor Style" }),
+      cursorStyleInput: modal.getByRole("combobox", { name: "Cursor Style", exact: true }),
+      unfocusedCursorStyleInput: modal.getByRole("combobox", { name: "Unfocused Cursor Style" }),
       cursorBlinkSwitch: modal.getByRole("switch", { name: "Blinking Cursor" }),
       interfaceFontInput: modal.getByRole("combobox", { name: "Interface" }),
       editorFontInput: modal.getByRole("combobox", { name: "Editor" }),
@@ -398,18 +403,20 @@ interface Fixtures {
   repository: string;
   /** One that is in no workspace yet, as two cannot have the same. */
   otherRepository: string;
+  /** The server of the test, with the cookie of a login. */
+  server: { url: string; cookie: { name: string; value: string } };
   workbench: Workbench;
   failOnPageErrors: undefined;
 }
 
-/** Starts the server on a free port, with an empty database, and returns its address. */
-async function startServer(configHome: string, shell: string) {
+/** Starts the server on a free port, with a database that only has the password, and returns its address. */
+async function startServer(databasePath: string, configHome: string, shell: string) {
   const server = spawn("dist/develop", {
     env: {
       ...process.env,
+      DATABASE_PATH: databasePath,
       NODE_ENV: "production",
       PORT: "0",
-      DATABASE_PATH: ":memory:",
       XDG_CONFIG_HOME: configHome,
       SHELL: shell,
       PS1: "$ ",
@@ -426,6 +433,10 @@ async function startServer(configHome: string, shell: string) {
       if (address) resolve(address);
     });
   });
+  // By hand, as the command to set it only takes what is typed in a terminal.
+  const db = new Database(databasePath);
+  db.query("INSERT INTO password (id, hash) VALUES (1, ?)").run(await Bun.password.hash(PASSWORD));
+  db.close();
   return { url, stop: () => server.kill() };
 }
 
@@ -441,22 +452,37 @@ export const test = base.extend<Fixtures>({
   otherRepository: async ({ root }, use) => use(initRepository(join(root, "other"))),
 
   // Every test has a server of its own, as all browsers that use the same one have the same layout.
-  baseURL: async ({ root, repository }, use) => {
+  server: async ({ root, repository }, use) => {
     // The profile of the user that runs the tests could do anything.
     const shell = join(root, "shell");
     writeFileSync(shell, "#!/bin/sh\nexec bash --noprofile --norc\n", { mode: 0o755 });
-    const server = await startServer(join(root, "config"), shell);
+    const server = await startServer(join(root, "test.sqlite"), join(root, "config"), shell);
     try {
-      const response = await fetch(new URL("/api/workspaces", server.url), {
+      const login = await fetch(new URL("/api/login", server.url), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: PASSWORD }),
+      });
+      const [, name = "", value = ""] = /^([^=]+)=([^;]+)/.exec(login.headers.get("set-cookie") ?? "") ?? [];
+      const response = await fetch(new URL("/api/workspaces", server.url), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: `${name}=${value}` },
         body: JSON.stringify({ name: WORKSPACE.slice(1), directory: repository }),
       });
       if (!response.ok) throw new Error(`could not add the workspace: ${await response.text()}`);
-      await use(server.url);
+      await use({ url: server.url, cookie: { name, value } });
     } finally {
       server.stop();
     }
+  },
+
+  baseURL: async ({ server }, use) => use(server.url),
+  storageState: async ({ server }, use) => {
+    const cookie = { ...server.cookie, domain: "localhost", path: "/", expires: -1 };
+    await use({
+      cookies: [{ ...cookie, httpOnly: true, secure: true, sameSite: "Lax" }],
+      origins: [],
+    });
   },
 
   workbench: async ({ page }, use) => use(new Workbench(page)),

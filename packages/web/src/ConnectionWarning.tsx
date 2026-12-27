@@ -1,18 +1,31 @@
 import { Group, getDefaultZIndex, Modal } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { IconPlugConnectedX } from "@tabler/icons-react";
+import { useEffect } from "react";
+import { api } from "./api.ts";
 import { useSharedDocument } from "./useSharedDocument.ts";
 
 /** In milliseconds. The first try to connect again comes sooner, so a short interruption does not show. */
 const DELAY = 1000;
+const CHECK_INTERVAL = 2000;
 
 /** Blurs the page, with any modals and menus, and keeps it from being used while the server cannot be reached. */
 export function ConnectionWarning({ connected }: { connected: boolean }) {
   const [wasConnected] = useDebouncedValue(connected, DELAY);
+  const opened = !connected && !wasConnected;
+
+  // A WebSocket does not tell why it cannot connect. If that is because the login has ended, this reloads the page.
+  useEffect(() => {
+    if (!opened) return;
+    const check = () => void api.health.get().catch(() => {});
+    check();
+    const interval = setInterval(check, CHECK_INTERVAL);
+    return () => clearInterval(interval);
+  }, [opened]);
 
   return (
     <Modal.Root
-      opened={!connected && !wasConnected}
+      opened={opened}
       onClose={() => {}}
       closeOnEscape={false}
       closeOnClickOutside={false}

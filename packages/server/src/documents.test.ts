@@ -18,21 +18,21 @@ import { isDeepStrictEqual } from "node:util";
 import { treaty } from "@elysiajs/eden";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import type { Api } from "./api.ts";
-import { createApp } from "./app.ts";
 import { openDatabase } from "./database.ts";
 import type { FileDocumentName, SessionStatus } from "./documents.ts";
 import { FILE_TEXT } from "./file-text.ts";
 import { OPEN_DIRECTORIES } from "./open-directories.ts";
 import type { FileStatus } from "./shared-file.ts";
+import { createOpenApp } from "./test-app.ts";
 import { createTemporaryDirectory } from "./test-repository.ts";
 
 let db: Database;
-let app: ReturnType<typeof createApp>;
+let app: ReturnType<typeof createOpenApp>;
 let providers: HocuspocusProvider[];
 
 beforeEach(() => {
   db = openDatabase(":memory:");
-  app = createApp(db);
+  app = createOpenApp(db);
   app.listen(0);
   providers = [];
 });
@@ -106,7 +106,7 @@ test("a document is saved while it is open, and is still there after a restart",
 
   await app.stop(true);
   for (const provider of providers) provider.destroy();
-  app = createApp(db);
+  app = createOpenApp(db);
   app.listen(0);
   expect((await open()).map.toJSON()).toEqual({ a: 1 });
 });
@@ -142,7 +142,7 @@ test("every session has a document of its own, which is still there after a rest
 
   await app.stop(true);
   for (const provider of providers) provider.destroy();
-  app = createApp(db);
+  app = createOpenApp(db);
   app.listen(0);
   expect((await open("session-1")).map.toJSON()).toEqual({ a: 1 });
   expect((await open("session-2")).map.toJSON()).toEqual({});
@@ -245,7 +245,7 @@ describe("a file in the worktree of a session", () => {
     const port = app.server?.port ?? 0;
     await app.stop(true);
     whileDown();
-    app = createApp(db);
+    app = createOpenApp(db);
     app.listen(port);
   }
 

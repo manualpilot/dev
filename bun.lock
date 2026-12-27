@@ -66,6 +66,9 @@
       },
     },
   },
+  "patchedDependencies": {
+    "restty@0.3.2": "patches/restty@0.3.2.patch",
+  },
   "catalog": {
     "@elysiajs/eden": "1.4.9",
     "@hocuspocus/provider": "4.11.0",

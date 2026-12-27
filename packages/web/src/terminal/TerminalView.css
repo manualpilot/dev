@@ -14,3 +14,8 @@
   width: 100%;
   height: 100%;
 }
+
+/* It has a single pixel until then, which is the cursor, and would fill all of this with its color. */
+.terminal-screen:not(.has-size) canvas {
+  opacity: 0;
+}

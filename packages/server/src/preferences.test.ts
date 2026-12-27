@@ -80,6 +80,17 @@ test("the cursor of the terminal can be changed", async () => {
   expect((await preferences.get()).data).toMatchObject(cursor("block", true));
 });
 
+test("the cursor of the terminal without the focus can be changed", async () => {
+  const KEY = "terminal.unfocusedCursorStyle";
+  const preferences = start();
+  expect((await preferences.get()).data).toMatchObject({ [KEY]: "bar" });
+  expect((await preferences[KEY].put({ value: "outline" })).data).toMatchObject({ [KEY]: "outline" });
+  expect((await start().get()).data).toMatchObject({ [KEY]: "outline", "terminal.cursorStyle": "bar" });
+  // @ts-expect-error There is no such style.
+  expect((await preferences[KEY].put({ value: "circle" })).status).toBe(422);
+  expect((await preferences.get()).data).toMatchObject({ [KEY]: "outline" });
+});
+
 test("the fonts can be changed", async () => {
   const fonts = (ui: string, editor: string, terminal: string) => ({
     "font.ui": ui,

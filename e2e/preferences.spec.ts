@@ -128,6 +128,52 @@ test("the cursor in the terminal looks as in the preferences", async ({ page, wo
   await expect.poll(look).toBe(looks[2]);
 });
 
+test("the cursor in a terminal without the focus looks as in the preferences", async ({
+  page,
+  workbench,
+}) => {
+  await workbench.addTab("Bottom panel", 1);
+  const terminal = workbench.viewInput("Bottom panel", "Terminal 1");
+  const canvas = workbench.view("Bottom panel").locator("canvas").filter({ visible: true });
+  const look = async () => (await canvas.screenshot()).toString("base64");
+  const { modal, categories, cursorBlinkSwitch, unfocusedCursorStyleInput } =
+    await workbench.openPreferences();
+  await categories.filter({ hasText: "Terminal" }).click();
+  await cursorBlinkSwitch.click({ force: true });
+  await expect(cursorBlinkSwitch).not.toBeChecked();
+  await expect(unfocusedCursorStyleInput).toHaveValue("Bar");
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+
+  // Restty takes the focus for granted after a key.
+  await terminal.focus();
+  await page.keyboard.type("a");
+  await page.keyboard.press("Backspace");
+  await page.waitForTimeout(700);
+  const focused = await look();
+  await terminal.blur();
+  await page.waitForTimeout(700);
+  // Both are a bar.
+  expect(await look()).toBe(focused);
+
+  const looks = [focused];
+  for (const style of ["Block", "Underline", "Outline"]) {
+    await workbench.openPreferences();
+    await categories.filter({ hasText: "Terminal" }).click();
+    await unfocusedCursorStyleInput.click();
+    await page.getByRole("option", { name: style }).click();
+    await expect(unfocusedCursorStyleInput).toHaveValue(style);
+    await page.keyboard.press("Escape");
+    await expect(modal).toHaveCount(0);
+    await terminal.focus();
+    await expect.poll(look).toBe(focused);
+    await terminal.blur();
+    await page.waitForTimeout(700);
+    looks.push(await look());
+  }
+  expect(new Set(looks).size).toBe(4);
+});
+
 test("the modal says so when the server does not save the cursor", async ({ page, workbench }) => {
   const { modal, categories, cursorBlinkSwitch } = await workbench.openPreferences();
   await categories.filter({ hasText: "Terminal" }).click();

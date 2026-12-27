@@ -1,0 +1,74 @@
+diff --git a/dist/chunk-nf84cd60.js b/dist/chunk-nf84cd60.js
+index 24fea184ebe5c0700814c1149e4092cb527a11e6..83a5557a9cc1ed5f4f1c16779f5e9963f99d7322 100644
+--- a/dist/chunk-nf84cd60.js
++++ b/dist/chunk-nf84cd60.js
+@@ -54022,6 +54022,9 @@ function createRuntimeReporting(options) {
+     const visible = cursor.visible !== 0;
+     if (!visible || opts.preedit)
+       return null;
++    const override = options.getCursorStyleOverride?.() ?? null;
++    if (override !== null)
++      return override;
+     if (!opts.focused)
+       return 3;
+     if (cursor.blinking && !opts.blinkVisible)
+@@ -54803,6 +54806,7 @@ function createRuntimePublicApi(deps) {
+ 
+ // src/runtime/create-runtime/runtime-controller.render-loop.ts
+ function createRuntimeControllerRenderLoop(options) {
++  let lastCursorStyleOverride = null;
+   function canRenderFrame(shared) {
+     return Boolean(shared.wasmReady && shared.wasm && shared.wasmHandle);
+   }
+@@ -54813,6 +54817,11 @@ function createRuntimeControllerRenderLoop(options) {
+         options.internalState.nextBlinkTime = now + options.CURSOR_BLINK_MS;
+         options.writeState({ needsRender: true });
+       }
++      const cursorStyleOverride = options.getCursorStyleOverride?.() ?? null;
++      if (cursorStyleOverride !== lastCursorStyleOverride) {
++        lastCursorStyleOverride = cursorStyleOverride;
++        options.writeState({ needsRender: true });
++      }
+       const resizeActive = now - options.resizeState.lastAt <= options.RESIZE_ACTIVE_MS;
+       if (resizeActive) {
+         options.writeState({ needsRender: true });
+@@ -54860,6 +54869,7 @@ function createRuntimeController(options) {
+     writeState: state.writeState,
+     resizeState: state.resizeState,
+     CURSOR_BLINK_MS: render.CURSOR_BLINK_MS,
++    getCursorStyleOverride: render.getCursorStyleOverride,
+     RESIZE_ACTIVE_MS: render.RESIZE_ACTIVE_MS,
+     BACKGROUND_RENDER_FPS: render.BACKGROUND_RENDER_FPS,
+     isSynchronizedOutput: () => runtime.inputHandler.isSynchronizedOutput?.() ?? false,
+@@ -55251,6 +55261,7 @@ function createResttyRuntime2(options) {
+     reportTermSize,
+     reportCursor
+   } = createRuntimeReporting({
++    getCursorStyleOverride: terminal.getCursorStyleOverride,
+     selectionState,
+     getLastRenderState: () => lastRenderState,
+     getWasmReady: () => wasmReady,
+@@ -55914,6 +55925,7 @@ function createResttyRuntime2(options) {
+     },
+     render: {
+       initialPreferredRenderer: terminal.renderer ?? "auto",
++      getCursorStyleOverride: terminal.getCursorStyleOverride,
+       CURSOR_BLINK_MS,
+       RESIZE_ACTIVE_MS,
+       BACKGROUND_RENDER_FPS,
+diff --git a/dist/runtime/core/config.d.ts b/dist/runtime/core/config.d.ts
+index 97b2b08b6800a03f10cc7b366a6bd59ec13d5fd5..59a5992abc64e354710082365caaed6136893796 100644
+--- a/dist/runtime/core/config.d.ts
++++ b/dist/runtime/core/config.d.ts
+@@ -77,6 +77,11 @@ export type ResttyTerminalConfig = {
+     }[];
+     /** Scale factor applied to Nerd Font icons. */
+     nerdIconScale?: number;
++    /**
++     * Called for each frame. Replaces the cursor style, also of one that blinks, unless it returns null:
++     * 0 is a block, 1 a bar, 2 an underline and 3 an outline.
++     */
++    getCursorStyleOverride?: () => 0 | 1 | 2 | 3 | null;
+     /** Automatically resize the terminal on container/window changes (default true). */
+     autoResize?: boolean;
+     /** Show the centered cols x rows badge while resizing (default true). */

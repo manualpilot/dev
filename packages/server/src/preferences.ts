@@ -11,12 +11,15 @@ export interface Preferences {
   /** How the cursor looks, unless a program picks another one. */
   "terminal.cursorStyle": Static<typeof CURSOR_STYLE>;
   "terminal.cursorBlink": boolean;
+  /** How it looks while the terminal does not have the focus, whatever a program picks. It does not blink then. */
+  "terminal.unfocusedCursorStyle": Static<typeof UNFOCUSED_CURSOR_STYLE>;
   "font.ui": Static<typeof UI_FONT>;
   "font.editor": Static<typeof MONOSPACE_FONT>;
   "font.terminal": Static<typeof MONOSPACE_FONT>;
 }
 
 const CURSOR_STYLE = t.Union([t.Literal("block"), t.Literal("bar"), t.Literal("underline")]);
+const UNFOCUSED_CURSOR_STYLE = t.Union([CURSOR_STYLE, t.Literal("outline")]);
 /** These have a variant for the interface and a monospace one. */
 const UI_FONT = t.Union([t.Literal("roboto"), t.Literal("ibm-plex"), t.Literal("fira")]);
 const MONOSPACE_FONT = t.Union([UI_FONT, t.Literal("jetbrains-mono"), t.Literal("cascadia-code")]);
@@ -35,6 +38,7 @@ export function openPreferences(db: Database) {
     "git.defaultWorktreePath": join(getConfigDirectory(), "worktrees"),
     "terminal.cursorStyle": "bar",
     "terminal.cursorBlink": true,
+    "terminal.unfocusedCursorStyle": "bar",
     "font.ui": "roboto",
     "font.editor": "jetbrains-mono",
     "font.terminal": "jetbrains-mono",
@@ -84,6 +88,14 @@ export function createPreferencesApi(preferences: ReturnType<typeof openPreferen
           return preferences.get();
         },
         { body: t.Object({ value: t.Boolean() }) },
+      )
+      .put(
+        "/terminal.unfocusedCursorStyle",
+        ({ body }) => {
+          preferences.set("terminal.unfocusedCursorStyle", body.value);
+          return preferences.get();
+        },
+        { body: t.Object({ value: UNFOCUSED_CURSOR_STYLE }) },
       )
       .put(
         "/font.ui",

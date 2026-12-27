@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { treaty } from "@elysiajs/eden";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import type { Api } from "./api.ts";
-import { createApp } from "./app.ts";
 import { openDatabase } from "./database.ts";
 import { TABS } from "./tabs.ts";
 import type { TerminalEvent, TerminalName, TerminalRequest } from "./terminals.ts";
+import { createOpenApp } from "./test-app.ts";
 import { createTemporaryDirectory, initRepository } from "./test-repository.ts";
 
 const { SHELL, HOME } = process.env;
@@ -16,7 +16,7 @@ const { SHELL, HOME } = process.env;
 let root: string;
 let worktree: string;
 let db: Database;
-let app: ReturnType<typeof createApp>;
+let app: ReturnType<typeof createOpenApp>;
 let sockets: WebSocket[];
 
 beforeEach(() => {
@@ -32,7 +32,7 @@ beforeEach(() => {
   db.query("INSERT INTO sessions (workspace_id, name, worktree) VALUES (1, 'main', $worktree)").run({
     worktree,
   });
-  app = createApp(db);
+  app = createOpenApp(db);
   app.listen(0);
   sockets = [];
 });
@@ -282,7 +282,7 @@ test("the shell ends with its workspace, and with the server", async () => {
   expect(isOtherRunning()).toBe(true);
   await app.stop(true);
   await until(() => !isOtherRunning());
-  app = createApp(db);
+  app = createOpenApp(db);
   app.listen(0);
 });
 

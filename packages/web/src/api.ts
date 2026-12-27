@@ -6,4 +6,9 @@ import { randomId } from "@mantine/hooks";
 export const WINDOW_ID = randomId();
 
 /** Typed client for the Elysia API, e.g. `api.health.get()`. */
-export const api = treaty<Api>(window.location.origin).api;
+export const api = treaty<Api>(window.location.origin, {
+  onResponse: ({ status }) => {
+    // The login has ended. The same address has the page to log in now.
+    if (status === 401) window.location.reload();
+  },
+}).api;

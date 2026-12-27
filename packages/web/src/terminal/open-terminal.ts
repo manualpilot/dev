@@ -1,7 +1,7 @@
 import type { TerminalEvent, TerminalName, TerminalRequest } from "@develop/server/terminals";
 import type { GhosttyTheme, PtyCallbacks, PtyTransport, Restty } from "restty";
 import { MONOSPACE_FONTS, type MonospaceFont } from "../fonts.ts";
-import { type Cursor, CursorDefault } from "./cursor.ts";
+import { type Cursor, CursorDefault, DRAWN_STYLES, type UnfocusedCursorStyle } from "./cursor.ts";
 import { findFontSize } from "./font-size.ts";
 import { createFonts } from "./fonts.ts";
 
@@ -39,6 +39,7 @@ interface TerminalOptions {
   font: MonospaceFont;
   /** Undefined while it is not known yet. */
   cursor: Cursor | undefined;
+  unfocusedCursorStyle: UnfocusedCursorStyle;
   /** Called when the shell has ended. */
   onEnd: () => void;
   onError: (error: string) => void;
@@ -97,6 +98,9 @@ export class OpenTerminal {
         fontSizeMode: "em",
         ligatures: false,
         theme: options.theme,
+        // This is from our patch. Restty always has an outline, and does not see all changes of the focus.
+        getCursorStyleOverride: () =>
+          this.#hasFocus() ? null : DRAWN_STYLES[this.#options.unfocusedCursorStyle],
         autoResize: false,
         showResizeOverlay: false,
       },
@@ -122,6 +126,10 @@ export class OpenTerminal {
     this.#write(this.#cursor.set(cursor));
   }
 
+  setUnfocusedCursorStyle(style: UnfocusedCursorStyle) {
+    this.#options.unfocusedCursorStyle = style;
+  }
+
   close() {
     clearTimeout(this.#retry);
     clearTimeout(this.#report);
@@ -131,6 +139,10 @@ export class OpenTerminal {
     this.#container.onfocus = null;
     this.#restty.destroy();
     this.#root.remove();
+  }
+
+  #hasFocus() {
+    return document.hasFocus() && this.#root.contains(document.activeElement);
   }
 
   #createTransport(): PtyTransport {
@@ -222,6 +234,7 @@ export class OpenTerminal {
     this.#restty.resize(cols, rows);
     this.#root.style.width = `${cols * this.#cell.width}px`;
     this.#root.style.height = `${rows * this.#cell.height}px`;
+    this.#root.classList.add("has-size");
   }
 
   /** Tells the server how much room there is. While the panel is closed, there is none, and it stays as it was. */

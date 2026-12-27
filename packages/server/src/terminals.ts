@@ -60,7 +60,7 @@ const MAX_BEHIND = 2 * 1024 * 1024;
 
 /** What is about the server, or about the terminal that it was started from, and not about the user. */
 const NOT_INHERITED =
-  /^(NODE_ENV|PORT|DATABASE_PATH|NODE|npm_.*|BUN_INTERNAL_.*|COLUMNS|LINES|SHLVL|TERM_PROGRAM.*|TMUX.*)$/;
+  /^(NODE_ENV|PORT|DATABASE_PATH|TRUST_PROXY|NODE|npm_.*|BUN_INTERNAL_.*|COLUMNS|LINES|SHLVL|TERM_PROGRAM.*|TMUX.*)$/;
 
 /**
  * Keeps the terminals of the sessions. One starts when the first window shows it, with the shell of the user in the

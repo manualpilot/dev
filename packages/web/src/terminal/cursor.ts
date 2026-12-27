@@ -5,6 +5,11 @@ export interface Cursor {
   isBlinking: boolean;
 }
 
+export type UnfocusedCursorStyle = Preferences["terminal.unfocusedCursorStyle"];
+
+/** The numbers that Restty has for how it draws a cursor. */
+export const DRAWN_STYLES = { block: 0, bar: 1, underline: 2, outline: 3 } as const;
+
 /** What a program prints for a cursor that blinks. One that does not has the next number. */
 const NUMBERS = { block: 1, underline: 3, bar: 5 };
 

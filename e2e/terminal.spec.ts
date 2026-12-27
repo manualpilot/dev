@@ -296,3 +296,17 @@ test("it says so when there can be no shell", async ({ workbench, repository }) 
   await workbench.newTabButton(AREA).click();
   await expect(workbench.view(AREA).getByRole("alert")).toHaveText("The server could not start the shell");
 });
+
+test("a terminal does not show before it has a size", async ({ page, workbench }) => {
+  const { promise: isReleased, resolve: release } = Promise.withResolvers<void>();
+  await page.routeWebSocket(/\/api\/terminals/, (route) => {
+    const server = route.connectToServer();
+    server.onMessage((message) => void isReleased.then(() => route.send(message)));
+  });
+  await workbench.newTabButton(AREA).click();
+  await expect(workbench.viewInput(AREA, "Terminal 1")).toBeFocused();
+  const canvas = page.locator(".terminal-screen canvas");
+  await expect(canvas).toHaveCSS("opacity", "0");
+  release();
+  await expect(canvas).toHaveCSS("opacity", "1");
+});

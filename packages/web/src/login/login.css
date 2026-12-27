@@ -1,0 +1,66 @@
+/* Looks like the app, without anything of it. */
+:root {
+  color-scheme: light dark;
+  font:
+    14px / 1.5 system-ui,
+    sans-serif;
+  color: light-dark(#000, #c9c9c9);
+  background-color: light-dark(#fff, #242424);
+}
+
+body {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  margin: 0;
+}
+
+form {
+  display: grid;
+  gap: 12px;
+  width: min(280px, calc(100vw - 32px));
+}
+
+input,
+button {
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font: inherit;
+}
+
+input {
+  border-color: light-dark(#ced4da, #424242);
+  color: inherit;
+  background-color: light-dark(#fff, #2e2e2e);
+}
+
+input[aria-invalid="true"] {
+  border-color: light-dark(#fa5252, #e03131);
+}
+
+button {
+  font-weight: 600;
+  color: #fff;
+  background-color: light-dark(#343a40, #868e96);
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid light-dark(#343a40, #868e96);
+  outline-offset: 2px;
+}
+
+/* Keeps its room while it is empty, so that nothing moves. */
+p {
+  min-height: 1.5em;
+  margin: 0;
+  color: light-dark(#fa5252, #ff8787);
+}

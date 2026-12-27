@@ -10,6 +10,21 @@
   min-height: 0;
 }
 
+/* Most load so fast that it would only flicker, so it waits. */
+.file-view-loading {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: file-view-loading 100ms ease 150ms backwards;
+}
+
+@keyframes file-view-loading {
+  from {
+    opacity: 0;
+  }
+}
+
 /* For what is around the text, which has its own font. */
 .file-view-editor .monaco-editor {
   font-family: var(--mantine-font-family);

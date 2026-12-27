@@ -235,10 +235,23 @@ test("no tooltip shows during a drag", async ({ page, workbench }) => {
 
 test.describe("icons that are in the layout already", () => {
   /** Puts icons in the layout, as another browser would. */
-  const placeIcons = async (baseURL = "", places: Record<string, { side: string; position: number }>) => {
-    const url = new URL("/api/documents", baseURL);
+  const placeIcons = async (
+    server: { url: string; cookie: { name: string; value: string } },
+    places: Record<string, { side: string; position: number }>,
+  ) => {
+    const url = new URL("/api/documents", server.url);
     url.protocol = "ws:";
-    const provider = new HocuspocusProvider({ url: url.href, name: "layout" });
+    const headers = { cookie: `${server.cookie.name}=${server.cookie.value}` };
+    class LoggedInWebSocket extends WebSocket {
+      constructor(address: string) {
+        super(address, { headers } as never);
+      }
+    }
+    const provider = new HocuspocusProvider({
+      url: url.href,
+      name: "layout",
+      WebSocketPolyfill: LoggedInWebSocket,
+    });
     const icons = provider.document.getMap("icons");
     for (const [id, place] of Object.entries(places)) icons.set(id, place);
     await expect.poll(() => provider.isSynced && !provider.hasUnsyncedChanges).toBe(true);
@@ -246,10 +259,10 @@ test.describe("icons that are in the layout already", () => {
   };
 
   test("are left out if they have no view, and the other views are where they are at first", async ({
-    baseURL,
+    server,
     workbench,
   }) => {
-    await placeIcons(baseURL, {
+    await placeIcons(server, {
       "right-2": { side: "left", position: -1 },
       gone: { side: "left", position: 0.5 },
       worktree: { side: "right", position: 0.5 },
@@ -261,11 +274,11 @@ test.describe("icons that are in the layout already", () => {
   });
 
   test("make room for one between them if they have the same position", async ({
-    baseURL,
+    server,
     page,
     workbench,
   }) => {
-    await placeIcons(baseURL, {
+    await placeIcons(server, {
       worktree: { side: "left", position: 1 },
       "left-2": { side: "left", position: 1 },
       "right-1": { side: "left", position: 1 },

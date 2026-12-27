@@ -9,6 +9,11 @@ const STYLES: { value: Preferences["terminal.cursorStyle"]; label: string }[] = 
   { value: "underline", label: "Underline" },
 ];
 
+const UNFOCUSED_STYLES: { value: Preferences["terminal.unfocusedCursorStyle"]; label: string }[] = [
+  ...STYLES,
+  { value: "outline", label: "Outline" },
+];
+
 interface TerminalPreferencesProps {
   preferences: Preferences;
   onSaved: (preferences: Preferences) => void;
@@ -41,6 +46,15 @@ export function TerminalPreferences({ preferences, onSaved }: TerminalPreference
         checked={preferences["terminal.cursorBlink"]}
         onChange={({ currentTarget: { checked } }) => {
           api.preferences["terminal.cursorBlink"].put({ value: checked }).then(finish);
+        }}
+      />
+      <Select
+        label="Unfocused Cursor Style"
+        data={UNFOCUSED_STYLES}
+        allowDeselect={false}
+        value={preferences["terminal.unfocusedCursorStyle"]}
+        onChange={(value) => {
+          if (value) api.preferences["terminal.unfocusedCursorStyle"].put({ value }).then(finish);
         }}
       />
       {failed && (

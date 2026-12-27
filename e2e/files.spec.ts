@@ -428,6 +428,27 @@ test("a file that cannot show says why, until it can", async ({ page, repository
   await expect(alert).toHaveCount(0);
 });
 
+test("a loader shows until the server has sent the file", async ({ page, workbench }) => {
+  let held = Promise.resolve();
+  await page.routeWebSocket(/\/api\/documents/, async (socket) => {
+    await held;
+    socket.connectToServer();
+  });
+  // Only connections from after a load go through the route.
+  await workbench.open();
+  await expect(row(page, "README.md")).toBeVisible();
+
+  const { promise, resolve: release } = Promise.withResolvers<void>();
+  held = promise;
+  const loader = page.getByRole("status", { name: "Loading file" });
+  await row(page, "README.md").click();
+  await expect(loader).toBeVisible();
+  await expect(loader).toHaveCSS("opacity", "1");
+  release();
+  await expect(text(page, "README.md")).toHaveText("Read me");
+  await expect(loader).toHaveCount(0);
+});
+
 test("a tab with a file can move to the bottom panel, and a click on the file brings it back", async ({
   page,
   workbench,

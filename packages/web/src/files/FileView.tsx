@@ -1,5 +1,5 @@
 import type { FileDocumentName } from "@develop/server/documents";
-import { Text, useComputedColorScheme } from "@mantine/core";
+import { Loader, Text, useComputedColorScheme } from "@mantine/core";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { MONOSPACE_FONTS, useLoadedFont } from "../fonts.ts";
 import { usePreferences } from "../preferences/PreferencesProvider.tsx";
@@ -27,32 +27,43 @@ export function FileView({ path }: { path: string }) {
       {monaco === "failed" ? (
         <Failure>The server did not send the editor</Failure>
       ) : (
-        monaco && font && <LoadedFileView key={name} monaco={monaco} name={name} font={font} />
+        <FileContent key={name} monaco={monaco} name={name} font={font} />
       )}
     </div>
   );
 }
 
-interface LoadedFileViewProps {
-  monaco: Monaco;
+interface FileContentProps {
+  /** Undefined while it loads. */
+  monaco: Monaco | undefined;
   name: FileDocumentName;
-  /** The name of a font that has loaded. */
-  font: string;
+  /** The name of a font that has loaded, if it has. */
+  font: string | undefined;
 }
 
-function LoadedFileView({ monaco, name, font }: LoadedFileViewProps) {
+function FileContent({ monaco, name, font }: FileContentProps) {
   const [shown, setShown] = useState<{ file: OpenFile; state: FileState }>();
   const scheme = useComputedColorScheme("light", { getInitialValueInEffect: false });
 
-  useEffect(() => setColorScheme(monaco, scheme), [monaco, scheme]);
+  useEffect(() => {
+    if (monaco) setColorScheme(monaco, scheme);
+  }, [monaco, scheme]);
 
   useEffect(() => {
+    if (!monaco) return;
     const file = findFile(monaco, name);
     file.show((state) => setShown({ file, state }));
     return () => file.hide();
   }, [monaco, name]);
 
-  if (!shown) return null;
+  // One for all that has to load, as it would start over with another.
+  if (!monaco || !font || !shown) {
+    return (
+      <div className="file-view-loading" role="status" aria-label="Loading file">
+        <Loader />
+      </div>
+    );
+  }
   const { file, state } = shown;
   if ("error" in state) return <Failure>{state.error}</Failure>;
   return (

@@ -22,6 +22,7 @@ export function TerminalView({ id, title }: { id: TerminalId; title: string }) {
   const { preferences, fonts } = usePreferences();
   const cursorStyle = preferences?.["terminal.cursorStyle"];
   const isBlinking = preferences?.["terminal.cursorBlink"] ?? false;
+  const unfocusedCursorStyle = preferences?.["terminal.unfocusedCursorStyle"] ?? "bar";
   const [error, setError] = useState<string>();
   const containerRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<OpenTerminal>(null);
@@ -39,6 +40,7 @@ export function TerminalView({ id, title }: { id: TerminalId; title: string }) {
       theme: createTheme(scheme, container),
       font: fonts.terminal,
       cursor: createCursor(cursorStyle, isBlinking),
+      unfocusedCursorStyle,
       onEnd: () => closeTab(container),
       onError: (error) => {
         terminalRef.current?.close();
@@ -73,6 +75,8 @@ export function TerminalView({ id, title }: { id: TerminalId; title: string }) {
     () => terminalRef.current?.setCursor(createCursor(cursorStyle, isBlinking)),
     [cursorStyle, isBlinking],
   );
+
+  useEffect(() => terminalRef.current?.setUnfocusedCursorStyle(unfocusedCursorStyle), [unfocusedCursorStyle]);
 
   useEffect(() => terminalRef.current?.setLabel(title), [title]);
 
