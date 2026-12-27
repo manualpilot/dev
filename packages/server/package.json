@@ -20,6 +20,7 @@
     "./shared-file": "./src/shared-file.ts",
     "./tabs": "./src/tabs.ts",
     "./terminals": "./src/terminals.ts",
+    "./updates": "./src/updates.ts",
     "./workspaces": "./src/workspaces.ts",
     "./worktree-path": "./src/worktree-path.ts"
   },

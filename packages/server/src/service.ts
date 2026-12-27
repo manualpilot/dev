@@ -104,6 +104,25 @@ export function reportReady() {
   if (process.env.NOTIFY_SOCKET && Bun.which("systemd-notify")) Bun.spawnSync(["systemd-notify", "--ready"]);
 }
 
+/**
+ * Whether this process is the one that the service runs. A server that was started in a terminal of the service is not,
+ * although systemd counts it as a part of that.
+ */
+export async function isServiceProcess(systemctl: string) {
+  const { stdout } = Bun.spawn([systemctl, "--user", "show", "--property=MainPID", "--value", UNIT], {
+    stderr: "ignore",
+  });
+  return Number(await new Response(stdout).text()) === process.pid;
+}
+
+/** Restarts the service from within. This only waits until systemd has the request, as this process ends with it. */
+export async function restartService(systemctl: string) {
+  const code = await Bun.spawn([systemctl, "--user", "--no-block", "restart", UNIT], {
+    stdio: ["ignore", "inherit", "inherit"],
+  }).exited;
+  if (code) throw new Error(`systemctl stopped with code ${code}`);
+}
+
 /** The escapes of JSON are also those of systemd, where a "%" has a meaning too. */
 function quote(value: string) {
   return JSON.stringify(value).replaceAll("%", "%%");

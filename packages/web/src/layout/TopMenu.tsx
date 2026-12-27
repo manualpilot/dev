@@ -5,6 +5,7 @@ import { AboutModal } from "../about/AboutModal.tsx";
 import { DOCUMENTATION } from "../about/links.ts";
 import { LicensesModal } from "../licenses/LicensesModal.tsx";
 import { PreferencesModal } from "../preferences/PreferencesModal.tsx";
+import { UpdatesModal } from "../updates/UpdatesModal.tsx";
 import { useWorkspaces } from "../workspaces/WorkspacesProvider.tsx";
 
 const RECENT_WORKSPACES = 10;
@@ -14,6 +15,7 @@ export function TopMenu() {
   const workspaces = useWorkspaces();
   const recent = workspaces.list.slice(0, RECENT_WORKSPACES);
   const [preferencesOpened, setPreferencesOpened] = useState(false);
+  const [updatesOpened, setUpdatesOpened] = useState(false);
   const [aboutOpened, setAboutOpened] = useState(false);
   const [licensesOpened, setLicensesOpened] = useState(false);
 
@@ -63,12 +65,14 @@ export function TopMenu() {
             <Menu.Item component="a" href={DOCUMENTATION} target="_blank" rel="noreferrer">
               Documentation
             </Menu.Item>
+            <Menu.Item onClick={() => setUpdatesOpened(true)}>Check for Updates</Menu.Item>
             <Menu.Item onClick={() => setAboutOpened(true)}>About</Menu.Item>
             <Menu.Item onClick={() => setLicensesOpened(true)}>Licenses</Menu.Item>
           </Menubar.Dropdown>
         </Menubar.Menu>
       </Menubar>
       <PreferencesModal opened={preferencesOpened} onClose={() => setPreferencesOpened(false)} />
+      <UpdatesModal opened={updatesOpened} onClose={() => setUpdatesOpened(false)} />
       <AboutModal opened={aboutOpened} onClose={() => setAboutOpened(false)} />
       <LicensesModal opened={licensesOpened} onClose={() => setLicensesOpened(false)} />
     </>

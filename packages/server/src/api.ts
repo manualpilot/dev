@@ -9,12 +9,13 @@ import { collectLicenses } from "./licenses.ts" with { type: "macro" };
 import { createPreferencesApi, openPreferences } from "./preferences.ts";
 import { createSessionsApi, querySessions } from "./sessions.ts";
 import { createTerminalsApi, openTerminals } from "./terminals.ts";
+import { createUpdatesApi, openUpdates } from "./updates.ts";
 import { createWorkspacesApi } from "./workspaces.ts";
 
 const LICENSES = collectLicenses();
 const ICONS = new Map(Object.entries(collectIcons()));
 
-export function createApi(db: Database, forwards = openForwards(db)) {
+export function createApi(db: Database, forwards = openForwards(db), updates = openUpdates(db)) {
   const terminals = openTerminals(db);
   const { documents, files } = openDocuments(db, forwards, (session, viewId) =>
     terminals.close(`${session}/${viewId}`),
@@ -42,6 +43,7 @@ export function createApi(db: Database, forwards = openForwards(db)) {
       .use(createForwardsApi(forwards))
       .use(createPreferencesApi(preferences))
       .use(createAboutApi(db, documents, terminals))
+      .use(createUpdatesApi(updates))
       // For the field where a directory is typed.
       .get("/directories", ({ query }) => suggestDirectories(query.path), {
         query: t.Object({ path: t.String() }),

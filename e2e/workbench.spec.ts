@@ -212,7 +212,7 @@ test("the top bar only has the menus and the sessions, and the bottom bar is emp
 
 for (const { name, items } of [
   { name: "File", items: ["Workspaces", "Preferences"] },
-  { name: "Help", items: ["Documentation", "About", "Licenses"] },
+  { name: "Help", items: ["Documentation", "Check for Updates", "About", "Licenses"] },
 ] as const) {
   test(`the ${name} menu opens when clicked, and closes again`, async ({ page, workbench }) => {
     await expect(page.getByRole("menu")).toHaveCount(0);
