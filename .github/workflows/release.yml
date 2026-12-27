@@ -1,0 +1,81 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, such as 1.2.3
+        required: true
+        type: string
+
+concurrency:
+  group: release
+
+permissions:
+  contents: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  TAG: v${{ inputs.version }}
+
+jobs:
+  # The tests ran when the commit was pushed to main. This waits for that run and needs it to pass, without another.
+  tested:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check the branch and the version
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Releases are only made from main"
+            exit 1
+          fi
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::$TAG is not a version such as v1.2.3"
+            exit 1
+          fi
+          tags=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$TAG" <<< "$tags"; then
+            echo "::error::The tag $TAG already exists"
+            exit 1
+          fi
+      - name: Wait for the tests of this commit to pass
+        run: |
+          while true; do
+            run=$(gh run list --workflow test.yml --branch main --event push --commit "$GITHUB_SHA" --limit 1 \
+              --json status,conclusion,url --jq '.[] | "\(.status) \(.conclusion) \(.url)"')
+            echo "${run:-There is no run of the tests}"
+            case "$run" in
+              "completed success "*) exit 0 ;;
+              "completed "*) echo "::error::The tests did not pass: $run"; exit 1 ;;
+              "") echo "::error::The tests did not run for $GITHUB_SHA"; exit 1 ;;
+            esac
+            sleep 15
+          done
+
+  release:
+    needs: tested
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Build
+        run: |
+          for arch in x64 arm64; do
+            bun run build --target=bun-linux-$arch --outfile=dist/mp-develop
+            tar -czf "mp-develop-linux-$arch.tar.gz" -C dist mp-develop
+          done
+      # The tag is only created here, once everything is built.
+      - name: Create the tag and the release
+        run: |
+          options=()
+          if [[ "$TAG" == *-* ]]; then options+=(--prerelease); fi
+          gh release create "$TAG" mp-develop-linux-*.tar.gz --target "$GITHUB_SHA" --title "$TAG" --generate-notes "${options[@]}"
