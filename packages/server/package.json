@@ -1,9 +1,10 @@
 {
-  "name": "@develop/server",
+  "name": "@manualpilot/develop-server",
   "private": true,
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "exports": {
+    "./about": "./src/about.ts",
     "./api": "./src/api.ts",
     "./documents": "./src/documents.ts",
     "./file-order": "./src/file-order.ts",
@@ -23,8 +24,8 @@
     "./worktree-path": "./src/worktree-path.ts"
   },
   "dependencies": {
-    "@develop/web": "workspace:*",
     "@hocuspocus/server": "4.11.0",
+    "@manualpilot/develop-web": "workspace:*",
     "elysia": "catalog:",
     "modern-monaco": "catalog:",
     "node-diff3": "4.0.0",

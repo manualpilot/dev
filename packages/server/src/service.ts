@@ -83,7 +83,7 @@ export function createUnit(executable: string, environment: NodeJS.ProcessEnv) {
   // Starting it waits for reportReady, and fails if the server does. By default, systemd would also stop the server
   // when a program in one of its terminals runs out of memory.
   return `[Unit]
-Description=Develop
+Description=Manualpilot Develop
 
 [Service]
 Type=notify

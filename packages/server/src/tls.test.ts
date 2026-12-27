@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { connect } from "node:tls";
 import { createApp } from "./app.ts";
@@ -63,12 +64,27 @@ async function waitForName(port: number, name: string) {
   expect(await getName(port)).toBe(name);
 }
 
-test("without both files, there is no TLS", async () => {
+/** Whether the server can be reached at the addresses that other computers use. */
+async function isPublic(url: string) {
+  const [address] = Object.values(networkInterfaces())
+    .flatMap((addresses) => addresses ?? [])
+    .filter(({ family, internal }) => family === "IPv4" && !internal);
+  if (!address) throw new Error("this needs a network");
+  const target = new URL(url);
+  target.hostname = address.address;
+  return fetch(target, { tls: { rejectUnauthorized: false } }).then(
+    () => true,
+    () => false,
+  );
+}
+
+test("without both files, there is no TLS, and only this computer can connect", async () => {
   createCertificate("a");
   install("a", "cert");
   const { app, port } = start();
   expect(app.server?.url.protocol).toBe("http:");
   expect((await fetch(`http://localhost:${port}/`)).status).toBe(200);
+  expect(await isPublic(`http://localhost:${port}/`)).toBe(false);
 });
 
 test("files that cannot be used stop the start", () => {
@@ -81,7 +97,7 @@ test("files that cannot be used stop the start", () => {
   expect(start).toThrow();
 });
 
-test("the page is there over TLS", async () => {
+test("the page is there over TLS, also for other computers", async () => {
   createCertificate("a");
   install("a", "cert");
   install("a", "key");
@@ -90,6 +106,7 @@ test("the page is there over TLS", async () => {
   const response = await fetch(`https://localhost:${port}/`, { tls: { rejectUnauthorized: false } });
   expect(response.status).toBe(200);
   expect(await response.text()).toContain("<html");
+  expect(await isPublic(`https://localhost:${port}/`)).toBe(true);
 });
 
 test("a renewed certificate is for new connections, and open ones stay", async () => {
@@ -117,6 +134,7 @@ test("a renewed certificate is for new connections, and open ones stay", async (
   install("b", "key");
   await waitForName(port, "b");
   expect(socket.readyState).toBe(WebSocket.OPEN);
+  expect(await isPublic(`https://localhost:${port}/`)).toBe(true);
 
   // Stopping also closes what is still open from before.
   const closed = new Promise((resolve) => {

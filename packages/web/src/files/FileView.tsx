@@ -1,5 +1,5 @@
-import type { FileDocumentName } from "@develop/server/documents";
 import { Loader, Text, useComputedColorScheme } from "@mantine/core";
+import type { FileDocumentName } from "@manualpilot/develop-server/documents";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { MONOSPACE_FONTS, useLoadedFont } from "../fonts.ts";
 import { usePreferences } from "../preferences/PreferencesProvider.tsx";

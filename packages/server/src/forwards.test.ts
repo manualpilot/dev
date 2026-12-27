@@ -18,6 +18,9 @@ import { listen } from "./tls.ts";
 
 const INTERVAL = 20;
 
+/** For the certificates of the tests, which nobody signed. */
+const tls = { rejectUnauthorized: false };
+
 let directory: string;
 let db: Database;
 let local: Server<undefined>;
@@ -91,6 +94,30 @@ afterEach(async () => {
   rmSync(directory, { recursive: true });
 });
 
+/** Makes a certificate with that name, for the server to use. */
+function installCertificate(name: string) {
+  const files = ["-keyout", join(directory, `${name}.key`), "-out", join(directory, `${name}.crt`)];
+  const key = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes"];
+  execFileSync("openssl", ["req", "-x509", ...key, ...files, "-subj", `/CN=${name}`], { stdio: "pipe" });
+  copyFileSync(join(directory, `${name}.crt`), join(directory, "cert.pem"));
+  copyFileSync(join(directory, `${name}.key`), join(directory, "key.pem"));
+}
+
+async function restartWithCertificate(name: string) {
+  await stop();
+  installCertificate(name);
+  start();
+}
+
+/** An address of this computer that others can use. */
+function getPublicAddress() {
+  const [address] = Object.values(os.networkInterfaces())
+    .flatMap((addresses) => addresses ?? [])
+    .filter(({ family, internal }) => family === "IPv4" && !internal);
+  if (!address) throw new Error("this needs a network");
+  return address.address;
+}
+
 /** Makes a request as a browser that is logged in. */
 function visit(url: string, { headers, ...options }: BunFetchRequestInit = {}) {
   return fetch(url, { ...options, headers: { cookie, ...(headers as Record<string, string>) } });
@@ -126,8 +153,8 @@ async function until(condition: () => boolean | Promise<boolean>) {
   expect(await condition()).toBe(true);
 }
 
-function isOpen(port: number) {
-  return fetch(`http://localhost:${port}/`).then(
+function isOpen(port: number, host = "localhost") {
+  return fetch(`http://${host}:${port}/`).then(
     () => true,
     () => false,
   );
@@ -221,27 +248,37 @@ test("a port that is in use cannot be public", async () => {
   await Promise.all([used.stop(true), other.stop(true), taker.stop(true)]);
 });
 
+test("without a certificate, only this computer can use the public port", async () => {
+  const address = getPublicAddress();
+  const { publicPort } = await add(local.port ?? 0);
+  expect(await isOpen(publicPort)).toBe(true);
+  expect(await isOpen(publicPort, address)).toBe(false);
+
+  const port = await findPort();
+  const { data } = await api.forwards.post({ session: "session-2", localPort: port, publicPort: port });
+  expect(data?.enabled).toBe(true);
+  expect(await isOpen(port)).toBe(false);
+  expect(await isOpen(port, address)).toBe(false);
+});
+
 test("the public port can be the same as the local one, which stays free for this computer", async () => {
-  const [address] = Object.values(os.networkInterfaces())
-    .flatMap((addresses) => addresses ?? [])
-    .filter(({ family, internal }) => family === "IPv4" && !internal);
-  if (!address) throw new Error("this needs a network");
+  await restartWithCertificate("first");
   const port = local.port ?? 0;
   const { data } = await api.forwards.post({ session: "session-1", localPort: port, publicPort: port });
   expect(data).toEqual({ id: 1, localPort: port, publicPort: port, enabled: true, isLocalUp: true });
-  const url = `http://${address.address}:${port}`;
-  expect((await fetch(url)).status).toBe(401);
-  expect((await visit(url)).status).toBe(201);
+  const url = `https://${getPublicAddress()}:${port}`;
+  expect((await fetch(url, { tls })).status).toBe(401);
+  expect((await visit(url, { tls })).status).toBe(201);
   expect((await fetch(`http://127.0.0.1:${port}`)).status).toBe(201);
 
   // It does not send requests to itself.
   await local.stop(true);
-  expect((await visit(url)).status).toBe(502);
+  expect((await visit(url, { tls })).status).toBe(502);
   local = serveLocal(port);
-  await until(async () => (await visit(url)).status === 201);
+  await until(async () => (await visit(url, { tls })).status === 201);
 
   await api.forwards({ id: 1 }).patch({ enabled: false });
-  expect(await fetch(url).catch(() => "closed")).toBe("closed");
+  expect(await fetch(url, { tls }).catch(() => "closed")).toBe("closed");
   // Now the session itself has all addresses.
   await local.stop(true);
   local = serveLocal(port, "0.0.0.0");
@@ -250,6 +287,7 @@ test("the public port can be the same as the local one, which stays free for thi
 });
 
 test("a port that is the same on both sides follows the addresses of this computer", async () => {
+  await restartWithCertificate("first");
   // These are local, but nothing listens on them.
   let addresses = ["127.0.0.2"];
   const networkInterfaces = () => ({
@@ -260,13 +298,13 @@ test("a port that is the same on both sides follows the addresses of this comput
   const port = local.port ?? 0;
   await api.forwards.post({ session: "session-1", localPort: port, publicPort: port });
   const isUp = (address: string) =>
-    visit(`http://${address}:${port}`).then(
+    visit(`https://${address}:${port}`, { tls }).then(
       ({ status }) => status === 201,
       () => false,
     );
   expect(await isUp("127.0.0.2")).toBe(true);
   expect(await isUp("127.0.0.3")).toBe(false);
-  const socket = openSocket(`ws://127.0.0.2:${port}/socket`, { protocols: ["test"] });
+  const socket = openSocket(`wss://127.0.0.2:${port}/socket`, { protocols: ["test"], tls });
   await new Promise((resolve, reject) => {
     socket.onopen = resolve;
     socket.onerror = reject;
@@ -377,18 +415,8 @@ test("the ports of a session or workspace that is gone are closed", async () => 
 });
 
 test("with a certificate, the public port is over TLS, also with a renewed one", async () => {
-  const install = (name: string) => {
-    const files = ["-keyout", join(directory, `${name}.key`), "-out", join(directory, `${name}.crt`)];
-    const key = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes"];
-    execFileSync("openssl", ["req", "-x509", ...key, ...files, "-subj", `/CN=${name}`], { stdio: "pipe" });
-    copyFileSync(join(directory, `${name}.crt`), join(directory, "cert.pem"));
-    copyFileSync(join(directory, `${name}.key`), join(directory, "key.pem"));
-  };
-  await stop();
-  install("first");
-  start();
+  await restartWithCertificate("first");
   const { publicPort } = await add(local.port ?? 0);
-  const tls = { rejectUnauthorized: false };
   const response = await visit(`https://localhost:${publicPort}/headers`, { tls });
   expect(await response.json()).toMatchObject({ "x-forwarded-proto": "https" });
 
@@ -406,7 +434,7 @@ test("with a certificate, the public port is over TLS, also with a renewed one",
       socket.on("error", reject);
     });
   expect(await getName()).toBe("first");
-  install("second");
+  installCertificate("second");
   await until(async () => (await getName()) === "second");
   expect(socket.readyState).toBe(WebSocket.OPEN);
 });

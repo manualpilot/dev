@@ -28,7 +28,15 @@ const ADDRESS_INTERVAL = 2000;
 const CONNECTION_HEADERS = ["connection", "keep-alive", "proxy-connection", "te", "trailer", "upgrade"];
 
 /** A server can listen on only one of these. */
-const LOCAL_ADDRESSES = ["127.0.0.1", "::1"];
+const LOCAL_ADDRESSES = ["127.0.0.1", "::1"] as const;
+
+/**
+ * The address to listen on: all of them with a certificate, and only a local one without, as what goes over plain HTTP
+ * should not leave this computer.
+ */
+export function getListenAddress(certificate: Certificate | undefined) {
+  return certificate ? undefined : LOCAL_ADDRESSES[0];
+}
 
 /** Finds the address of this computer on which something listens on a port, if there is one. */
 export async function findLocalAddress(port: number) {
@@ -37,9 +45,11 @@ export async function findLocalAddress(port: number) {
 
 /**
  * Listens on a public port, and passes the HTTP requests and WebSockets that come in on to a local one, if they have
- * the login of this server. With a certificate, the public side is over TLS. Throws if it cannot listen.
+ * the login of this server. With a certificate, the public side is over TLS. Without one, only this computer can reach
+ * it. Throws if it cannot listen.
  *
- * If both ports are the same, this leaves the local addresses to what listens there, and only takes the others.
+ * If both ports are the same, this leaves the local addresses to what listens there, and only takes the others. Without
+ * a certificate, that is none.
  */
 export async function startProxy(
   publicPort: number,
@@ -213,8 +223,8 @@ export async function startProxy(
     await closed;
   };
 
-  if (publicPort !== localPort) await listen();
-  else {
+  if (publicPort !== localPort) await listen(getListenAddress(certificate));
+  else if (certificate) {
     try {
       await updateAddresses();
     } catch (error) {

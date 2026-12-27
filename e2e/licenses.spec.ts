@@ -11,7 +11,7 @@ async function openLicenses(page: Page, workbench: Workbench) {
 test("the Help menu opens the licenses, which can be closed", async ({ page, workbench }) => {
   const modal = await openLicenses(page, workbench);
   const rows = modal.getByRole("heading", { level: 3 });
-  await expect(rows.first()).toHaveText(/^Develop\s*MIT OR Apache-2\.0$/);
+  await expect(rows.first()).toHaveText(/^Manualpilot Develop\s*MIT OR Apache-2\.0$/);
   await expect(rows.filter({ hasText: /^react \d/ })).toHaveCount(1);
   await expect(rows.filter({ hasText: /^Bun \d/ })).toHaveCount(1);
 
@@ -21,7 +21,7 @@ test("the Help menu opens the licenses, which can be closed", async ({ page, wor
 
 test("a license opens to show its text, and leaves the others open", async ({ page, workbench }) => {
   const modal = await openLicenses(page, workbench);
-  const project = modal.getByRole("button", { name: /^Develop/ });
+  const project = modal.getByRole("button", { name: /^Manualpilot Develop/ });
   const react = modal.getByRole("button", { name: /^react \d/ });
   await expect(project).toHaveAttribute("aria-expanded", "false");
 

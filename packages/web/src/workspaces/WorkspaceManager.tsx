@@ -1,5 +1,5 @@
-import type { Workspace } from "@develop/server/workspaces";
 import { ActionIcon, Alert, Button, Group, Modal, NavLink } from "@mantine/core";
+import type { Workspace } from "@manualpilot/develop-server/workspaces";
 import { IconPlus, IconSettings } from "@tabler/icons-react";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";

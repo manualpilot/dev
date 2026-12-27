@@ -31,6 +31,9 @@ async function serve() {
   hot.stop = listen(app, Number(process.env.PORT ?? 3000), getConfigDirectory(), {
     onListen: forwards.start,
   });
-  console.log(`Listening on ${app.server?.url}`);
+  const url = new URL(app.server?.url ?? "");
+  // Browsers only keep the login over plain HTTP if the address is this one.
+  url.hostname = "localhost";
+  console.log(`Listening on ${url}`);
   reportReady();
 }

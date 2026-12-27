@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { Elysia, t } from "elysia";
+import { createAboutApi } from "./about.ts";
 import { expandHome, findWorktreePathError, suggestDirectories } from "./directories.ts";
 import { createDocumentsApi, createFilesApi, openDocuments } from "./documents.ts";
 import { createForwardsApi, openForwards } from "./forwards.ts";
@@ -40,6 +41,7 @@ export function createApi(db: Database, forwards = openForwards(db)) {
       .use(createTerminalsApi(terminals))
       .use(createForwardsApi(forwards))
       .use(createPreferencesApi(preferences))
+      .use(createAboutApi(db, documents, terminals))
       // For the field where a directory is typed.
       .get("/directories", ({ query }) => suggestDirectories(query.path), {
         query: t.Object({ path: t.String() }),

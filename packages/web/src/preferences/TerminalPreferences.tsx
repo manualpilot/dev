@@ -1,5 +1,5 @@
-import type { Preferences } from "@develop/server/preferences";
 import { Select, Stack, Switch, Text, Title } from "@mantine/core";
+import type { Preferences } from "@manualpilot/develop-server/preferences";
 import { useState } from "react";
 import { api } from "../api.ts";
 

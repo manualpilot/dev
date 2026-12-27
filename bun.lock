@@ -13,10 +13,10 @@
       },
     },
     "packages/server": {
-      "name": "@develop/server",
+      "name": "@manualpilot/develop-server",
       "dependencies": {
-        "@develop/web": "workspace:*",
         "@hocuspocus/server": "4.11.0",
+        "@manualpilot/develop-web": "workspace:*",
         "elysia": "catalog:",
         "modern-monaco": "catalog:",
         "node-diff3": "4.0.0",
@@ -32,9 +32,8 @@
       },
     },
     "packages/web": {
-      "name": "@develop/web",
+      "name": "@manualpilot/develop-web",
       "dependencies": {
-        "@develop/server": "workspace:*",
         "@elysiajs/eden": "catalog:",
         "@expo-google-fonts/cascadia-code": "0.4.1",
         "@expo-google-fonts/fira-code": "0.4.1",
@@ -49,6 +48,7 @@
         "@hocuspocus/provider": "catalog:",
         "@mantine/core": "9.9.2",
         "@mantine/hooks": "9.9.2",
+        "@manualpilot/develop-server": "workspace:*",
         "@tabler/icons-react": "3.62.0",
         "dejavu-fonts-ttf": "2.37.3",
         "elysia": "catalog:",
@@ -101,10 +101,6 @@
     "@biomejs/cli-win32-x64": ["@biomejs/cli-win32-x64@2.6.12", "", { "os": "win32", "cpu": "x64" }, "sha512-qhKrlRlhBo0gnkcWEgewBMBnq9Czv79vZvywR6PtVPO72KLdLF5pjsL+tOSSxXeCtHCCjObsEg+RLjF3L33sNw=="],
 
     "@borewit/text-codec": ["@borewit/text-codec@0.2.3", "", {}, "sha512-49CycTz1aAZmvFcwkeFyhud1HUmRIB5Tabf7ALV+VA4Iu85MTfz2cUwzPagMFAdVBvrWdkCxG67I30tUwwpKsw=="],
-
-    "@develop/server": ["@develop/server@workspace:packages/server"],
-
-    "@develop/web": ["@develop/web@workspace:packages/web"],
 
     "@elysiajs/eden": ["@elysiajs/eden@1.4.9", "", { "peerDependencies": { "elysia": ">=1.4.19" } }, "sha512-3CKVD4ycVjB8nCNssfmhnUuq3SzSHkUES3v5PNCFr9LxIrx39/HVRAZ8z2sLxrFqzUs48dCBZaxoZzJ5UUVHDA=="],
 
@@ -159,6 +155,10 @@
     "@mantine/core": ["@mantine/core@9.9.2", "", { "dependencies": { "@floating-ui/react": "^0.27.20", "clsx": "^2.1.1", "react-number-format": "^5.4.5", "react-remove-scroll": "^2.7.2", "type-fest": "^5.10.0" }, "peerDependencies": { "@mantine/hooks": "9.9.2", "react": "^19.2.0", "react-dom": "^19.2.0" } }, "sha512-DhzRQO9TJDHTAyfhWcMKufWrjl9hfGUibD7rVKSAezHzz65UZn/m0ZniFogYhMtRarQiGYK+WU1xTvBYM9XrWA=="],
 
     "@mantine/hooks": ["@mantine/hooks@9.9.2", "", { "peerDependencies": { "react": "^19.2.0", "react-dom": "^19.2.0" } }, "sha512-1CC1enLKlQ8n9x5lAV/ejhL+Wq8ie6Jtu8oSRiHuVJ0wjKRo+5I5y5ApRbuFVDImCkZBRsmKAMmcHw1d2Itg2w=="],
+
+    "@manualpilot/develop-server": ["@manualpilot/develop-server@workspace:packages/server"],
+
+    "@manualpilot/develop-web": ["@manualpilot/develop-web@workspace:packages/web"],
 
     "@playwright/test": ["@playwright/test@1.66.1", "", { "dependencies": { "playwright": "1.66.1" }, "bin": { "playwright": "cli.js" } }, "sha512-JDVkFvGJAOGyod8pCw6ts/Xz/IWaL0zo9VFLMRwZhrHocq2jEohmLJo1urZBTISHj2OGodaJX9y+O5Jpi85TgA=="],
 

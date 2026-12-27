@@ -120,6 +120,8 @@ export function openTerminals(db: Database) {
     leave: (window: Window, name: string) => terminals.get(name)?.leave(window),
     /** The name of the program that the shell waits for, if there is one. */
     findProcess: (name: string) => terminals.get(name)?.findProcess(),
+    /** Counts the terminals with a program that the shell waits for. */
+    countBusy: () => findForegroundGroups([...terminals.values()].map(({ shell }) => shell)).length,
   };
 }
 
@@ -147,6 +149,11 @@ class Terminal {
         onEnd();
       },
     });
+  }
+
+  /** The id of its process. */
+  get shell() {
+    return this.#process.pid;
   }
 
   show(window: Window, size: TerminalSize) {
@@ -184,16 +191,16 @@ class Terminal {
   }
 
   findProcess() {
-    const group = findForegroundGroup(this.#process.pid);
+    const [group] = findForegroundGroups([this.shell]);
     // The first one of a group can be gone before the others.
-    return group && (basename(readProcess(group, "comm")) || "A process");
+    return group && (basename(readProcesses([group], "comm")) || "A process");
   }
 
   /** The system tells the shell, which ends with all that runs in it. */
   close() {
     const windows = [...this.#windows.keys()];
     this.#windows.clear();
-    const group = attempt(() => findForegroundGroup(this.#process.pid));
+    const [group] = attempt(() => findForegroundGroups([this.shell])) ?? [];
     this.#process.terminal?.close();
     // A program can go on without its terminal, unless it is also told to end. Most have ended already.
     if (group) attempt(() => process.kill(-group, "SIGTERM"));
@@ -262,16 +269,20 @@ function send(window: Window, event: TerminalEvent) {
   window.sendText(JSON.stringify(event));
 }
 
-/** Finds the group of processes that a shell waits for, by its id. There is none while the shell waits for the user. */
-function findForegroundGroup(shell: number) {
-  const [own, foreground] = readProcess(shell, "pgid", "tpgid").split(/\s+/).map(Number);
-  return foreground && foreground > 0 && foreground !== own ? foreground : undefined;
+/** Finds the groups of processes that shells wait for, by their ids. There is none for a shell that waits for the user. */
+function findForegroundGroups(shells: readonly number[]) {
+  if (shells.length === 0) return [];
+  const lines = readProcesses(shells, "pgid", "tpgid").split("\n");
+  return lines.flatMap((line) => {
+    const [own, foreground] = line.trim().split(/\s+/).map(Number);
+    return foreground && foreground > 0 && foreground !== own ? [foreground] : [];
+  });
 }
 
-/** Reads what the system knows about a process. It is "" for one that is gone. */
-function readProcess(id: number, ...fields: string[]) {
+/** Reads what the system knows about processes, with a line for each. There is none for one that is gone. */
+function readProcesses(ids: readonly number[], ...fields: string[]) {
   const options = fields.flatMap((field) => ["-o", `${field}=`]);
-  return Bun.spawnSync(["ps", ...options, "-p", String(id)])
+  return Bun.spawnSync(["ps", ...options, "-p", ids.join(",")])
     .stdout.toString()
     .trim();
 }

@@ -1,4 +1,4 @@
-import type { TerminalEvent, TerminalName, TerminalRequest } from "@develop/server/terminals";
+import type { TerminalEvent, TerminalName, TerminalRequest } from "@manualpilot/develop-server/terminals";
 import type { GhosttyTheme, PtyCallbacks, PtyTransport, Restty } from "restty";
 import { MONOSPACE_FONTS, type MonospaceFont } from "../fonts.ts";
 import { type Cursor, CursorDefault, DRAWN_STYLES, type UnfocusedCursorStyle } from "./cursor.ts";

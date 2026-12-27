@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import web from "@develop/web/index.html";
-import login from "@develop/web/login.html";
+import web from "@manualpilot/develop-web/index.html";
+import login from "@manualpilot/develop-web/login.html";
 import type { HTMLBundle, Server } from "bun";
 import { Elysia } from "elysia";
 import { createApi } from "./api.ts";

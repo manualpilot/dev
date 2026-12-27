@@ -1,6 +1,6 @@
-import type { SessionDocumentName, SessionStatus } from "@develop/server/documents";
-import type { Files } from "@develop/server/files";
-import type { Forward } from "@develop/server/forwards";
+import type { SessionDocumentName, SessionStatus } from "@manualpilot/develop-server/documents";
+import type { Files } from "@manualpilot/develop-server/files";
+import type { Forward } from "@manualpilot/develop-server/forwards";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 import type { Doc } from "yjs";
 

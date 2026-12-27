@@ -1,6 +1,6 @@
-import type { Api } from "@develop/server/api";
 import { treaty } from "@elysiajs/eden";
 import { randomId } from "@mantine/hooks";
+import type { Api } from "@manualpilot/develop-server/api";
 
 /** Tells the server which window it is dealing with. After a reload it is another one. */
 export const WINDOW_ID = randomId();

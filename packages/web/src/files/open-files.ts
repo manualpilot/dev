@@ -1,7 +1,7 @@
-import type { FileDocumentName, SessionDocumentName } from "@develop/server/documents";
-import { FILE_TEXT } from "@develop/server/file-text";
-import type { FileStatus } from "@develop/server/shared-file";
 import type { HocuspocusProvider } from "@hocuspocus/provider";
+import type { FileDocumentName, SessionDocumentName } from "@manualpilot/develop-server/documents";
+import { FILE_TEXT } from "@manualpilot/develop-server/file-text";
+import type { FileStatus } from "@manualpilot/develop-server/shared-file";
 import type { editor } from "modern-monaco/editor-core";
 import { Doc } from "yjs";
 import { api } from "../api.ts";

@@ -84,6 +84,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - name: Build
+        env:
+          RELEASE_VERSION: ${{ needs.tested.outputs.tag }}
         run: |
           for arch in x64 arm64; do
             bun run build --target=bun-linux-$arch --outfile=dist/mp-develop

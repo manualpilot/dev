@@ -1,5 +1,5 @@
-import type { TerminalId } from "@develop/server/terminals";
 import { Text, useComputedColorScheme } from "@mantine/core";
+import type { TerminalId } from "@manualpilot/develop-server/terminals";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { focusTab, focusView } from "../layout/focus.ts";

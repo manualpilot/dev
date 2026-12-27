@@ -2,7 +2,7 @@ import { readFileSync, unwatchFile, watchFile } from "node:fs";
 import { join } from "node:path";
 import { createSecureContext } from "node:tls";
 import type { AnyElysia } from "elysia";
-import type { Certificate } from "./proxy.ts";
+import { type Certificate, getListenAddress } from "./proxy.ts";
 
 /** In milliseconds. */
 const WATCH_INTERVAL = 5000;
@@ -18,7 +18,8 @@ type App = Pick<AnyElysia, "listen" | "server" | "stop">;
 
 /**
  * Starts the server, over TLS if the directory has a cert.pem and a key.pem. When these are renewed, new connections
- * get the new certificate, and the open ones stay. Returns a function that stops all of it.
+ * get the new certificate, and the open ones stay. Without them, only this computer can reach the server. Returns a
+ * function that stops all of it.
  */
 export function listen(
   app: App,
@@ -30,7 +31,7 @@ export function listen(
   /** Those from before a renewal, for as long as they have connections. */
   const oldServers = new Set<NonNullable<App["server"]>>();
   let current = readCertificate(paths);
-  app.listen({ port, tls: current });
+  app.listen({ port, hostname: getListenAddress(current), tls: current });
   onListen?.(app.server?.port ?? port, current);
 
   const renew = () => {
@@ -45,7 +46,7 @@ export function listen(
       // A client that connects in the moment until the next one listens is refused or reset.
       oldServers.add(old);
       old.stop().finally(() => oldServers.delete(old));
-      app.listen({ port, tls: next });
+      app.listen({ port, hostname: getListenAddress(next), tls: next });
       current = next;
       onListen?.(app.server?.port ?? 0, next);
       console.log("Loaded the new TLS certificate");

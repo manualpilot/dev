@@ -1,5 +1,5 @@
-import type { Preferences } from "@develop/server/preferences";
 import { Modal, NavLink, Text } from "@mantine/core";
+import type { Preferences } from "@manualpilot/develop-server/preferences";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.ts";
 import { FontPreferences } from "./FontPreferences.tsx";

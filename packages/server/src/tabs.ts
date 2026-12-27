@@ -3,3 +3,6 @@
  * uses this too.
  */
 export const TABS = "tabs";
+
+/** What the id of the view for a file starts with. The path of the file comes after it. */
+export const FILE_VIEW_PREFIX = "file:";

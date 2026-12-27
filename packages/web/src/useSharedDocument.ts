@@ -1,5 +1,5 @@
-import type { DocumentName } from "@develop/server/documents";
 import { HocuspocusProvider, type HocuspocusProviderConfiguration } from "@hocuspocus/provider";
+import type { DocumentName } from "@manualpilot/develop-server/documents";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Doc, type Map as SharedMap } from "yjs";
 import { WINDOW_ID } from "./api.ts";

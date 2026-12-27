@@ -142,7 +142,7 @@ test("the page is never empty while it switches", async ({ page, workbench }) =>
     await expect(workbench.tabs(MAIN)).toHaveCount(tabs);
     await expect(workbench.sessions().nth(index)).toBeFocused();
   }
-  await expect(page).toHaveTitle("e2e - Develop");
+  await expect(page).toHaveTitle("e2e - Manualpilot Develop");
 });
 
 test("a loader shows until the server has sent the session", async ({ page, workbench }) => {

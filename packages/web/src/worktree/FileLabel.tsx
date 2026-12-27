@@ -1,5 +1,5 @@
-import type { FileNode } from "@develop/server/files";
 import { Text } from "@mantine/core";
+import type { FileNode } from "@manualpilot/develop-server/files";
 import { NameInput } from "../NameInput.tsx";
 import type { ColorScheme } from "./icons.ts";
 import { findIcon } from "./icons.ts";

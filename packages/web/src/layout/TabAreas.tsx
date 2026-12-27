@@ -1,4 +1,4 @@
-import { TABS } from "@develop/server/tabs";
+import { TABS } from "@manualpilot/develop-server/tabs";
 import { type ReactNode, useEffect, useState } from "react";
 import type { Doc } from "yjs";
 import { toFilePath, toFileViewId } from "../files/file-views.ts";

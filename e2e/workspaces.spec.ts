@@ -47,7 +47,7 @@ test.describe("the root path", () => {
     const { modal, newButton, closeButton } = manager(page);
     await expect(modal).toBeVisible();
     await expect(newButton).toBeFocused();
-    await expect(page).toHaveTitle("Develop");
+    await expect(page).toHaveTitle("Manualpilot Develop");
     await expect(page.getByRole("main")).toHaveCount(0);
 
     await expect(closeButton).toHaveCount(0);
@@ -134,7 +134,7 @@ test("a workspace can be added and opened with the keyboard", async ({ page, oth
   await expect(openLink).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(`/${name}`);
-  await expect(page).toHaveTitle(`${name} - Develop`);
+  await expect(page).toHaveTitle(`${name} - Manualpilot Develop`);
   await expect(page.getByRole("main")).toBeVisible();
   await expect(manager(page).modal).toHaveCount(0);
 });
@@ -396,18 +396,18 @@ test.describe("the File menu", () => {
     let menu = await workbench.openWorkspacesMenu();
     const newTab = context.waitForEvent("page");
     await menu.getByRole("menuitem", { name, exact: true }).click({ modifiers: ["Control"] });
-    await expect(await newTab).toHaveTitle(`${name} - Develop`);
+    await expect(await newTab).toHaveTitle(`${name} - Manualpilot Develop`);
     await expect(page).toHaveURL(WORKSPACE);
     await expect(page.getByRole("menu")).toHaveCount(0);
 
     menu = await workbench.openWorkspacesMenu();
     await menu.getByRole("menuitem", { name, exact: true }).click();
     await expect(page).toHaveURL(`/${name}`);
-    await expect(page).toHaveTitle(`${name} - Develop`);
+    await expect(page).toHaveTitle(`${name} - Manualpilot Develop`);
     expect(context.pages()).toHaveLength(2);
 
     await page.goBack();
-    await expect(page).toHaveTitle("e2e - Develop");
+    await expect(page).toHaveTitle("e2e - Manualpilot Develop");
   });
 
   test("opens the modal, which can be closed", async ({ page, workbench }) => {

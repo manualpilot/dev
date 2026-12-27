@@ -1,322 +1,328 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
-    <meta name="description" content="How to install, run and configure Develop." />
-    <title>Develop documentation</title>
-    <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="./style.css" />
-  </head>
-  <body>
-    <header>
-      <h1>Develop</h1>
-      <p>
-        A development environment in the browser. It runs on your own computer or server, and gives each branch a
-        session with its own worktree, files, terminals and forwarded ports.
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="darkreader-lock" />
+  <meta name="description" content="How to install, run and configure Manualpilot Develop." />
+  <title>Manualpilot Develop documentation</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+
+<body>
+  <header>
+    <h1>Manualpilot Develop</h1>
+    <p>
+      Software development workspace, focused on concurrent multiparty modification of the codebase in different
+      worktrees
+    </p>
+    <nav aria-label="Contents">
+      <a href="#run">Run</a>
+      <a href="#commands">Commands</a>
+      <a href="#service">Service</a>
+      <a href="#environment">Environment variables</a>
+      <a href="#files">Files</a>
+      <a href="#https">HTTPS</a>
+      <a href="#login">Login</a>
+      <a href="#source">From source</a>
+      <a href="https://github.com/manualpilot/develop">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section id="run">
+      <h2>Run</h2>
+      <p>Manualpilot Develop runs on Linux, on x64 and arm64. It needs Git.</p>
+      <ol>
+        <li>
+          <p>Download the latest release. On arm64, replace <code>x64</code> with <code>arm64</code>.</p>
+          <pre><code>curl -fL https://github.com/manualpilot/develop/releases/latest/download/mp-develop-linux-x64.tar.gz | tar -xz</code></pre>
+        </li>
+        <li>
+          <p>Set the password. Nobody can log in without one.</p>
+          <pre><code>./mp-develop set-password</code></pre>
+        </li>
+        <li>
+          <p>Start the server.</p>
+          <pre><code>./mp-develop</code></pre>
+        </li>
+        <li>
+          <p>Open <code>http://localhost:3000</code> and log in.</p>
+        </li>
+      </ol>
+      <p class="note">
+        Whoever logs in has a terminal as the user that runs the server, so use a strong password. Only this computer
+        can reach the server, unless you set up <a href="#https">HTTPS</a>.
       </p>
-      <nav aria-label="Contents">
-        <a href="#run">Run</a>
-        <a href="#commands">Commands</a>
-        <a href="#service">Service</a>
-        <a href="#environment">Environment variables</a>
-        <a href="#files">Files</a>
-        <a href="#https">HTTPS</a>
-        <a href="#login">Login</a>
-        <a href="#source">From source</a>
-        <a href="https://github.com/manualpilot/develop">GitHub</a>
-      </nav>
-    </header>
+    </section>
 
-    <main>
-      <section id="run">
-        <h2>Run</h2>
-        <p>Develop runs on Linux, on x64 and arm64. It needs Git.</p>
-        <ol>
-          <li>
-            <p>Download the latest release. On arm64, replace <code>x64</code> with <code>arm64</code>.</p>
-            <pre><code>curl -fL https://github.com/manualpilot/develop/releases/latest/download/mp-develop-linux-x64.tar.gz | tar -xz</code></pre>
-          </li>
-          <li>
-            <p>Set the password. Nobody can log in without one.</p>
-            <pre><code>./mp-develop set-password</code></pre>
-          </li>
-          <li>
-            <p>Start the server.</p>
-            <pre><code>./mp-develop</code></pre>
-          </li>
-          <li>
-            <p>Open <code>http://localhost:3000</code> and log in.</p>
-          </li>
-        </ol>
-        <p class="note">
-          The server listens on all network interfaces, and whoever logs in has a terminal as the user that runs it.
-          Use a strong password, and <a href="#https">HTTPS</a> to reach it from another computer.
-        </p>
-      </section>
+    <section id="commands">
+      <h2>Commands</h2>
+      <div class="table">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Command</th>
+              <th scope="col">What it does</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>mp-develop</code></td>
+              <td>Starts the server.</td>
+            </tr>
+            <tr>
+              <td><code>mp-develop set-password</code></td>
+              <td>
+                Asks for a new password and saves it. It has to be typed in a terminal. The server can keep running,
+                and browsers that are logged in stay logged in.
+              </td>
+            </tr>
+            <tr>
+              <td><code>mp-develop service install</code></td>
+              <td>Installs the <a href="#service">service</a> and starts it.</td>
+            </tr>
+            <tr>
+              <td><code>mp-develop service uninstall</code></td>
+              <td>Stops the service and removes it. The <a href="#files">files</a> of Manualpilot Develop stay.</td>
+            </tr>
+            <tr>
+              <td><code>mp-develop service start</code></td>
+              <td>Starts the service.</td>
+            </tr>
+            <tr>
+              <td><code>mp-develop service stop</code></td>
+              <td>Stops the service, with all that runs in its terminals.</td>
+            </tr>
+            <tr>
+              <td><code>mp-develop service restart</code></td>
+              <td>Stops the service and starts it again, such as after an update.</td>
+            </tr>
+            <tr>
+              <td><code>mp-develop service status</code></td>
+              <td>Shows whether the service runs, and the end of its log.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-      <section id="commands">
-        <h2>Commands</h2>
-        <div class="table">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Command</th>
-                <th scope="col">What it does</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><code>mp-develop</code></td>
-                <td>Starts the server.</td>
-              </tr>
-              <tr>
-                <td><code>mp-develop set-password</code></td>
-                <td>
-                  Asks for a new password and saves it. It has to be typed in a terminal. The server can keep running,
-                  and browsers that are logged in stay logged in.
-                </td>
-              </tr>
-              <tr>
-                <td><code>mp-develop service install</code></td>
-                <td>Installs the <a href="#service">service</a> and starts it.</td>
-              </tr>
-              <tr>
-                <td><code>mp-develop service uninstall</code></td>
-                <td>Stops the service and removes it. The <a href="#files">files</a> of Develop stay.</td>
-              </tr>
-              <tr>
-                <td><code>mp-develop service start</code></td>
-                <td>Starts the service.</td>
-              </tr>
-              <tr>
-                <td><code>mp-develop service stop</code></td>
-                <td>Stops the service, with all that runs in its terminals.</td>
-              </tr>
-              <tr>
-                <td><code>mp-develop service restart</code></td>
-                <td>Stops the service and starts it again, such as after an update.</td>
-              </tr>
-              <tr>
-                <td><code>mp-develop service status</code></td>
-                <td>Shows whether the service runs, and the end of its log.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+    <section id="service">
+      <h2>Service</h2>
+      <p>With systemd, Manualpilot Develop can run in the background, as a service of your user. This does not need
+        root.</p>
+      <ol>
+        <li>
+          <p>Let your services run while you are not logged in to the computer. The installation needs this.</p>
+          <pre><code>loginctl enable-linger</code></pre>
+        </li>
+        <li>
+          <p>Install the service, which also starts it.</p>
+          <pre><code>./mp-develop service install</code></pre>
+        </li>
+      </ol>
+      <p>
+        The service runs the executable from where it is, so put that in its final place first. It keeps the values
+        that <code>PATH</code> and the <a href="#environment">environment variables</a> have when you install it. To
+        change them, install it again:
+      </p>
+      <pre><code>PORT=8080 ./mp-develop service install</code></pre>
+      <p>It starts again with the computer. To see its log:</p>
+      <pre><code>journalctl --user -u mp-develop</code></pre>
+    </section>
 
-      <section id="service">
-        <h2>Service</h2>
-        <p>With systemd, Develop can run in the background, as a service of your user. This does not need root.</p>
-        <ol>
-          <li>
-            <p>Let your services run while you are not logged in to the computer. The installation needs this.</p>
-            <pre><code>loginctl enable-linger</code></pre>
-          </li>
-          <li>
-            <p>Install the service, which also starts it.</p>
-            <pre><code>./mp-develop service install</code></pre>
-          </li>
-        </ol>
-        <p>
-          The service runs the executable from where it is, so put that in its final place first. It keeps the values
-          that <code>PATH</code> and the <a href="#environment">environment variables</a> have when you install it. To
-          change them, install it again:
-        </p>
-        <pre><code>PORT=8080 ./mp-develop service install</code></pre>
-        <p>It starts again with the computer. To see its log:</p>
-        <pre><code>journalctl --user -u mp-develop</code></pre>
-      </section>
+    <section id="environment">
+      <h2>Environment variables</h2>
+      <p>All of them are optional. They can also be in a <code>.env</code> file in the working directory.</p>
+      <div class="table">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Variable</th>
+              <th scope="col">Default</th>
+              <th scope="col">What it does</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>PORT</code></td>
+              <td><code>3000</code></td>
+              <td>The port that the server listens on. With <code>0</code>, it picks a free one.</td>
+            </tr>
+            <tr>
+              <td><code>DATABASE_PATH</code></td>
+              <td><code>~/.config/mp-develop/<wbr />develop.sqlite</code></td>
+              <td>
+                The database file, which is created if it is missing. <code>set-password</code> needs the same value
+                as the server.
+              </td>
+            </tr>
+            <tr>
+              <td><code>XDG_CONFIG_HOME</code></td>
+              <td><code>~/.config</code></td>
+              <td>
+                The directory that contains the <code>mp-develop</code> <a href="#files">directory</a>. It has to be
+                an absolute path.
+              </td>
+            </tr>
+            <tr>
+              <td><code>ORIGIN</code></td>
+              <td>From the request</td>
+              <td>
+                The address that browsers use, such as <code>https://dev.example.com</code>. Set it behind a reverse
+                proxy that does not pass on the <code>Host</code> header.
+              </td>
+            </tr>
+            <tr>
+              <td><code>TRUST_PROXY</code></td>
+              <td>Off</td>
+              <td>
+                With <code>true</code>, the address of a client comes from the <code>X-Forwarded-For</code> header.
+                Only set it behind a reverse proxy, as anyone can fake that header otherwise.
+              </td>
+            </tr>
+            <tr>
+              <td><code>SHELL</code></td>
+              <td>Your login shell</td>
+              <td>The shell that terminals run.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <pre><code>PORT=8080 ./mp-develop</code></pre>
+    </section>
 
-      <section id="environment">
-        <h2>Environment variables</h2>
-        <p>All of them are optional. They can also be in a <code>.env</code> file in the working directory.</p>
-        <div class="table">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Variable</th>
-                <th scope="col">Default</th>
-                <th scope="col">What it does</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><code>PORT</code></td>
-                <td><code>3000</code></td>
-                <td>The port that the server listens on. With <code>0</code>, it picks a free one.</td>
-              </tr>
-              <tr>
-                <td><code>DATABASE_PATH</code></td>
-                <td><code>~/.config/mp-develop/<wbr />develop.sqlite</code></td>
-                <td>
-                  The database file, which is created if it is missing. <code>set-password</code> needs the same value
-                  as the server.
-                </td>
-              </tr>
-              <tr>
-                <td><code>XDG_CONFIG_HOME</code></td>
-                <td><code>~/.config</code></td>
-                <td>
-                  The directory that contains the <code>mp-develop</code> <a href="#files">directory</a>. It has to be
-                  an absolute path.
-                </td>
-              </tr>
-              <tr>
-                <td><code>ORIGIN</code></td>
-                <td>From the request</td>
-                <td>
-                  The address that browsers use, such as <code>https://dev.example.com</code>. Set it behind a reverse
-                  proxy that does not pass on the <code>Host</code> header.
-                </td>
-              </tr>
-              <tr>
-                <td><code>TRUST_PROXY</code></td>
-                <td>Off</td>
-                <td>
-                  With <code>true</code>, the address of a client comes from the <code>X-Forwarded-For</code> header.
-                  Only set it behind a reverse proxy, as anyone can fake that header otherwise.
-                </td>
-              </tr>
-              <tr>
-                <td><code>SHELL</code></td>
-                <td>Your login shell</td>
-                <td>The shell that terminals run.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <pre><code>PORT=8080 ./mp-develop</code></pre>
-      </section>
+    <section id="files">
+      <h2>Files</h2>
+      <p>Manualpilot Develop keeps these in <code>~/.config/mp-develop</code>:</p>
+      <div class="table">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Path</th>
+              <th scope="col">What it is</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>develop.sqlite</code></td>
+              <td>The database, with the password, workspaces, sessions and preferences.</td>
+            </tr>
+            <tr>
+              <td><code>worktrees/</code></td>
+              <td>Where new worktrees go, unless you choose another directory in the preferences.</td>
+            </tr>
+            <tr>
+              <td><code>cert.pem</code>, <code>key.pem</code></td>
+              <td>The certificate and its key, for <a href="#https">HTTPS</a>. You add these yourself.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Version 0.0.3 and earlier keep the database in <code>data/develop.sqlite</code> in the working directory. To
+        keep using it after an update, stop the server and move it, or set <code>DATABASE_PATH</code>.
+      </p>
+    </section>
 
-      <section id="files">
-        <h2>Files</h2>
-        <p>Develop keeps these in <code>~/.config/mp-develop</code>:</p>
-        <div class="table">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Path</th>
-                <th scope="col">What it is</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><code>develop.sqlite</code></td>
-                <td>The database, with the password, workspaces, sessions and preferences.</td>
-              </tr>
-              <tr>
-                <td><code>worktrees/</code></td>
-                <td>Where new worktrees go, unless you choose another directory in the preferences.</td>
-              </tr>
-              <tr>
-                <td><code>cert.pem</code>, <code>key.pem</code></td>
-                <td>The certificate and its key, for <a href="#https">HTTPS</a>. You add these yourself.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p>
-          Version 0.0.3 and earlier keep the database in <code>data/develop.sqlite</code> in the working directory. To
-          keep using it after an update, stop the server and move it, or set <code>DATABASE_PATH</code>.
-        </p>
-      </section>
+    <section id="https">
+      <h2>HTTPS</h2>
+      <p>
+        Without a certificate, the server and the ports that it forwards only listen on <code>127.0.0.1</code>, so
+        other computers cannot reach them. There are two ways to set up HTTPS.
+      </p>
+      <h3>With a certificate</h3>
+      <p>
+        Put <code>cert.pem</code> and <code>key.pem</code> in <code>~/.config/mp-develop</code> and restart the
+        server. It then listens on all network interfaces, with HTTPS on the same port and on forwarded ports. Renewed
+        files are loaded without a restart.
+      </p>
+      <h3>Behind a reverse proxy</h3>
+      <p>
+        The proxy has to run on the same computer and support WebSockets. Set <code>TRUST_PROXY=true</code> and have the
+        proxy add the client to
+        <code>X-Forwarded-For</code>. Otherwise, all clients share one address, and one of them can get everyone
+        banned. If the proxy does not pass on the <code>Host</code> header, set <code>ORIGIN</code> too.
+      </p>
+    </section>
 
-      <section id="https">
-        <h2>HTTPS</h2>
-        <p>
-          Browsers only keep the login over HTTPS or on <code>localhost</code>, so other computers need HTTPS. There
-          are two ways to set it up.
-        </p>
-        <h3>With a certificate</h3>
-        <p>
-          Put <code>cert.pem</code> and <code>key.pem</code> in <code>~/.config/mp-develop</code> and restart the
-          server. It then uses HTTPS on the same port, and on forwarded ports. Renewed files are loaded without a
-          restart.
-        </p>
-        <h3>Behind a reverse proxy</h3>
-        <p>
-          The proxy has to support WebSockets. Set <code>TRUST_PROXY=true</code> and have the proxy add the client to
-          <code>X-Forwarded-For</code>. Otherwise, all clients share one address, and one of them can get everyone
-          banned. If the proxy does not pass on the <code>Host</code> header, set <code>ORIGIN</code> too.
-        </p>
-      </section>
+    <section id="login">
+      <h2>Login</h2>
+      <p>
+        A login lasts 14 days, and is renewed while you use it. After 3 wrong passwords in a row, the network of the
+        client is banned (/24 for IPv4, /64 for IPv6). A ban does not expire. To lift all bans:
+      </p>
+      <pre><code>sqlite3 ~/.config/mp-develop/develop.sqlite "DELETE FROM failed_logins"</code></pre>
+    </section>
 
-      <section id="login">
-        <h2>Login</h2>
-        <p>
-          A login lasts 14 days, and is renewed while you use it. After 3 wrong passwords in a row, the network of the
-          client is banned (/24 for IPv4, /64 for IPv6). A ban does not expire. To lift all bans:
-        </p>
-        <pre><code>sqlite3 ~/.config/mp-develop/develop.sqlite "DELETE FROM failed_logins"</code></pre>
-      </section>
-
-      <section id="source">
-        <h2>From source</h2>
-        <p>This needs <a href="https://bun.com">Bun</a> 1.5.</p>
-        <pre><code>git clone https://github.com/manualpilot/develop.git
+    <section id="source">
+      <h2>From source</h2>
+      <p>This needs <a href="https://bun.com">Bun</a> 1.5.</p>
+      <pre><code>git clone https://github.com/manualpilot/develop.git
 cd develop
 bun install
 bun run set-password
 bun run dev</code></pre>
-        <p>In development, the database is <code>data/develop.sqlite</code> in the repository.</p>
-        <div class="table">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Command</th>
-                <th scope="col">What it does</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><code>bun run dev</code></td>
-                <td>Starts the server, and reloads it after each change.</td>
-              </tr>
-              <tr>
-                <td><code>bun run set-password</code></td>
-                <td>Sets the password of the development database.</td>
-              </tr>
-              <tr>
-                <td><code>bun run build</code></td>
-                <td>Builds the executable, <code>dist/develop</code>.</td>
-              </tr>
-              <tr>
-                <td><code>bun run start</code></td>
-                <td>
-                  Starts that executable. It uses the database in <code>~/.config/mp-develop</code>, so set its
-                  password with <code>./dist/develop set-password</code>.
-                </td>
-              </tr>
-              <tr>
-                <td><code>bun run test</code></td>
-                <td>Runs the unit tests.</td>
-              </tr>
-              <tr>
-                <td><code>bun run e2e</code></td>
-                <td>
-                  Builds the executable and runs the browser tests. Run
-                  <code>bunx playwright install chromium</code> once before.
-                </td>
-              </tr>
-              <tr>
-                <td><code>bun run typecheck</code></td>
-                <td>Checks the types.</td>
-              </tr>
-              <tr>
-                <td><code>bun run lint</code></td>
-                <td>Checks the code style.</td>
-              </tr>
-              <tr>
-                <td><code>bun run format</code></td>
-                <td>Fixes the code style.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </main>
-  </body>
+      <p>In development, the database is <code>data/develop.sqlite</code> in the repository.</p>
+      <div class="table">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Command</th>
+              <th scope="col">What it does</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>bun run dev</code></td>
+              <td>Starts the server, and reloads it after each change.</td>
+            </tr>
+            <tr>
+              <td><code>bun run set-password</code></td>
+              <td>Sets the password of the development database.</td>
+            </tr>
+            <tr>
+              <td><code>bun run build</code></td>
+              <td>Builds the executable, <code>dist/develop</code>.</td>
+            </tr>
+            <tr>
+              <td><code>bun run start</code></td>
+              <td>
+                Starts that executable. It uses the database in <code>~/.config/mp-develop</code>, so set its
+                password with <code>./dist/develop set-password</code>.
+              </td>
+            </tr>
+            <tr>
+              <td><code>bun run test</code></td>
+              <td>Runs the unit tests.</td>
+            </tr>
+            <tr>
+              <td><code>bun run e2e</code></td>
+              <td>
+                Builds the executable and runs the browser tests. Run
+                <code>bunx playwright install chromium</code> once before.
+              </td>
+            </tr>
+            <tr>
+              <td><code>bun run typecheck</code></td>
+              <td>Checks the types.</td>
+            </tr>
+            <tr>
+              <td><code>bun run lint</code></td>
+              <td>Checks the code style.</td>
+            </tr>
+            <tr>
+              <td><code>bun run format</code></td>
+              <td>Fixes the code style.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+
 </html>

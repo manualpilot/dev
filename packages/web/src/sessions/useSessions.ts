@@ -1,6 +1,6 @@
-import type { BranchRejection } from "@develop/server/git";
-import type { NewSession, Session, Sessions } from "@develop/server/sessions";
 import { useLocalStorage, useSessionStorage } from "@mantine/hooks";
+import type { BranchRejection } from "@manualpilot/develop-server/git";
+import type { NewSession, Session, Sessions } from "@manualpilot/develop-server/sessions";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, WINDOW_ID } from "../api.ts";

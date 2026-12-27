@@ -1,4 +1,4 @@
-import type { Preferences } from "@develop/server/preferences";
+import type { Preferences } from "@manualpilot/develop-server/preferences";
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useState } from "react";
 import { api } from "../api.ts";
 import { getUiFontNames, type MonospaceFont, useLoadedFont } from "../fonts.ts";

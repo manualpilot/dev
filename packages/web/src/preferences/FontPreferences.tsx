@@ -1,5 +1,5 @@
-import type { Preferences } from "@develop/server/preferences";
 import { Select, Stack, Text, Title } from "@mantine/core";
+import type { Preferences } from "@manualpilot/develop-server/preferences";
 import { useState } from "react";
 import { api } from "../api.ts";
 import { MONOSPACE_FONT_OPTIONS, UI_FONT_OPTIONS } from "../fonts.ts";

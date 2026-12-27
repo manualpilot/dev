@@ -1,6 +1,6 @@
-import type { SessionDocumentName } from "@develop/server/documents";
-import type { ForwardRejection } from "@develop/server/forwards";
 import { Button, Center, Group, NumberInput, Stack, Text } from "@mantine/core";
+import type { SessionDocumentName } from "@manualpilot/develop-server/documents";
+import type { ForwardRejection } from "@manualpilot/develop-server/forwards";
 import { IconArrowRight } from "@tabler/icons-react";
 import { type SubmitEvent, useRef, useState } from "react";
 import { api } from "../api.ts";

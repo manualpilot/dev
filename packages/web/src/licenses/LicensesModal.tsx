@@ -1,5 +1,5 @@
-import type { License } from "@develop/server/licenses";
 import { Accordion, Group, Modal, Text } from "@mantine/core";
+import type { License } from "@manualpilot/develop-server/licenses";
 import { useEffect, useState } from "react";
 import { api } from "../api.ts";
 import "./LicensesModal.css";
