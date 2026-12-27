@@ -106,6 +106,8 @@ export function openAuth(db: Database) {
 export function createAuthApi(auth: Auth) {
   return new Elysia()
     .onRequest(({ request, set, status }) => {
+      // Browsers send the cookie from other ports and subdomains too, and any site could get the user banned.
+      if (!isSameOrigin(request)) return status(403, { error: "Not allowed from another site" });
       if (new URL(request.url).pathname === LOGIN_PATH) return;
       const login = auth.authenticate(request);
       if (!login) return status(401, { error: "Not logged in" });
@@ -114,8 +116,6 @@ export function createAuthApi(auth: Auth) {
     .post(
       LOGIN_PATH,
       async ({ request, server, body, set, status }) => {
-        // Another site could get the user banned.
-        if (!isSameOrigin(request)) return status(403, { error: "Not allowed from another site" });
         const address = getAddress(request, server);
         const cookie = await auth.login(address, body.password);
         if (cookie) {

@@ -1,6 +1,9 @@
 import { createApp } from "./app.ts";
 import { openDatabase } from "./database.ts";
+import { getExpectedOrigin } from "./documents.ts";
+import { getConfigDirectory } from "./preferences.ts";
 import { runSetPassword } from "./set-password.ts";
+import { listen } from "./tls.ts";
 
 const DATABASE_PATH = process.env.DATABASE_PATH ?? "data/develop.sqlite";
 
@@ -16,12 +19,12 @@ else {
 async function serve() {
   // After an edit, `bun --hot` runs this file again in the same process. The open WebSockets would stay with the
   // app from before the edit, so that one stops.
-  const hot = globalThis as { app?: ReturnType<typeof createApp> };
-  await hot.app?.stop(true);
+  const hot = globalThis as { stop?: ReturnType<typeof listen> };
+  await hot.stop?.();
 
+  // This throws if it is wrong. Otherwise, only the requests would fail.
+  getExpectedOrigin();
   const app = createApp(openDatabase(DATABASE_PATH));
-  hot.app = app;
-
-  app.listen(Number(process.env.PORT ?? 3000));
+  hot.stop = listen(app, Number(process.env.PORT ?? 3000), getConfigDirectory());
   console.log(`Listening on ${app.server?.url}`);
 }

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createApp } from "./app.ts";
 import { getAddress, getRange, openAuth } from "./auth.ts";
 import { openDatabase } from "./database.ts";
+import { getExpectedOrigin } from "./documents.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const APP = '<div id="root">';
@@ -25,6 +26,7 @@ beforeEach(async () => {
 afterEach(async () => {
   setSystemTime();
   delete process.env.TRUST_PROXY;
+  delete process.env.ORIGIN;
   await app.stop(true);
 });
 
@@ -47,8 +49,9 @@ function get(path: string, cookie = "") {
 }
 
 /** Whether the server lets a WebSocket connect. */
-function canConnect(path: string, cookie = "") {
-  const socket = new WebSocket(origin.replace("http", "ws") + path, { headers: { cookie } } as never);
+function canConnect(path: string, cookie = "", headers: Record<string, string> = {}) {
+  const url = origin.replace("http", "ws") + path;
+  const socket = new WebSocket(url, { headers: { cookie, ...headers } } as never);
   return new Promise<boolean>((resolve) => {
     socket.onopen = () => {
       resolve(true);
@@ -248,6 +251,47 @@ test("another site cannot try passwords", async () => {
     expect((await logIn("wrong", { Origin: "http://example.com" })).status).toBe(403);
   }
   expect((await logIn("secret", { Origin: origin })).status).toBe(200);
+});
+
+test("nothing of the API can be used from another site, even with a login", async () => {
+  const cookie = await getCookie();
+  const { port } = new URL(origin);
+  const others = ["http://example.com", `http://sub.localhost:${port}`, "http://localhost:1", "null"];
+  for (const { method, path } of app.routes) {
+    if (method === "WS") continue;
+    for (const other of others) {
+      const response = await fetch(origin + path, {
+        method: method === "ALL" ? "GET" : method,
+        headers: { cookie, Origin: other },
+      });
+      expect([method, path, other, response.status]).toEqual([method, path, other, 403]);
+      expect(await response.json()).toEqual({ error: "Not allowed from another site" });
+    }
+  }
+  expect((await fetch(`${origin}/api/health`, { headers: { cookie, Origin: origin } })).status).toBe(200);
+});
+
+test("behind a proxy that does not pass on the host, only the origin that is set can use the API", async () => {
+  const cookie = await getCookie();
+  process.env.ORIGIN = "https://dev.example.com/";
+  for (const [other, allowed] of [
+    ["https://dev.example.com", true],
+    ["http://dev.example.com", false],
+    ["https://dev.example.com:8443", false],
+    ["https://example.com", false],
+    ["null", false],
+    [origin, false],
+  ] as const) {
+    const response = await fetch(`${origin}/api/health`, { headers: { cookie, Origin: other } });
+    expect([other, response.status]).toEqual([other, allowed ? 200 : 403]);
+    expect(await canConnect("/api/documents?window=a", cookie, { Origin: other })).toBe(allowed);
+  }
+  expect((await get("/api/health", cookie)).status).toBe(200);
+});
+
+test.each(["dev.example.com", "localhost:3000", "ftp://example.com"])("%s is not an origin", (value) => {
+  process.env.ORIGIN = value;
+  expect(getExpectedOrigin).toThrow("ORIGIN has to be like");
 });
 
 test("the command sets the password, which has to be typed", async () => {

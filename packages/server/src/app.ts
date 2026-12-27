@@ -59,5 +59,6 @@ export function createApp(db: Database) {
 /** Reads the HTML of a page. In development, only the server itself can make it. */
 async function readPage({ path, bundle }: { path: string; bundle: HTMLBundle }, server: Server<unknown>) {
   if (bundle.files) return Bun.file(bundle.index).text();
-  return (await fetch(new URL(path, server.url))).text();
+  // The certificate is not for the address that the server has for itself.
+  return (await fetch(new URL(path, server.url), { tls: { rejectUnauthorized: false } })).text();
 }

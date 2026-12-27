@@ -125,7 +125,7 @@ export function createPreferencesApi(preferences: ReturnType<typeof openPreferen
 }
 
 /** Follows the XDG Base Directory Specification, which says to ignore a relative path. */
-function getConfigDirectory() {
+export function getConfigDirectory() {
   const { XDG_CONFIG_HOME } = process.env;
   const parent =
     XDG_CONFIG_HOME && isAbsolute(XDG_CONFIG_HOME) ? XDG_CONFIG_HOME : join(homedir(), ".config");

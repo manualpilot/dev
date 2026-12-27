@@ -457,5 +457,20 @@ function* listCopyNames(name: string, isDirectory: boolean) {
 /** Browsers let any site open a WebSocket to any server, and only tell the server which one it is. */
 export function isSameOrigin({ headers }: Request) {
   const origin = headers.get("origin");
-  return origin === null || URL.parse(origin)?.host === headers.get("host");
+  if (origin === null) return true;
+  const expected = getExpectedOrigin();
+  return expected === undefined ? URL.parse(origin)?.host === headers.get("host") : origin === expected;
+}
+
+/**
+ * The address that browsers have for the server, from ORIGIN. That is for a proxy that does not pass on the host.
+ * Throws if it is not one, such as when it has no "https://".
+ */
+export function getExpectedOrigin() {
+  const { ORIGIN } = process.env;
+  if (!ORIGIN) return;
+  const url = URL.parse(ORIGIN);
+  if (url?.protocol !== "http:" && url?.protocol !== "https:")
+    throw new Error(`ORIGIN has to be like https://example.com, not "${ORIGIN}"`);
+  return url.origin;
 }

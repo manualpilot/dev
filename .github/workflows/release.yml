@@ -3,10 +3,11 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: Version, such as 1.2.3
+      bump:
+        description: Part of the version to bump
         required: true
-        type: string
+        type: choice
+        options: [patch, minor, major]
 
 concurrency:
   group: release
@@ -17,32 +18,45 @@ permissions:
 env:
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
-  TAG: v${{ inputs.version }}
 
 jobs:
   # The tests ran when the commit was pushed to main. This waits for that run and needs it to pass, without another.
   tested:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       actions: read
       contents: read
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - name: Check the branch and the version
+      - name: Check the branch
         run: |
           if [[ "$GITHUB_REF" != refs/heads/main ]]; then
             echo "::error::Releases are only made from main"
             exit 1
           fi
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::$TAG is not a version such as v1.2.3"
+      # The highest released version is the one that is bumped.
+      - name: Bump the version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          tags=$(gh api --paginate "repos/$GH_REPO/git/matching-refs/tags/v" --jq '.[].ref | ltrimstr("refs/tags/")')
+          latest=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' <<< "$tags" | sort -V | tail -n 1)
+          if [[ -z "$latest" ]]; then
+            echo "::error::There is no version tag to bump"
             exit 1
           fi
-          tags=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq '.[].ref')
-          if grep -Fxq "refs/tags/$TAG" <<< "$tags"; then
-            echo "::error::The tag $TAG already exists"
-            exit 1
-          fi
+          IFS=. read -r major minor patch <<< "${latest#v}"
+          case "$BUMP" in
+            major) tag="v$((major + 1)).0.0" ;;
+            minor) tag="v$major.$((minor + 1)).0" ;;
+            patch) tag="v$major.$minor.$((patch + 1))" ;;
+            *) echo "::error::$BUMP is not patch, minor or major"; exit 1 ;;
+          esac
+          echo "$latest -> $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Wait for the tests of this commit to pass
         run: |
           while true; do
@@ -59,7 +73,7 @@ jobs:
 
   release:
     needs: tested
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: write
@@ -75,7 +89,7 @@ jobs:
           done
       # The tag is only created here, once everything is built.
       - name: Create the tag and the release
+        env:
+          TAG: ${{ needs.tested.outputs.tag }}
         run: |
-          options=()
-          if [[ "$TAG" == *-* ]]; then options+=(--prerelease); fi
-          gh release create "$TAG" mp-develop-linux-*.tar.gz --target "$GITHUB_SHA" --title "$TAG" --generate-notes "${options[@]}"
+          gh release create "$TAG" mp-develop-linux-*.tar.gz --target "$GITHUB_SHA" --title "$TAG" --generate-notes
