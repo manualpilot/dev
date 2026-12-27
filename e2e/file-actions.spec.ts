@@ -394,9 +394,9 @@ test("what is cut is dim until it is pasted, which moves it", async ({ page, rep
   }
 
   // The panel can show something else in between.
-  await workbench.icon("Left panel", 2).click();
+  await workbench.bringOtherIcon("Left panel");
   await expect(rows(page)).toHaveCount(0);
-  await workbench.icon("Left panel", 1).click();
+  await workbench.icon("Left panel").click();
   const { x, y } = await findSpace(page);
   await page.mouse.click(x, y, { button: "right" });
   await menuItem(page, "Worktree", "Paste").click();

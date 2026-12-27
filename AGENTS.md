@@ -7,7 +7,8 @@ explicitly requested.
 
 ## Database and migrations
 
-The server keeps its state in SQLite, by default in `data/develop.sqlite` (set `DATABASE_PATH` for another file).
+The server keeps its state in SQLite: `data/develop.sqlite` in development, and `~/.config/mp-develop/develop.sqlite`
+in production, next to the worktrees (set `DATABASE_PATH` for another file).
 The schema is the migrations in `packages/server/src/migrations/`, which run when the server starts. `user_version`
 in the database is the number of migrations that it has had.
 

@@ -3,10 +3,13 @@ import {
   type IncomingHttpHeaders,
   type IncomingMessage,
   request,
+  type Server,
+  type ServerResponse,
   STATUS_CODES,
 } from "node:http";
 import { createServer as createTlsServer, type Server as TlsServer } from "node:https";
 import { connect } from "node:net";
+import { networkInterfaces } from "node:os";
 import type { Duplex } from "node:stream";
 import { type Auth, LOGIN_COOKIE } from "./auth.ts";
 
@@ -19,6 +22,7 @@ export type PortProxy = Awaited<ReturnType<typeof startProxy>>;
 
 /** In milliseconds. */
 const CONNECT_TIMEOUT = 1000;
+const ADDRESS_INTERVAL = 2000;
 
 /** These are about one connection, and not about what goes through it. Node takes care of "transfer-encoding". */
 const CONNECTION_HEADERS = ["connection", "keep-alive", "proxy-connection", "te", "trailer", "upgrade"];
@@ -34,14 +38,19 @@ export async function findLocalAddress(port: number) {
 /**
  * Listens on a public port, and passes the HTTP requests and WebSockets that come in on to a local one, if they have
  * the login of this server. With a certificate, the public side is over TLS. Throws if it cannot listen.
+ *
+ * If both ports are the same, this leaves the local addresses to what listens there, and only takes the others.
  */
 export async function startProxy(
   publicPort: number,
   localPort: number,
   authenticate: Auth["authenticate"],
   certificate?: Certificate,
+  addressInterval = ADDRESS_INTERVAL,
 ) {
-  /** The connections of WebSockets, which the server does not keep track of. */
+  /** By the address that they listen on. The one that listens on all of them has undefined. */
+  const servers = new Map<string | undefined, Server>();
+  /** The connections of WebSockets, which the servers do not keep track of. */
   const sockets = new Set<Duplex>();
   let address: string | undefined;
 
@@ -66,11 +75,7 @@ export async function startProxy(
   const findLogin = ({ headers: { cookie, upgrade } }: IncomingMessage) =>
     authenticate({ headers: new Headers({ ...(cookie && { cookie }), ...(upgrade && { upgrade }) }) });
 
-  const server = certificate ? createTlsServer(certificate) : createServer();
-  // In milliseconds. Otherwise an upload that takes longer than five minutes is cut off.
-  server.requestTimeout = 0;
-
-  server.on("request", async (incoming, response) => {
+  const handleRequest = async (incoming: IncomingMessage, response: ServerResponse) => {
     // Without these, a connection that breaks would stop the whole server.
     incoming.on("error", () => {});
     response.on("error", () => {});
@@ -102,9 +107,9 @@ export async function startProxy(
     response.on("close", () => outgoing.destroy());
     if (response.destroyed) outgoing.destroy();
     else incoming.pipe(outgoing);
-  });
+  };
 
-  server.on("upgrade", async (incoming: IncomingMessage, socket: Duplex, head: Buffer) => {
+  const handleUpgrade = async (incoming: IncomingMessage, socket: Duplex, head: Buffer) => {
     const track = (stream: Duplex) => {
       sockets.add(stream);
       stream.on("error", () => stream.destroy());
@@ -148,30 +153,95 @@ export async function startProxy(
     });
     socket.on("close", () => outgoing.destroy());
     outgoing.end();
-  });
+  };
 
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(publicPort, () => {
-      server.off("error", reject);
-      server.on("error", (error) => console.error(error));
-      resolve();
+  const listen = async (host?: string) => {
+    const server = certificate ? createTlsServer(certificate) : createServer();
+    // In milliseconds. Otherwise an upload that takes longer than five minutes is cut off.
+    server.requestTimeout = 0;
+    server.on("request", handleRequest);
+    server.on("upgrade", handleUpgrade);
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen({ port: publicPort, host }, () => {
+        server.off("error", reject);
+        server.on("error", (error) => console.error(error));
+        resolve();
+      });
     });
-  });
+    servers.set(host, server);
+  };
+  const close = (host?: string) =>
+    new Promise<void>((resolve) => {
+      const server = servers.get(host);
+      if (!server) return resolve();
+      servers.delete(host);
+      server.close(() => resolve());
+      server.closeAllConnections();
+    });
+
+  /** Listens on the public addresses that this computer has now, and no longer on those that are gone. */
+  const updateAddresses = async () => {
+    const hosts = listPublicAddresses();
+    // The port is free at once. The connections that are still there may not notice for a while.
+    for (const host of servers.keys()) if (host && !hosts.includes(host)) close(host);
+    const results = await Promise.allSettled(hosts.filter((host) => !servers.has(host)).map(listen));
+    for (const result of results) {
+      // An address can be gone again, and a new one can take a moment before it can be used.
+      if (result.status === "rejected" && result.reason.code !== "EADDRNOTAVAIL") throw result.reason;
+    }
+  };
+  let isStopped = false;
+  let timer: Timer | undefined;
+  let update = Promise.resolve();
+  const followAddresses = () => {
+    timer = setTimeout(async () => {
+      // What goes wrong with a new address does not matter to the others. The next time tries again.
+      update = updateAddresses().catch(() => {});
+      await update;
+      if (!isStopped) followAddresses();
+    }, addressInterval);
+    timer.unref();
+  };
+
+  const stop = async () => {
+    isStopped = true;
+    clearTimeout(timer);
+    await update;
+    const closed = Promise.all([...servers.keys()].map(close));
+    for (const socket of sockets) socket.destroy();
+    await closed;
+  };
+
+  if (publicPort !== localPort) await listen();
+  else {
+    try {
+      await updateAddresses();
+    } catch (error) {
+      await stop();
+      throw error;
+    }
+    followAddresses();
+  }
 
   return {
     /** New connections get the new certificate, and the open ones stay. */
     renew: (next: Certificate) => {
-      if (certificate) (server as TlsServer).setSecureContext(next);
+      if (!certificate) return;
+      certificate = next;
+      for (const server of servers.values()) (server as TlsServer).setSecureContext(next);
     },
     /** Frees the port, and closes all connections. */
-    stop: () =>
-      new Promise<void>((resolve) => {
-        server.close(() => resolve());
-        server.closeAllConnections();
-        for (const socket of sockets) socket.destroy();
-      }),
+    stop,
   };
+}
+
+/** The addresses at which others can reach this computer. Browsers cannot visit those that are link-local. */
+function listPublicAddresses() {
+  return Object.values(networkInterfaces())
+    .flatMap((addresses) => addresses ?? [])
+    .filter(({ internal, address }) => !internal && !/^fe[89ab]/i.test(address))
+    .map(({ address }) => address);
 }
 
 function canConnect(host: string, port: number) {

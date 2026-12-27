@@ -62,6 +62,10 @@ const MAX_BEHIND = 2 * 1024 * 1024;
 const NOT_INHERITED =
   /^(NODE_ENV|PORT|DATABASE_PATH|TRUST_PROXY|NODE|npm_.*|BUN_INTERNAL_.*|COLUMNS|LINES|SHLVL|TERM_PROGRAM.*|TMUX.*)$/;
 
+/** What systemd tells the server when it runs as a service. */
+const FROM_SYSTEMD =
+  /^(NOTIFY_SOCKET|INVOCATION_ID|JOURNAL_STREAM|SYSTEMD_EXEC_PID|MANAGERPID.*|MEMORY_PRESSURE_.*)$/;
+
 /**
  * Keeps the terminals of the sessions. One starts when the first window shows it, with the shell of the user in the
  * worktree of the session, and goes on until that ends or its tab closes, whether or not a window shows it. All windows
@@ -286,7 +290,9 @@ function parseTerminalName(name: string) {
 
 /** The environment of the server, as it would be in a terminal of the user. */
 function getEnvironment(shell: string) {
-  const inherited = Object.entries(process.env).filter(([name]) => !NOT_INHERITED.test(name));
+  const inherited = Object.entries(process.env).filter(
+    ([name]) => !NOT_INHERITED.test(name) && !FROM_SYSTEMD.test(name),
+  );
   const { PATH = "", ...others } = Object.fromEntries(inherited);
   // Bun adds these for the scripts of a package.
   const path = PATH.split(delimiter).filter(

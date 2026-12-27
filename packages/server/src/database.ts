@@ -1,7 +1,15 @@
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { MIGRATIONS } from "./migrations/index.ts";
+import { getConfigDirectory } from "./preferences.ts";
+
+/** In development, the database is in the working directory, apart from that of an installed server. */
+export function getDatabasePath() {
+  if (process.env.DATABASE_PATH) return process.env.DATABASE_PATH;
+  // The build only fills in NODE_ENV where it is written out like this.
+  return join(process.env.NODE_ENV === "production" ? getConfigDirectory() : "data", "develop.sqlite");
+}
 
 /** Opens the database in a file, or ":memory:", with the latest schema. A missing file is created. */
 export function openDatabase(path: string) {

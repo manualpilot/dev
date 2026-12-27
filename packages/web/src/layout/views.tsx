@@ -1,5 +1,4 @@
-import { Text } from "@mantine/core";
-import { type Icon, IconCircle, IconListTree, IconTriangle, IconWorldShare } from "@tabler/icons-react";
+import { type Icon, IconListTree, IconWorldShare } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { FileView } from "../files/FileView.tsx";
 import { toFilePath } from "../files/file-views.ts";
@@ -41,8 +40,6 @@ export function nextTerminalId(openIds: readonly string[]) {
   return `terminal-${number}`;
 }
 
-// TODO: replace the placeholders below with the real views and icons.
-
 /** The sides of the page that have a panel and a bar with icons for its views. */
 export type Side = "left" | "right";
 
@@ -51,24 +48,6 @@ export type Side = "left" | "right";
  * icon can move to the other side, so no two views have the same id.
  */
 export const SIDE_VIEWS: Record<Side, readonly IconView[]> = {
-  left: [
-    { id: "worktree", title: "Worktree", content: <WorktreeView />, icon: IconListTree },
-    { ...panelPlaceholder("Left", "2"), icon: IconCircle },
-    { ...panelPlaceholder("Left", "3"), icon: IconTriangle },
-  ],
-  right: [
-    { id: "forwards", title: "Port Forwarding", content: <ForwardsView />, icon: IconWorldShare },
-    { ...panelPlaceholder("Right", "2"), icon: IconCircle },
-    { ...panelPlaceholder("Right", "3"), icon: IconTriangle },
-  ],
+  left: [{ id: "worktree", title: "Worktree", content: <WorktreeView />, icon: IconListTree }],
+  right: [{ id: "forwards", title: "Port Forwarding", content: <ForwardsView />, icon: IconWorldShare }],
 };
-
-function panelPlaceholder(side: string, number: string): View {
-  const title = `${side} view ${number}`;
-  const content = (
-    <Text size="sm" c="dimmed">
-      Placeholder for {title.toLowerCase()}
-    </Text>
-  );
-  return { id: `${side.toLowerCase()}-${number}`, title, content };
-}

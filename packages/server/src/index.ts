@@ -1,18 +1,18 @@
 import { createApp } from "./app.ts";
-import { openDatabase } from "./database.ts";
+import { getDatabasePath, openDatabase } from "./database.ts";
 import { getExpectedOrigin } from "./documents.ts";
 import { openForwards } from "./forwards.ts";
 import { getConfigDirectory } from "./preferences.ts";
+import { reportReady, runService } from "./service.ts";
 import { runSetPassword } from "./set-password.ts";
 import { listen } from "./tls.ts";
 
-const DATABASE_PATH = process.env.DATABASE_PATH ?? "data/develop.sqlite";
-
-const command = process.argv[2];
+const [command, action] = process.argv.slice(2);
 if (command === undefined) await serve();
+else if (command === "service") process.exit(runService(action));
 else {
   const error =
-    command === "set-password" ? await runSetPassword(DATABASE_PATH) : `There is no command "${command}"`;
+    command === "set-password" ? await runSetPassword(getDatabasePath()) : `There is no command "${command}"`;
   if (error) console.error(error);
   process.exit(error ? 1 : 0);
 }
@@ -25,11 +25,12 @@ async function serve() {
 
   // This throws if it is wrong. Otherwise, only the requests would fail.
   getExpectedOrigin();
-  const db = openDatabase(DATABASE_PATH);
+  const db = openDatabase(getDatabasePath());
   const forwards = openForwards(db);
   const app = createApp(db, forwards);
   hot.stop = listen(app, Number(process.env.PORT ?? 3000), getConfigDirectory(), {
     onListen: forwards.start,
   });
   console.log(`Listening on ${app.server?.url}`);
+  reportReady();
 }

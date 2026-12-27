@@ -31,19 +31,17 @@ test("other browsers show changes to the icons and the side panels right away", 
   workbench,
   other,
 }) => {
-  await workbench.dragIcon(["left", 0], ["right", 1]);
+  await workbench.dragIcon(["left", 0], ["right", 0], { x: 0, y: 200 });
   await page.mouse.up();
-  await expect.poll(() => names(other.workbench, "left")).toEqual(["Left view 2", "Left view 3"]);
-  await expect
-    .poll(() => names(other.workbench, "right"))
-    .toEqual(["Port Forwarding", "Worktree", "Right view 2", "Right view 3"]);
+  await expect.poll(() => names(other.workbench, "left")).toEqual([]);
+  await expect.poll(() => names(other.workbench, "right")).toEqual(["Port Forwarding", "Worktree"]);
   await expect(other.workbench.panel("Right panel")).toContainText("Worktree");
-  await expect(other.workbench.panel("Left panel")).toContainText("Placeholder for left view 2");
+  await expect(other.workbench.panel("Left panel")).toHaveCount(0);
 
-  await other.workbench.icon("Left panel", 3).click();
-  await expect(workbench.panel("Left panel")).toContainText("Placeholder for left view 3");
-  await other.workbench.icon("Left panel", 3).click();
-  await expect(workbench.panel("Left panel")).toHaveCount(0);
+  await other.workbench.icon("Right panel").click();
+  await expect(workbench.panel("Right panel")).toContainText("Port Forwarding");
+  await other.workbench.icon("Right panel").click();
+  await expect(workbench.panel("Right panel")).toHaveCount(0);
 });
 
 test("a panel that is resized or closed in one browser opens in another at the same size", async ({
@@ -60,9 +58,9 @@ test("a panel that is resized or closed in one browser opens in another at the s
   await expect.poll(() => other.workbench.size("Left panel")).toBe(300);
   await page.mouse.up();
 
-  await workbench.icon("Left panel", 1).click();
+  await workbench.icon("Left panel").click();
   await expect(other.workbench.panel("Left panel")).toHaveCount(0);
-  await other.workbench.icon("Left panel", 1).click();
+  await other.workbench.icon("Left panel").click();
   await expect.poll(() => other.workbench.size("Left panel")).toBe(300);
   await expect.poll(() => workbench.size("Left panel")).toBe(300);
 });
@@ -74,7 +72,7 @@ test("changes that two browsers make at the same time both stay", async ({ page,
   await page.mouse.move(box.x, 300);
   await page.mouse.down();
   await page.mouse.move(box.x + 20, 300, { steps: 5 });
-  await other.workbench.icon("Right panel", 1).click();
+  await other.workbench.icon("Right panel").click();
   await expect(workbench.panel("Right panel")).toHaveCount(0);
   await page.mouse.move(box.x + 40, 300, { steps: 5 });
   await page.mouse.up();
@@ -82,14 +80,12 @@ test("changes that two browsers make at the same time both stay", async ({ page,
   await expect(other.workbench.panel("Right panel")).toHaveCount(0);
   await expect(workbench.panel("Right panel")).toHaveCount(0);
 
-  await workbench.dragIcon(["left", 0], ["left", 2]);
-  await other.workbench.dragIcon(["right", 2], ["right", 0]);
+  await workbench.dragIcon(["left", 0], ["right", 0]);
+  await other.workbench.dragIcon(["right", 0], ["left", 0]);
   await Promise.all([page.mouse.up(), other.page.mouse.up()]);
   for (const viewer of [workbench, other.workbench]) {
-    await expect.poll(() => names(viewer, "left")).toEqual(["Left view 2", "Left view 3", "Worktree"]);
-    await expect
-      .poll(() => names(viewer, "right"))
-      .toEqual(["Right view 3", "Port Forwarding", "Right view 2"]);
+    await expect.poll(() => names(viewer, "left")).toEqual(["Port Forwarding"]);
+    await expect.poll(() => names(viewer, "right")).toEqual(["Worktree"]);
   }
 });
 
@@ -155,11 +151,9 @@ test("a tab that is closed in one browser while it is dragged in another stays c
 test("the layout is not in the browser", async ({ page, workbench }) => {
   await workbench.openTabs();
   await workbench.drag("Bottom panel", -40);
-  await workbench.icon("Left panel", 2).click();
+  await workbench.icon("Left panel").click();
   await workbench.drag("Right panel", -40);
-  await workbench.dragIcon(["left", 0], ["right", 0]);
-  await page.mouse.up();
-  await expect.poll(() => names(workbench, "right")).toHaveLength(4);
+  await workbench.bringOtherIcon("Right panel");
   // Only which session it shows.
   const keys = await page.evaluate(() =>
     [localStorage, sessionStorage].map((storage) => Object.keys(storage)),

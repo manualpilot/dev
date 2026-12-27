@@ -1,13 +1,34 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { migrate, openDatabase } from "./database.ts";
+import { getDatabasePath, migrate, openDatabase } from "./database.ts";
 import { MIGRATIONS } from "./migrations/index.ts";
 
 const FIRST = "CREATE TABLE a (x); INSERT INTO a VALUES (1);";
 const SECOND = "ALTER TABLE a ADD COLUMN y; INSERT INTO a VALUES (2, 2);";
+
+const { DATABASE_PATH, NODE_ENV, XDG_CONFIG_HOME } = process.env;
+
+function setEnvironment(values: Record<string, string | undefined>) {
+  for (const [name, value] of Object.entries(values)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+}
+
+afterEach(() => setEnvironment({ DATABASE_PATH, NODE_ENV, XDG_CONFIG_HOME }));
+
+test.each([
+  ["production", undefined, "/srv/config/mp-develop/develop.sqlite"],
+  [undefined, undefined, "data/develop.sqlite"],
+  ["production", "/srv/other.sqlite", "/srv/other.sqlite"],
+  [undefined, "/srv/other.sqlite", "/srv/other.sqlite"],
+])("with NODE_ENV %j and DATABASE_PATH %j, the database is %s", (mode, path, expected) => {
+  setEnvironment({ NODE_ENV: mode, DATABASE_PATH: path, XDG_CONFIG_HOME: "/srv/config" });
+  expect(getDatabasePath()).toBe(expected);
+});
 
 function rows(db: Database) {
   return db.query("SELECT * FROM a").values();

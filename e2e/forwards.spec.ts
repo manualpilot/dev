@@ -2,10 +2,10 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, test } from "./fixtures.ts";
 
-function listen(port = 0) {
+function listen(port = 0, host?: string) {
   return new Promise<Server>((resolve) => {
     const server = createServer((_, response) => response.end("hello from the session"));
-    server.listen(port, () => resolve(server));
+    server.listen({ port, host }, () => resolve(server));
   });
 }
 
@@ -24,7 +24,7 @@ test("a port can be forwarded, disabled, enabled and removed", async ({ page, wo
   await workbench.open();
   const panel = workbench.panel("Right panel");
   await panel.getByLabel("Local port").fill(String(localPort));
-  await panel.getByLabel("Public port").fill(String(publicPort));
+  await panel.getByLabel("Remote port").fill(String(publicPort));
   await page.keyboard.press("Enter");
 
   const item = panel.getByRole("listitem", { name: `Port ${localPort}` });
@@ -61,6 +61,23 @@ test("a port can be forwarded, disabled, enabled and removed", async ({ page, wo
   await expect(item).toHaveCount(0);
 });
 
+test("the public port can be the same as the local one", async ({ page, workbench }) => {
+  const local = await listen(0, "127.0.0.1");
+  const port = String(portOf(local));
+  await workbench.open();
+  const panel = workbench.panel("Right panel");
+  await panel.getByLabel("Local port").fill(port);
+  await panel.getByLabel("Remote port").fill(port);
+  await page.keyboard.press("Enter");
+  const item = panel.getByRole("listitem", { name: `Port ${port}` });
+  await expect(item.getByRole("img", { name: "Up" })).toBeVisible();
+  const opened = page.waitForEvent("popup");
+  await item.getByRole("link", { name: port }).click();
+  await expect((await opened).locator("body")).toHaveText("hello from the session");
+  await close(local);
+  await expect(item.getByRole("img", { name: "Down" })).toBeVisible();
+});
+
 test("a port of another session is refused", async ({ page, workbench }) => {
   const free = await listen();
   const publicPort = portOf(free);
@@ -69,14 +86,14 @@ test("a port of another session is refused", async ({ page, workbench }) => {
   const panel = workbench.panel("Right panel");
   const localInput = panel.getByLabel("Local port");
   await localInput.fill("1001");
-  await panel.getByLabel("Public port").fill(String(publicPort));
+  await panel.getByLabel("Remote port").fill(String(publicPort));
   await page.keyboard.press("Enter");
   await expect(panel.getByRole("listitem")).toHaveCount(1);
 
   await workbench.addSession("other");
   await expect(panel.getByRole("listitem")).toHaveCount(0);
   await localInput.fill("1001");
-  await panel.getByLabel("Public port").fill("1002");
+  await panel.getByLabel("Remote port").fill("1002");
   await page.keyboard.press("Enter");
   await expect(panel).toContainText("The session main of e2e already uses this port");
   await expect(localInput).toBeFocused();

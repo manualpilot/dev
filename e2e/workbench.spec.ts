@@ -58,23 +58,27 @@ for (const { name, size, outward, growKey } of PANELS) {
   });
 }
 
-for (const name of ["Left panel", "Right panel"] as const) {
+for (const [name, otherName] of [
+  ["Left panel", "Right panel"],
+  ["Right panel", "Left panel"],
+] as const) {
   test(`${name} shows the view whose icon is clicked`, async ({ workbench }) => {
-    await expect(workbench.panel(name)).toContainText(sideViewTitle(name, 1));
+    await workbench.bringOtherIcon(name);
+    await expect(workbench.panel(name)).toContainText(sideViewTitle(otherName));
     const size = await workbench.size(name);
 
-    await workbench.icon(name, 2).click();
-    await expect(workbench.panel(name)).toContainText(sideViewTitle(name, 2));
-    await expect(workbench.icon(name, 1)).toHaveAttribute("aria-pressed", "false");
-    await expect(workbench.icon(name, 2)).toHaveAttribute("aria-pressed", "true");
+    await workbench.icon(name).click();
+    await expect(workbench.panel(name)).toContainText(sideViewTitle(name));
+    await expect(workbench.icon(otherName)).toHaveAttribute("aria-pressed", "false");
+    await expect(workbench.icon(name)).toHaveAttribute("aria-pressed", "true");
     expect(await workbench.size(name)).toBe(size);
 
     // While the panel is closed, any icon opens it on that icon's view.
-    await workbench.icon(name, 2).click();
+    await workbench.icon(name).click();
     await expect(workbench.panel(name)).toHaveCount(0);
-    await expect(workbench.icon(name, 2)).toHaveAttribute("aria-pressed", "false");
-    await workbench.icon(name, 3).click();
-    await expect(workbench.panel(name)).toContainText(sideViewTitle(name, 3));
+    await expect(workbench.icon(name)).toHaveAttribute("aria-pressed", "false");
+    await workbench.icon(otherName).click();
+    await expect(workbench.panel(name)).toContainText(sideViewTitle(otherName));
   });
 }
 
@@ -127,14 +131,14 @@ test("tabs in the bottom panel switch its view, which it keeps while closed and 
 test("the layout survives a reload", async ({ page, workbench }) => {
   await workbench.drag("Left panel", 40);
   await expect.poll(() => workbench.size("Left panel")).toBe(300);
-  await workbench.icon("Right panel", 2).click();
+  await workbench.bringOtherIcon("Left panel");
   await workbench.closeButton("Bottom panel").click();
   await expect(workbench.panel("Bottom panel")).toBeHidden();
 
   await page.reload();
   await expect.poll(() => workbench.size("Left panel")).toBe(300);
   await expect(workbench.panel("Bottom panel")).toBeHidden();
-  await expect(workbench.panel("Right panel")).toContainText("Right view 2");
+  await expect(workbench.panel("Left panel")).toContainText("Port Forwarding");
 });
 
 test("the bars stay on the edges of the page at a fixed size with every panel closed", async ({
@@ -264,7 +268,7 @@ test("the browser's own context menu does not show anywhere", async ({ page, wor
   const elements = [
     page.getByRole("main"),
     workbench.mainTab(1),
-    workbench.icon("Left panel", 1),
+    workbench.icon("Left panel"),
     workbench.sessions().first(),
     workbench.bar("bottom"),
     page.locator("html"),

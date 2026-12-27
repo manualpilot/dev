@@ -1,8 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
+import os from "node:os";
 import { join } from "node:path";
 import { connect as connectTls } from "node:tls";
 import { treaty } from "@elysiajs/eden";
@@ -220,6 +221,66 @@ test("a port that is in use cannot be public", async () => {
   await Promise.all([used.stop(true), other.stop(true), taker.stop(true)]);
 });
 
+test("the public port can be the same as the local one, which stays free for this computer", async () => {
+  const [address] = Object.values(os.networkInterfaces())
+    .flatMap((addresses) => addresses ?? [])
+    .filter(({ family, internal }) => family === "IPv4" && !internal);
+  if (!address) throw new Error("this needs a network");
+  const port = local.port ?? 0;
+  const { data } = await api.forwards.post({ session: "session-1", localPort: port, publicPort: port });
+  expect(data).toEqual({ id: 1, localPort: port, publicPort: port, enabled: true, isLocalUp: true });
+  const url = `http://${address.address}:${port}`;
+  expect((await fetch(url)).status).toBe(401);
+  expect((await visit(url)).status).toBe(201);
+  expect((await fetch(`http://127.0.0.1:${port}`)).status).toBe(201);
+
+  // It does not send requests to itself.
+  await local.stop(true);
+  expect((await visit(url)).status).toBe(502);
+  local = serveLocal(port);
+  await until(async () => (await visit(url)).status === 201);
+
+  await api.forwards({ id: 1 }).patch({ enabled: false });
+  expect(await fetch(url).catch(() => "closed")).toBe("closed");
+  // Now the session itself has all addresses.
+  await local.stop(true);
+  local = serveLocal(port, "0.0.0.0");
+  const { error } = await api.forwards({ id: 1 }).patch({ enabled: true });
+  expect(error?.value).toEqual({ error: `Port ${port} is already in use` });
+});
+
+test("a port that is the same on both sides follows the addresses of this computer", async () => {
+  // These are local, but nothing listens on them.
+  let addresses = ["127.0.0.2"];
+  const networkInterfaces = () => ({
+    test: addresses.map((address) => ({ address, family: "IPv4", internal: false })),
+  });
+  const original = { ...os };
+  mock.module("node:os", () => ({ ...original, networkInterfaces }));
+  const port = local.port ?? 0;
+  await api.forwards.post({ session: "session-1", localPort: port, publicPort: port });
+  const isUp = (address: string) =>
+    visit(`http://${address}:${port}`).then(
+      ({ status }) => status === 201,
+      () => false,
+    );
+  expect(await isUp("127.0.0.2")).toBe(true);
+  expect(await isUp("127.0.0.3")).toBe(false);
+  const socket = openSocket(`ws://127.0.0.2:${port}/socket`, { protocols: ["test"] });
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve;
+    socket.onerror = reject;
+  });
+  addresses = ["127.0.0.3"];
+  await until(() => isUp("127.0.0.3"));
+  expect(await isUp("127.0.0.2")).toBe(false);
+  addresses = ["127.0.0.2", "127.0.0.3"];
+  await until(() => isUp("127.0.0.2"));
+  await api.forwards({ id: 1 }).delete();
+  for (const address of addresses) expect(await isUp(address)).toBe(false);
+  mock.module("node:os", () => original);
+});
+
 test("a port of another session cannot be used, also while it is disabled", async () => {
   const { id, localPort, publicPort } = await add(local.port ?? 0);
   await api.forwards({ id }).patch({ enabled: false });
@@ -250,7 +311,6 @@ test("ports that make no sense are refused", async () => {
     expect((await reject(port, free))?.value).toMatchObject({ field: "localPort" });
     expect((await reject(free, port))?.value).toMatchObject({ field: "publicPort" });
   }
-  expect((await reject(free, free))?.value).toMatchObject({ field: "publicPort" });
   expect((await reject(ownPort, free))?.value).toMatchObject({ error: "This server uses this port" });
   expect((await reject(free, ownPort))?.value).toMatchObject({ error: "This server uses this port" });
   for (const session of ["session-9", "layout", "session-1/file"])

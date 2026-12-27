@@ -42,6 +42,7 @@ export function listen(
       // A server that is stopped does not have it anymore.
       const { port } = old;
       // Bun cannot replace the certificate of a server. This one only stops listening, which frees the port at once.
+      // A client that connects in the moment until the next one listens is refused or reset.
       oldServers.add(old);
       old.stop().finally(() => oldServers.delete(old));
       app.listen({ port, tls: next });

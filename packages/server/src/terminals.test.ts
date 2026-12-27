@@ -100,13 +100,15 @@ async function findProcess(terminal: Awaited<ReturnType<typeof show>>) {
 
 test("a terminal has the login shell of the user with their profile, in the worktree of the session", async () => {
   process.env.PORT = "1234";
+  process.env.NOTIFY_SOCKET = "/run/notify";
   const terminal = await show();
   delete process.env.PORT;
+  delete process.env.NOTIFY_SOCKET;
   terminal.type("shopt -q login_shell && echo login-$FROM_PROFILE-$0; pwd\r");
   await terminal.prints("login-yes--bash");
   await terminal.prints(`${worktree}\r\n`);
   // These are about the server.
-  terminal.type('echo "[$NODE_ENV$PORT]" $TERM $SHELL; stty size\r');
+  terminal.type('echo "[$NODE_ENV$PORT$NOTIFY_SOCKET]" $TERM $SHELL; stty size\r');
   await terminal.prints("[] xterm-256color /bin/bash\r\n24 80\r\n");
 });
 

@@ -54,7 +54,12 @@ function getName(port: number) {
 }
 
 async function waitForName(port: number, name: string) {
-  for (let i = 0; i < 100 && (await getName(port)) !== name; i++) await Bun.sleep(INTERVAL);
+  // The old server resets a connection that it has not heard from yet when it stops.
+  const tryName = () =>
+    getName(port).catch((error) => {
+      if (error.code !== "ECONNRESET") throw error;
+    });
+  for (let i = 0; i < 100 && (await tryName()) !== name; i++) await Bun.sleep(INTERVAL);
   expect(await getName(port)).toBe(name);
 }
 

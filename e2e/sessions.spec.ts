@@ -93,7 +93,7 @@ test("every session has its own tabs and panel sizes, and a new one starts afres
   await expectNewSession(workbench);
   await workbench.addTab(MAIN, 1);
   await workbench.closeButton(BOTTOM).click();
-  await workbench.icon("Left panel", 1).click();
+  await workbench.icon("Left panel").click();
   await expect(workbench.panel("Left panel")).toHaveCount(0);
 
   const expectFirst = async () => {
@@ -116,13 +116,12 @@ test("every session has its own tabs and panel sizes, and a new one starts afres
   await expect(workbench.panel("Left panel")).toHaveCount(0);
 });
 
-test("the icons are in the same order in every session", async ({ page, workbench }) => {
-  await workbench.dragIcon(["left", 0], ["left", 2]);
-  await page.mouse.up();
+test("the icons are in the same order in every session", async ({ workbench }) => {
+  await workbench.bringOtherIcon("Left panel");
   await workbench.addSession("2");
   await expectCurrent(workbench, 1);
   const names = () => workbench.icons("left").evaluateAll((icons) => icons.map((icon) => icon.ariaLabel));
-  await expect.poll(names).toEqual(["Left view 2", "Left view 3", "Worktree"]);
+  await expect.poll(names).toEqual(["Port Forwarding", "Worktree"]);
 });
 
 test("the page is never empty while it switches", async ({ page, workbench }) => {

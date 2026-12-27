@@ -50,8 +50,8 @@ const COLUMNS = `id, session_id AS sessionId, local_port AS localPort, public_po
 
 /**
  * Keeps the ports that the sessions forward, and listens on the public ones that are enabled. A port that a session has
- * in one of its forwards cannot be in any other, whether or not that is enabled. Only those who are logged in to this
- * server get through.
+ * in one of its forwards cannot be in any other, whether or not that is enabled, but both ports of one can be the same.
+ * Only those who are logged in to this server get through.
  */
 export function openForwards(db: Database, checkInterval = CHECK_INTERVAL) {
   const listAll = db.query<ForwardRow, []>(`SELECT ${COLUMNS} FROM forwards ORDER BY id`);
@@ -115,7 +115,7 @@ export function openForwards(db: Database, checkInterval = CHECK_INTERVAL) {
   /** Opens the public port. Returns what went wrong, if anything. */
   const open = async (id: number, { localPort, publicPort }: Ports) => {
     try {
-      const proxy = await startProxy(publicPort, localPort, authenticate, certificate);
+      const proxy = await startProxy(publicPort, localPort, authenticate, certificate, checkInterval);
       if (isStopped) await proxy.stop();
       else proxies.set(id, proxy);
       errors.delete(id);
@@ -143,9 +143,6 @@ export function openForwards(db: Database, checkInterval = CHECK_INTERVAL) {
         return { field, error: `${name} already uses this port` };
       }
     }
-    // It would send its requests to itself once nothing else listens there.
-    if (ports.localPort === ports.publicPort)
-      return { field: "publicPort", error: "Use another port than the local one" };
   };
 
   return {

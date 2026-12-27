@@ -13,18 +13,17 @@ export const WORKSPACE = "/e2e";
 /** The password of the server. Every test is logged in from the start, unless it has another `storageState`. */
 export const PASSWORD = "correct horse";
 
-type PanelName = "Left panel" | "Right panel" | "Bottom panel";
+type SidePanelName = "Left panel" | "Right panel";
+type PanelName = SidePanelName | "Bottom panel";
 /** The parts of the page that have tabs. */
 type TabArea = "Main section" | "Bottom panel";
 type Side = "left" | "right";
 type Edge = "top" | "bottom" | Side;
 type MenuName = "File" | "Help";
 
-/** The title of one of a side panel's views, counting from 1 as they are at first. */
-export function sideViewTitle(name: "Left panel" | "Right panel", view: number) {
-  if (name === "Left panel" && view === 1) return "Worktree";
-  if (name === "Right panel" && view === 1) return "Port Forwarding";
-  return `${name.replace("panel", "view")} ${view}`;
+/** The title of the view that a side panel has at first. */
+export function sideViewTitle(name: SidePanelName) {
+  return name === "Left panel" ? "Worktree" : "Port Forwarding";
 }
 
 /** The title of one of the tabs that `addTab` opens. */
@@ -308,9 +307,9 @@ export class Workbench {
     return area === "Main section" ? this.page.getByRole("main") : this.panel(area);
   }
 
-  /** The icon for one of a side panel's views, counting from 1. */
-  icon(name: "Left panel" | "Right panel", view: number) {
-    return this.page.getByRole("button", { name: sideViewTitle(name, view), exact: true });
+  /** The icon for the view that a side panel has at first, in whichever bar it is. */
+  icon(name: SidePanelName) {
+    return this.page.getByRole("button", { name: sideViewTitle(name), exact: true });
   }
 
   /** The icons in the bar on a side, from top to bottom. */
@@ -334,15 +333,26 @@ export class Workbench {
     });
   }
 
-  /** The button that closes the panel. For a side panel, that is as long as it is on its first view. */
+  /**
+   * Drags the icon of the other side panel to the top of the bar of this one, which then has both, and shows the
+   * view that came with it.
+   */
+  async bringOtherIcon(name: SidePanelName) {
+    const [side, other] = name === "Left panel" ? (["left", "right"] as const) : (["right", "left"] as const);
+    await this.dragIcon([other, 0], [side, 0]);
+    await this.page.mouse.up();
+    await expect(this.icons(side)).toHaveCount(2);
+  }
+
+  /** The button that closes the panel. For a side panel, that is the icon of the view that it has at first. */
   closeButton(name: PanelName) {
-    if (name !== "Bottom panel") return this.icon(name, 1);
+    if (name !== "Bottom panel") return this.icon(name);
     return this.panel(name).getByRole("button", { name: "Close bottom panel" });
   }
 
-  /** The button that opens the panel. For a side panel, that is on its first view. */
+  /** The button that opens the panel. For a side panel, that is the icon of the view that it has at first. */
   openButton(name: PanelName) {
-    if (name !== "Bottom panel") return this.icon(name, 1);
+    if (name !== "Bottom panel") return this.icon(name);
     return this.page.getByRole("main").getByRole("button", { name: "Open bottom panel" });
   }
 

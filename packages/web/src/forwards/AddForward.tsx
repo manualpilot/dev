@@ -1,6 +1,7 @@
 import type { SessionDocumentName } from "@develop/server/documents";
 import type { ForwardRejection } from "@develop/server/forwards";
-import { Button, NumberInput, Stack, Text } from "@mantine/core";
+import { Button, Center, Group, NumberInput, Stack, Text } from "@mantine/core";
+import { IconArrowRight } from "@tabler/icons-react";
 import { type SubmitEvent, useRef, useState } from "react";
 import { api } from "../api.ts";
 
@@ -42,27 +43,37 @@ export function AddForward({ session }: { session: SessionDocumentName }) {
     hideControls: true,
     allowDecimal: false,
     allowNegative: false,
+    flex: 1,
+    miw: 0,
   } as const;
 
   return (
     <form onSubmit={submit}>
       <Stack gap="xs">
-        <NumberInput
-          {...inputProps}
-          ref={localRef}
-          label="Local port"
-          value={localPort}
-          onChange={setLocalPort}
-          error={errorOf("localPort")}
-        />
-        <NumberInput
-          {...inputProps}
-          ref={publicRef}
-          label="Public port"
-          value={publicPort}
-          onChange={setPublicPort}
-          error={errorOf("publicPort")}
-        />
+        <Group gap="xs" align="flex-start" wrap="nowrap">
+          <NumberInput
+            {...inputProps}
+            ref={localRef}
+            aria-label="Local port"
+            placeholder="Local"
+            value={localPort}
+            onChange={setLocalPort}
+            error={errorOf("localPort")}
+          />
+          {/* As high as the fields, as there can be an error below those. */}
+          <Center h={30}>
+            <IconArrowRight size={14} aria-hidden />
+          </Center>
+          <NumberInput
+            {...inputProps}
+            ref={publicRef}
+            aria-label="Remote port"
+            placeholder="Remote"
+            value={publicPort}
+            onChange={setPublicPort}
+            error={errorOf("publicPort")}
+          />
+        </Group>
         <Button type="submit" size="xs" loading={saving}>
           Forward port
         </Button>

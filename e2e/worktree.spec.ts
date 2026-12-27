@@ -170,9 +170,9 @@ test("directories stay open after another view, a reload and in another window",
 }) => {
   await row(workbench, "src").click();
   await expect(rows(workbench)).toHaveText(WITH_SRC);
-  await workbench.icon(PANEL, 2).click();
+  await workbench.bringOtherIcon(PANEL);
   await expect(rows(workbench)).toHaveCount(0);
-  await workbench.icon(PANEL, 1).click();
+  await workbench.icon(PANEL).click();
   await expect(rows(workbench)).toHaveText(WITH_SRC);
   await page.reload();
   await expect(rows(workbench)).toHaveText(WITH_SRC);

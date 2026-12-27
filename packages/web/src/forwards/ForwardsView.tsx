@@ -7,13 +7,14 @@ import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { AddForward } from "./AddForward.tsx";
 import "./ForwardsView.css";
 
+const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
+
 /** The ports that the session makes public, and a form to add one. They are the same in every browser. */
 export function ForwardsView() {
   const { name, forwards } = useCurrentSession();
   if (!forwards) return null;
   return (
     <Stack gap="sm">
-      <AddForward session={name} />
       {forwards.length > 0 && (
         <ul className="forwards" aria-label="Forwarded ports">
           {forwards.map((forward) => (
@@ -21,6 +22,7 @@ export function ForwardsView() {
           ))}
         </ul>
       )}
+      <AddForward session={name} />
     </Stack>
   );
 }
@@ -58,7 +60,7 @@ function ForwardItem({ forward }: { forward: Forward }) {
           <Text size="sm">{localPort}</Text>
           <IconArrowRight size={14} aria-hidden />
           {enabled && !forward.error ? (
-            <Anchor size="sm" href={toPublicUrl(publicPort)} target="_blank" rel="noreferrer">
+            <Anchor size="sm" href={toPublicUrl(forward)} target="_blank" rel="noreferrer">
               {publicPort}
             </Anchor>
           ) : (
@@ -88,7 +90,9 @@ function ForwardItem({ forward }: { forward: Forward }) {
 }
 
 /** The server listens on the public ports in the same way as on its own. */
-function toPublicUrl(port: number) {
+function toPublicUrl({ localPort, publicPort }: Forward) {
   const { protocol, hostname } = window.location;
-  return `${protocol}//${hostname}:${port}`;
+  // If both ports are the same, this leads straight to what listens there, without the TLS of the server.
+  const isDirect = localPort === publicPort && LOCAL_HOSTS.includes(hostname);
+  return `${isDirect ? "http:" : protocol}//${hostname}:${publicPort}`;
 }
