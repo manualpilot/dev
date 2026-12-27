@@ -6,6 +6,7 @@ import { Elysia, t } from "elysia";
 import { type Doc, encodeStateAsUpdate } from "yjs";
 import { isDirectory } from "./directories.ts";
 import { type Files, watchFiles } from "./files.ts";
+import type { Forward, openForwards } from "./forwards.ts";
 import { OPEN_DIRECTORIES } from "./open-directories.ts";
 import { createQueue } from "./queue.ts";
 import { type FileStatus, isWorktreePath, openFile, type StoredFile } from "./shared-file.ts";
@@ -27,6 +28,8 @@ export interface SessionStatus {
   files: Files;
   /** The paths of the files with text that is not on the disk yet. */
   unsaved: readonly string[];
+  /** The ports that it makes public. */
+  forwards: readonly Forward[];
 }
 
 /**
@@ -41,6 +44,7 @@ export interface SessionStatus {
  */
 export function openDocuments(
   db: Database,
+  forwards: ReturnType<typeof openForwards>,
   onTabClose: (session: SessionDocumentName, viewId: string) => void,
 ) {
   const load = db.query<{ state: Uint8Array }, [{ name: string }]>(
@@ -86,6 +90,7 @@ export function openDocuments(
 
   /** For the documents of the sessions that are open. */
   const watchers = new WeakMap<Doc, ReturnType<typeof watchFiles>>();
+  const forwardWatchers = new WeakMap<Doc, ReturnType<typeof forwards.watch>>();
   /** For the documents of the files that are open. */
   const openFiles = new WeakMap<Doc, Awaited<ReturnType<typeof openFile>>>();
   const toMessage = (content: Partial<SessionStatus> | FileStatus) => JSON.stringify(content);
@@ -152,6 +157,10 @@ export function openDocuments(
         document.broadcastStateless(toMessage({ files })),
       );
       watchers.set(document, watcher);
+      const forwardWatcher = forwards.watch(id, (forwards) =>
+        document.broadcastStateless(toMessage({ forwards })),
+      );
+      forwardWatchers.set(document, forwardWatcher);
       document.getMap(TABS).observe(({ changes }) => {
         for (const [viewId, { action }] of changes.keys) {
           if (action === "delete") onTabClose(`session-${id}`, viewId);
@@ -159,6 +168,7 @@ export function openDocuments(
       });
       // That is once no window has it open anymore.
       document.on("destroy", watcher.stop);
+      document.on("destroy", forwardWatcher.stop);
     },
     onStateless: async ({ document, payload }) => {
       if (payload === "save") await openFiles.get(document)?.save();
@@ -180,7 +190,11 @@ export function openDocuments(
       const { document } = connection;
       const content = isFile
         ? openFiles.get(document)?.status()
-        : { files: watchers.get(document)?.current(), unsaved: listUnsaved(documentName) };
+        : {
+            files: watchers.get(document)?.current(),
+            unsaved: listUnsaved(documentName),
+            forwards: forwardWatchers.get(document)?.current(),
+          };
       // What is not there yet, it gets with the others.
       if (content !== undefined) connection.sendStateless(toMessage(content));
     },
@@ -426,7 +440,7 @@ export function announceChange(documents: Hocuspocus) {
 }
 
 /** Finds which session a document is for, and the path of the file in its worktree, if it is for one. */
-function parseSessionName(documentName: string) {
+export function parseSessionName(documentName: string) {
   const [, id, path] = /^session-([1-9]\d*)(?:\/(.+))?$/s.exec(documentName) ?? [];
   return id === undefined ? undefined : { id: Number(id), path };
 }

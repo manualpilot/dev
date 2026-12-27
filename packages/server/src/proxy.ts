@@ -1,0 +1,242 @@
+import {
+  createServer,
+  type IncomingHttpHeaders,
+  type IncomingMessage,
+  request,
+  STATUS_CODES,
+} from "node:http";
+import { createServer as createTlsServer, type Server as TlsServer } from "node:https";
+import { connect } from "node:net";
+import type { Duplex } from "node:stream";
+import { type Auth, LOGIN_COOKIE } from "./auth.ts";
+
+export interface Certificate {
+  cert: string;
+  key: string;
+}
+
+export type PortProxy = Awaited<ReturnType<typeof startProxy>>;
+
+/** In milliseconds. */
+const CONNECT_TIMEOUT = 1000;
+
+/** These are about one connection, and not about what goes through it. Node takes care of "transfer-encoding". */
+const CONNECTION_HEADERS = ["connection", "keep-alive", "proxy-connection", "te", "trailer", "upgrade"];
+
+/** A server can listen on only one of these. */
+const LOCAL_ADDRESSES = ["127.0.0.1", "::1"];
+
+/** Finds the address of this computer on which something listens on a port, if there is one. */
+export async function findLocalAddress(port: number) {
+  for (const address of LOCAL_ADDRESSES) if (await canConnect(address, port)) return address;
+}
+
+/**
+ * Listens on a public port, and passes the HTTP requests and WebSockets that come in on to a local one, if they have
+ * the login of this server. With a certificate, the public side is over TLS. Throws if it cannot listen.
+ */
+export async function startProxy(
+  publicPort: number,
+  localPort: number,
+  authenticate: Auth["authenticate"],
+  certificate?: Certificate,
+) {
+  /** The connections of WebSockets, which the server does not keep track of. */
+  const sockets = new Set<Duplex>();
+  let address: string | undefined;
+
+  /** Starts a request to the local port, for one that came in. */
+  const pass = async (incoming: IncomingMessage, headers: IncomingHttpHeaders) => {
+    address ??= await findLocalAddress(localPort);
+    const outgoing = request({
+      host: address ?? LOCAL_ADDRESSES[0],
+      port: localPort,
+      method: incoming.method,
+      path: incoming.url,
+      headers,
+    });
+    outgoing.on("error", () => {
+      // What listens there next can have the other address.
+      address = undefined;
+    });
+    return outgoing;
+  };
+
+  /** Finds the login that a request comes with, if it has one. */
+  const findLogin = ({ headers: { cookie, upgrade } }: IncomingMessage) =>
+    authenticate({ headers: new Headers({ ...(cookie && { cookie }), ...(upgrade && { upgrade }) }) });
+
+  const server = certificate ? createTlsServer(certificate) : createServer();
+  // In milliseconds. Otherwise an upload that takes longer than five minutes is cut off.
+  server.requestTimeout = 0;
+
+  server.on("request", async (incoming, response) => {
+    // Without these, a connection that breaks would stop the whole server.
+    incoming.on("error", () => {});
+    response.on("error", () => {});
+    const login = findLogin(incoming);
+    if (!login) {
+      // The rest of the request is not read.
+      response.writeHead(401, {
+        "Content-Type": "text/plain",
+        "Cache-Control": "no-store",
+        Connection: "close",
+      });
+      return void response.end(STATUS_CODES[401]);
+    }
+    const outgoing = await pass(incoming, toLocalHeaders(incoming, certificate !== undefined));
+    const fail = () => {
+      if (response.headersSent) return void response.destroy();
+      response.writeHead(502, { "Content-Type": "text/plain" }).end(STATUS_CODES[502]);
+    };
+    outgoing.on("error", fail);
+    outgoing.on("response", (answer) => {
+      answer.on("error", fail);
+      const headers = toPublicHeaders(answer);
+      if (login.cookie) headers.push(["Set-Cookie", login.cookie]);
+      response.writeHead(answer.statusCode ?? 502, answer.statusMessage, headers.flat());
+      // The first part of the body can take a while.
+      response.flushHeaders();
+      answer.pipe(response);
+    });
+    response.on("close", () => outgoing.destroy());
+    if (response.destroyed) outgoing.destroy();
+    else incoming.pipe(outgoing);
+  });
+
+  server.on("upgrade", async (incoming: IncomingMessage, socket: Duplex, head: Buffer) => {
+    const track = (stream: Duplex) => {
+      sockets.add(stream);
+      stream.on("error", () => stream.destroy());
+      stream.on("close", () => sockets.delete(stream));
+    };
+    track(socket);
+    /** For when there is no WebSocket after all. The body does not matter, as browsers do not show it. */
+    const refuse = (status: number) =>
+      socket.end(
+        toHead(status, [
+          ["Connection", "close"],
+          ["Content-Length", "0"],
+        ]),
+      );
+    if (!findLogin(incoming)) return void refuse(401);
+    const { upgrade } = incoming.headers;
+    const headers = {
+      ...toLocalHeaders(incoming, certificate !== undefined),
+      connection: "Upgrade",
+      upgrade,
+    };
+    const outgoing = await pass(incoming, headers);
+    outgoing.on("error", () => refuse(502));
+    outgoing.on("response", (answer) => {
+      answer.on("error", () => {});
+      answer.resume();
+      refuse(answer.statusCode ?? 502);
+    });
+    outgoing.on("upgrade", (answer, local: Duplex, localHead: Buffer) => {
+      track(local);
+      socket.on("close", () => local.destroy());
+      local.on("close", () => socket.destroy());
+      if (socket.destroyed) return void local.destroy();
+      const answerHeaders = toPublicHeaders(answer);
+      answerHeaders.push(["Connection", "Upgrade"], ["Upgrade", answer.headers.upgrade ?? ""]);
+      socket.write(toHead(101, answerHeaders));
+      if (localHead?.length) socket.write(localHead);
+      if (head?.length) local.write(head);
+      local.pipe(socket);
+      socket.pipe(local);
+    });
+    socket.on("close", () => outgoing.destroy());
+    outgoing.end();
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(publicPort, () => {
+      server.off("error", reject);
+      server.on("error", (error) => console.error(error));
+      resolve();
+    });
+  });
+
+  return {
+    /** New connections get the new certificate, and the open ones stay. */
+    renew: (next: Certificate) => {
+      if (certificate) (server as TlsServer).setSecureContext(next);
+    },
+    /** Frees the port, and closes all connections. */
+    stop: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+        for (const socket of sockets) socket.destroy();
+      }),
+  };
+}
+
+function canConnect(host: string, port: number) {
+  return new Promise<boolean>((resolve) => {
+    const socket = connect({ host, port });
+    const finish = (connected: boolean) => {
+      clearTimeout(timeout);
+      socket.destroy();
+      resolve(connected);
+    };
+    const timeout = setTimeout(finish, CONNECT_TIMEOUT, false);
+    socket.on("connect", () => finish(true));
+    socket.on("error", () => finish(false));
+  });
+}
+
+/** The names of the headers that go no further than the connection that they came with. */
+function listConnectionHeaders({ connection }: IncomingHttpHeaders) {
+  const others = connection?.split(",").map((name) => name.trim().toLowerCase()) ?? [];
+  return new Set([...CONNECTION_HEADERS, ...others]);
+}
+
+function toLocalHeaders({ headers, socket }: IncomingMessage, isSecure: boolean): IncomingHttpHeaders {
+  const dropped = listConnectionHeaders(headers);
+  const kept = Object.fromEntries(Object.entries(headers).filter(([name]) => !dropped.has(name)));
+  // Browsers send the login to every port of the host, and it is not for what listens there.
+  const cookie = headers.cookie
+    ?.split(";")
+    .filter((pair) => !isLoginCookie(pair))
+    .join(";")
+    .trim();
+  if (cookie) kept.cookie = cookie;
+  else delete kept.cookie;
+
+  // Without a proxy in front of this one, anyone could have put anything there.
+  const isTrusted = process.env.TRUST_PROXY === "true";
+  const before = isTrusted ? headers["x-forwarded-for"] : undefined;
+  delete kept.forwarded;
+  return {
+    ...kept,
+    "x-forwarded-for": [before, socket.remoteAddress].filter(Boolean).join(", "),
+    "x-forwarded-host": (isTrusted && headers["x-forwarded-host"]) || headers.host,
+    "x-forwarded-proto": (isTrusted && headers["x-forwarded-proto"]) || (isSecure ? "https" : "http"),
+  };
+}
+
+/** The headers of an answer. There can be more than one with the same name. */
+function toPublicHeaders({ headers, rawHeaders }: IncomingMessage) {
+  const dropped = listConnectionHeaders(headers);
+  const kept: [string, string][] = [];
+  for (let i = 0; i < rawHeaders.length; i += 2) {
+    const [name = "", value = ""] = rawHeaders.slice(i, i + 2);
+    const key = name.toLowerCase();
+    // One with the name of the login would take its place in the browser.
+    if (!dropped.has(key) && !(key === "set-cookie" && isLoginCookie(value))) kept.push([name, value]);
+  }
+  return kept;
+}
+
+/** Whether a cookie, as in "name=value", is the one of the login. */
+function isLoginCookie(pair: string) {
+  return pair.split("=", 1)[0]?.trim() === LOGIN_COOKIE;
+}
+
+function toHead(status: number, headers: readonly [string, string][]) {
+  const lines = headers.map(([name, value]) => `${name}: ${value}\r\n`);
+  return `HTTP/1.1 ${status} ${STATUS_CODES[status] ?? ""}\r\n${lines.join("")}\r\n`;
+}

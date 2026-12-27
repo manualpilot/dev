@@ -2,6 +2,7 @@ import workspaces from "./0001_workspaces.sql" with { type: "text" };
 import git from "./0002_git.sql" with { type: "text" };
 import files from "./0003_files.sql" with { type: "text" };
 import auth from "./0004_auth.sql" with { type: "text" };
+import forwards from "./0005_forwards.sql" with { type: "text" };
 
 /** Every change to the schema, in order. AGENTS.md says when to edit the last one and when to add one. */
-export const MIGRATIONS: readonly string[] = [workspaces, git, files, auth];
+export const MIGRATIONS: readonly string[] = [workspaces, git, files, auth, forwards];

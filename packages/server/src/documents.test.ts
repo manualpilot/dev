@@ -179,7 +179,7 @@ test("every browser with a session open gets the files in its worktree, now and 
     { name: "src", path: "src/" },
     { name: "a", path: "a" },
   ];
-  expect(JSON.parse(messages[0] ?? "")).toEqual({ files: [src, a], unsaved: [] });
+  expect(JSON.parse(messages[0] ?? "")).toEqual({ files: [src, a], unsaved: [], forwards: [] });
 
   // A directory that opens in one browser is open in all of them.
   writeFileSync(join(worktree, "src/b"), "");

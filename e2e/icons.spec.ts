@@ -213,7 +213,7 @@ test("the other icons make way during a drag, in the bar that the pointer is nea
   await expect.poll(() => tops("right")).toEqual(rest);
   await page.mouse.up();
   await expectIcons(workbench, "left", ["Worktree", "Left view 2", "Left view 3"]);
-  await expectIcons(workbench, "right", ["Right view 1", "Right view 2", "Right view 3"]);
+  await expectIcons(workbench, "right", ["Port Forwarding", "Right view 2", "Right view 3"]);
 });
 
 test("no tooltip shows during a drag", async ({ page, workbench }) => {
@@ -268,7 +268,7 @@ test.describe("icons that are in the layout already", () => {
       worktree: { side: "right", position: 0.5 },
     });
     await expectIcons(workbench, "left", ["Right view 2", "Left view 2", "Left view 3"]);
-    await expectIcons(workbench, "right", ["Right view 1", "Worktree", "Right view 3"]);
+    await expectIcons(workbench, "right", ["Port Forwarding", "Worktree", "Right view 3"]);
     // The view that the left panel showed is on the other side.
     await expect(workbench.panel("Left panel")).toContainText("Placeholder for right view 2");
   });
@@ -281,14 +281,14 @@ test.describe("icons that are in the layout already", () => {
     await placeIcons(server, {
       worktree: { side: "left", position: 1 },
       "left-2": { side: "left", position: 1 },
-      "right-1": { side: "left", position: 1 },
+      forwards: { side: "left", position: 1 },
     });
-    await expectIcons(workbench, "left", ["Worktree", "Left view 2", "Right view 1", "Left view 3"]);
+    await expectIcons(workbench, "left", ["Worktree", "Left view 2", "Port Forwarding", "Left view 3"]);
     await workbench.dragIcon(["left", 3], ["left", 1]);
     await page.mouse.up();
-    await expectIcons(workbench, "left", ["Worktree", "Left view 3", "Left view 2", "Right view 1"]);
+    await expectIcons(workbench, "left", ["Worktree", "Left view 3", "Left view 2", "Port Forwarding"]);
     await workbench.dragIcon(["left", 0], ["left", 2]);
     await page.mouse.up();
-    await expectIcons(workbench, "left", ["Left view 3", "Left view 2", "Worktree", "Right view 1"]);
+    await expectIcons(workbench, "left", ["Left view 3", "Left view 2", "Worktree", "Port Forwarding"]);
   });
 });

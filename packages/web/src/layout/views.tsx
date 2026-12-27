@@ -1,8 +1,9 @@
 import { Text } from "@mantine/core";
-import { type Icon, IconCircle, IconListTree, IconSquare, IconTriangle } from "@tabler/icons-react";
+import { type Icon, IconCircle, IconListTree, IconTriangle, IconWorldShare } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { FileView } from "../files/FileView.tsx";
 import { toFilePath } from "../files/file-views.ts";
+import { ForwardsView } from "../forwards/ForwardsView.tsx";
 import { TerminalView } from "../terminal/TerminalView.tsx";
 import { WorktreeView } from "../worktree/WorktreeView.tsx";
 
@@ -56,7 +57,7 @@ export const SIDE_VIEWS: Record<Side, readonly IconView[]> = {
     { ...panelPlaceholder("Left", "3"), icon: IconTriangle },
   ],
   right: [
-    { ...panelPlaceholder("Right", "1"), icon: IconSquare },
+    { id: "forwards", title: "Port Forwarding", content: <ForwardsView />, icon: IconWorldShare },
     { ...panelPlaceholder("Right", "2"), icon: IconCircle },
     { ...panelPlaceholder("Right", "3"), icon: IconTriangle },
   ],

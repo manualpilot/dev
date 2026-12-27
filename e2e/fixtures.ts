@@ -23,6 +23,7 @@ type MenuName = "File" | "Help";
 /** The title of one of a side panel's views, counting from 1 as they are at first. */
 export function sideViewTitle(name: "Left panel" | "Right panel", view: number) {
   if (name === "Left panel" && view === 1) return "Worktree";
+  if (name === "Right panel" && view === 1) return "Port Forwarding";
   return `${name.replace("panel", "view")} ${view}`;
 }
 

@@ -1,6 +1,7 @@
 import { createApp } from "./app.ts";
 import { openDatabase } from "./database.ts";
 import { getExpectedOrigin } from "./documents.ts";
+import { openForwards } from "./forwards.ts";
 import { getConfigDirectory } from "./preferences.ts";
 import { runSetPassword } from "./set-password.ts";
 import { listen } from "./tls.ts";
@@ -24,7 +25,11 @@ async function serve() {
 
   // This throws if it is wrong. Otherwise, only the requests would fail.
   getExpectedOrigin();
-  const app = createApp(openDatabase(DATABASE_PATH));
-  hot.stop = listen(app, Number(process.env.PORT ?? 3000), getConfigDirectory());
+  const db = openDatabase(DATABASE_PATH);
+  const forwards = openForwards(db);
+  const app = createApp(db, forwards);
+  hot.stop = listen(app, Number(process.env.PORT ?? 3000), getConfigDirectory(), {
+    onListen: forwards.start,
+  });
   console.log(`Listening on ${app.server?.url}`);
 }

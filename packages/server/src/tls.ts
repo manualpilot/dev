@@ -1,23 +1,37 @@
 import { readFileSync, unwatchFile, watchFile } from "node:fs";
 import { join } from "node:path";
 import { createSecureContext } from "node:tls";
-import type { createApp } from "./app.ts";
+import type { AnyElysia } from "elysia";
+import type { Certificate } from "./proxy.ts";
 
 /** In milliseconds. */
 const WATCH_INTERVAL = 5000;
 
-type App = Pick<ReturnType<typeof createApp>, "listen" | "server" | "stop">;
+interface ListenOptions {
+  /** In milliseconds. */
+  watchInterval?: number;
+  /** Called with the port when the server listens, and again each time that it has a new certificate. */
+  onListen?: (port: number, certificate?: Certificate) => void;
+}
+
+type App = Pick<AnyElysia, "listen" | "server" | "stop">;
 
 /**
  * Starts the server, over TLS if the directory has a cert.pem and a key.pem. When these are renewed, new connections
  * get the new certificate, and the open ones stay. Returns a function that stops all of it.
  */
-export function listen(app: App, port: number, directory: string, watchInterval = WATCH_INTERVAL) {
+export function listen(
+  app: App,
+  port: number,
+  directory: string,
+  { watchInterval = WATCH_INTERVAL, onListen }: ListenOptions = {},
+) {
   const paths = { cert: join(directory, "cert.pem"), key: join(directory, "key.pem") };
   /** Those from before a renewal, for as long as they have connections. */
   const oldServers = new Set<NonNullable<App["server"]>>();
   let current = readCertificate(paths);
   app.listen({ port, tls: current });
+  onListen?.(app.server?.port ?? port, current);
 
   const renew = () => {
     try {
@@ -32,6 +46,7 @@ export function listen(app: App, port: number, directory: string, watchInterval 
       old.stop().finally(() => oldServers.delete(old));
       app.listen({ port, tls: next });
       current = next;
+      onListen?.(app.server?.port ?? 0, next);
       console.log("Loaded the new TLS certificate");
     } catch (error) {
       // One of the files may be written before the other. The next change tries again.

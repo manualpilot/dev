@@ -9,6 +9,7 @@
     "./file-order": "./src/file-order.ts",
     "./file-text": "./src/file-text.ts",
     "./files": "./src/files.ts",
+    "./forwards": "./src/forwards.ts",
     "./git": "./src/git.ts",
     "./icons": "./src/icons.ts",
     "./licenses": "./src/licenses.ts",

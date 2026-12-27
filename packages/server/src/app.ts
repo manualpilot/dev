@@ -6,6 +6,7 @@ import { Elysia } from "elysia";
 import { createApi } from "./api.ts";
 import { createAuthApi, getAddress, openAuth } from "./auth.ts";
 import { EDITOR_ROUTES } from "./editor-routes.ts";
+import { openForwards } from "./forwards.ts";
 
 /** In bytes. The text of a file can come and go as a whole, with all that was ever changed in it. */
 const MAX_MESSAGE_SIZE = 64 * 1024 * 1024;
@@ -15,7 +16,7 @@ export const WEBSOCKET_LIMITS = { maxPayloadLength: MAX_MESSAGE_SIZE, backpressu
  * The whole server: the API under /api, the web app at the root path and at that of each workspace, and the files that
  * its editor loads. Without a login, the API is closed, and a page to log in takes the place of the web app.
  */
-export function createApp(db: Database) {
+export function createApp(db: Database, forwards = openForwards(db)) {
   const auth = openAuth(db);
   // Bun only makes the scripts and styles of a page available if that has a route, and a route cannot pick one of two
   // pages. So these have routes that nobody else knows, and the real ones answer with what is there.
@@ -53,7 +54,7 @@ export function createApp(db: Database) {
     },
   })
     .use(createAuthApi(auth))
-    .use(createApi(db));
+    .use(createApi(db, forwards));
 }
 
 /** Reads the HTML of a page. In development, only the server itself can make it. */

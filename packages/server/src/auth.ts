@@ -12,7 +12,7 @@ const MAX_FAILURES = 3;
 export const MAX_PASSWORD_LENGTH = 1024;
 
 /** The prefix makes browsers refuse one that is not secure, or that is from another host. */
-const COOKIE = "__Host-develop-login";
+export const LOGIN_COOKIE = "__Host-develop-login";
 const LOGIN_PATH = "/api/login";
 
 export type Auth = ReturnType<typeof openAuth>;
@@ -87,8 +87,8 @@ export function openAuth(db: Database) {
         return createCookie(token);
       }),
     /** Finds the login that a request comes with. If that was due to be renewed, this has the cookie to answer with. */
-    authenticate: ({ headers }: Request): { cookie?: string } | undefined => {
-      const token = new Bun.CookieMap(headers.get("cookie") ?? "").get(COOKIE);
+    authenticate: ({ headers }: Pick<Request, "headers">): { cookie?: string } | undefined => {
+      const token = new Bun.CookieMap(headers.get("cookie") ?? "").get(LOGIN_COOKIE);
       if (!token) return;
       const hash = hashToken(token);
       const now = Date.now();
@@ -169,7 +169,7 @@ function hashToken(token: string) {
 }
 
 function createCookie(token: string) {
-  return new Bun.Cookie(COOKIE, token, {
+  return new Bun.Cookie(LOGIN_COOKIE, token, {
     path: "/",
     maxAge: LOGIN_LIFETIME / 1000,
     secure: true,

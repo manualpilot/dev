@@ -1,5 +1,6 @@
 import type { SessionDocumentName, SessionStatus } from "@develop/server/documents";
 import type { Files } from "@develop/server/files";
+import type { Forward } from "@develop/server/forwards";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 import type { Doc } from "yjs";
 
@@ -13,6 +14,8 @@ interface CurrentSession {
   files: Files | undefined;
   /** The paths of the files with text that is not on the disk yet. */
   unsaved: readonly string[];
+  /** The ports that it makes public. They are undefined until the server has sent them. */
+  forwards: readonly Forward[] | undefined;
 }
 
 const NONE: readonly string[] = [];
@@ -34,7 +37,10 @@ interface CurrentSessionProviderProps {
 }
 
 export function CurrentSessionProvider({ name, doc, status, children }: CurrentSessionProviderProps) {
-  const { files, unsaved = NONE } = status;
-  const session = useMemo(() => ({ name, doc, files, unsaved }), [name, doc, files, unsaved]);
+  const { files, unsaved = NONE, forwards } = status;
+  const session = useMemo(
+    () => ({ name, doc, files, unsaved, forwards }),
+    [name, doc, files, unsaved, forwards],
+  );
   return <CurrentSessionContext value={session}>{children}</CurrentSessionContext>;
 }

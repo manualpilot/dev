@@ -1,0 +1,77 @@
+import type { SessionDocumentName } from "@develop/server/documents";
+import type { ForwardRejection } from "@develop/server/forwards";
+import { Button, NumberInput, Stack, Text } from "@mantine/core";
+import { type SubmitEvent, useRef, useState } from "react";
+import { api } from "../api.ts";
+
+/** The form to forward a port. The server checks what is filled in. */
+export function AddForward({ session }: { session: SessionDocumentName }) {
+  // A field that is empty has "".
+  const [localPort, setLocalPort] = useState<number | string>("");
+  const [publicPort, setPublicPort] = useState<number | string>("");
+  const [rejection, setRejection] = useState<ForwardRejection | "failed">();
+  const [saving, setSaving] = useState(false);
+  const localRef = useRef<HTMLInputElement>(null);
+  const publicRef = useRef<HTMLInputElement>(null);
+
+  const submit = async (event: SubmitEvent) => {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    const ports = { localPort: Number(localPort), publicPort: Number(publicPort) };
+    const { error } = await api.forwards.post({ session, ...ports });
+    setSaving(false);
+    if (!error) {
+      setLocalPort("");
+      setPublicPort("");
+      setRejection(undefined);
+      localRef.current?.focus();
+    } else if (error.status === 409) {
+      setRejection(error.value);
+      (error.value.field === "localPort" ? localRef : publicRef).current?.focus();
+    } else {
+      setRejection("failed");
+    }
+  };
+
+  const errorOf = (field: ForwardRejection["field"]) =>
+    rejection !== "failed" && rejection?.field === field && rejection.error;
+  const inputProps = {
+    size: "xs",
+    autoComplete: "off",
+    hideControls: true,
+    allowDecimal: false,
+    allowNegative: false,
+  } as const;
+
+  return (
+    <form onSubmit={submit}>
+      <Stack gap="xs">
+        <NumberInput
+          {...inputProps}
+          ref={localRef}
+          label="Local port"
+          value={localPort}
+          onChange={setLocalPort}
+          error={errorOf("localPort")}
+        />
+        <NumberInput
+          {...inputProps}
+          ref={publicRef}
+          label="Public port"
+          value={publicPort}
+          onChange={setPublicPort}
+          error={errorOf("publicPort")}
+        />
+        <Button type="submit" size="xs" loading={saving}>
+          Forward port
+        </Button>
+        {rejection === "failed" && (
+          <Text size="xs" c="red" role="alert">
+            The server could not forward this port
+          </Text>
+        )}
+      </Stack>
+    </form>
+  );
+}

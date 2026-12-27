@@ -4,6 +4,7 @@ import type { Hocuspocus } from "@hocuspocus/server";
 import { Elysia, t } from "elysia";
 import { expandHome, findPathError } from "./directories.ts";
 import { announceChange, countWindows } from "./documents.ts";
+import type { openForwards } from "./forwards.ts";
 import { type BranchRejection, openRepository, openWorktree } from "./git.ts";
 import type { openPreferences } from "./preferences.ts";
 import type { openTerminals } from "./terminals.ts";
@@ -138,6 +139,7 @@ export function createSessionsApi(
   sessions: ReturnType<typeof querySessions>,
   documents: Hocuspocus,
   terminals: ReturnType<typeof openTerminals>,
+  forwards: ReturnType<typeof openForwards>,
 ) {
   return (
     new Elysia({ prefix: "/workspaces/:name/sessions" })
@@ -185,6 +187,7 @@ export function createSessionsApi(
           if (!left) return status(404, { error: "Not found" });
           if ("error" in left) return status(409, { error: left.error });
           terminals.prune();
+          await forwards.prune();
           announceChange(documents);
           return left;
         },

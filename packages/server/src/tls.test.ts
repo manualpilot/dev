@@ -38,7 +38,7 @@ function install(name: string, file: "cert" | "key") {
 function start() {
   const db = openDatabase(":memory:");
   const app = createApp(db);
-  stop = listen(app, 0, directory, INTERVAL);
+  stop = listen(app, 0, directory, { watchInterval: INTERVAL });
   return { app, db, port: app.server?.port ?? 0 };
 }
 

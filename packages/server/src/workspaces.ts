@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { resolve } from "node:path";
 import { Elysia, t } from "elysia";
 import { expandHome, findPathError } from "./directories.ts";
+import type { openForwards } from "./forwards.ts";
 import { findSameRepository, listBranches, openRepository } from "./git.ts";
 import type { querySessions, Sessions } from "./sessions.ts";
 import type { openTerminals } from "./terminals.ts";
@@ -29,6 +30,7 @@ export function createWorkspacesApi(
   db: Database,
   sessions: ReturnType<typeof querySessions>,
   terminals: ReturnType<typeof openTerminals>,
+  forwards: ReturnType<typeof openForwards>,
 ) {
   const list = db.query<Workspace, []>(
     "SELECT name, directory FROM workspaces ORDER BY last_opened_at DESC, id DESC",
@@ -108,9 +110,10 @@ export function createWorkspacesApi(
         return listBranches(workspace.directory);
       })
       // Its sessions go with it, but the directory itself is left alone.
-      .delete("/:name", ({ params: { name }, status }) => {
+      .delete("/:name", async ({ params: { name }, status }) => {
         const removed = remove.get({ name });
         terminals.prune();
+        await forwards.prune();
         return removed ?? status(404, { error: "Not found" });
       })
   );
