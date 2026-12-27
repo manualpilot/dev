@@ -28,7 +28,8 @@ export interface TabAreas {
   placeFile: (id: string, path: string) => void;
   /** For when a file or directory has another path now. The tabs of the files in it stay where they are. */
   moveFiles: (from: string, to: string) => void;
-  close: (id: string) => void;
+  /** Closes one or more tabs, in any area. */
+  close: (...ids: string[]) => void;
   /** Closes the tab of a file, or those of all files in a directory. */
   closeFiles: (place: string) => void;
   /**

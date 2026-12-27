@@ -1,9 +1,10 @@
-import { ActionIcon, CloseButton, Splitter, Tooltip } from "@mantine/core";
+import { ActionIcon, CloseButton, Loader, Splitter, Tooltip } from "@mantine/core";
 import type { SplitterPaneSize } from "@mantine/hooks";
 import { IconLayoutBottombar } from "@tabler/icons-react";
 import { type ReactNode, useRef } from "react";
 import { flushSync } from "react-dom";
 import type { Doc } from "yjs";
+import { AppLoaded } from "../AppLoaded.tsx";
 import { ConnectionWarning } from "../ConnectionWarning.tsx";
 import { CurrentSessionProvider } from "../sessions/CurrentSession.tsx";
 import { SessionBar } from "../sessions/SessionBar.tsx";
@@ -50,7 +51,7 @@ const splitterProps = {
  *
  * The top bar has the sessions of the workspace, each with its own tabs and panels. The order of the icons is the
  * same in all of them. The server keeps all this, and it is the same in every browser. Nothing shows until the
- * server has sent it.
+ * server has sent it. While it switches to another session, the one before stays, behind a loader.
  */
 export function Workbench({ children }: { children: ReactNode }) {
   const sessions = useSessions();
@@ -61,6 +62,7 @@ export function Workbench({ children }: { children: ReactNode }) {
 
   return (
     <div className="workbench">
+      <AppLoaded />
       <header className="workbench-header">
         <TopMenu />
         <SessionBar {...sessions} />
@@ -79,6 +81,11 @@ export function Workbench({ children }: { children: ReactNode }) {
           </Middle>
         </TabAreasProvider>
       </CurrentSessionProvider>
+      {!session.live && (
+        <div className="workbench-loading" role="status" aria-label="Loading session">
+          <Loader />
+        </div>
+      )}
 
       <footer className="workbench-footer" />
       <ConnectionWarning connected={layout.connected && session.connected} />

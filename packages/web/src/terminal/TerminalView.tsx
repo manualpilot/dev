@@ -4,7 +4,9 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { focusTab, focusView } from "../layout/focus.ts";
 import { useTabAreas } from "../layout/useTabAreas.ts";
+import { usePreferences } from "../preferences/PreferencesProvider.tsx";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
+import type { Cursor } from "./cursor.ts";
 import { loadRestty, OpenTerminal } from "./open-terminal.ts";
 import { createTheme } from "./themes.ts";
 import "./TerminalView.css";
@@ -17,6 +19,9 @@ export function TerminalView({ id, title }: { id: TerminalId; title: string }) {
   const name = `${useCurrentSession().name}/${id}` as const;
   const tabs = useTabAreas();
   const scheme = useComputedColorScheme("light", { getInitialValueInEffect: false });
+  const { preferences, fonts } = usePreferences();
+  const cursorStyle = preferences?.["terminal.cursorStyle"];
+  const isBlinking = preferences?.["terminal.cursorBlink"] ?? false;
   const [error, setError] = useState<string>();
   const containerRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<OpenTerminal>(null);
@@ -32,6 +37,8 @@ export function TerminalView({ id, title }: { id: TerminalId; title: string }) {
       name,
       label: title,
       theme: createTheme(scheme, container),
+      font: fonts.terminal,
+      cursor: createCursor(cursorStyle, isBlinking),
       onEnd: () => closeTab(container),
       onError: (error) => {
         terminalRef.current?.close();
@@ -41,6 +48,8 @@ export function TerminalView({ id, title }: { id: TerminalId; title: string }) {
     });
   });
 
+  // With another font it opens again, as Restty would change the size of the terminal for a moment otherwise.
+  // biome-ignore lint/correctness/useExhaustiveDependencies(fonts.terminal): It is in what this calls.
   useEffect(() => {
     let isGone = false;
     loadRestty().then(
@@ -54,11 +63,16 @@ export function TerminalView({ id, title }: { id: TerminalId; title: string }) {
       terminalRef.current?.close();
       terminalRef.current = null;
     };
-  }, []);
+  }, [fonts.terminal]);
 
   useEffect(() => {
     if (containerRef.current) terminalRef.current?.setTheme(createTheme(scheme, containerRef.current));
   }, [scheme]);
+
+  useEffect(
+    () => terminalRef.current?.setCursor(createCursor(cursorStyle, isBlinking)),
+    [cursorStyle, isBlinking],
+  );
 
   useEffect(() => terminalRef.current?.setLabel(title), [title]);
 
@@ -74,4 +88,8 @@ export function TerminalView({ id, title }: { id: TerminalId; title: string }) {
       <div ref={containerRef} className="terminal-view-content" tabIndex={-1} data-autofocus />
     </div>
   );
+}
+
+function createCursor(style: Cursor["style"] | undefined, isBlinking: boolean): Cursor | undefined {
+  return style && { style, isBlinking };
 }

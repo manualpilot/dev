@@ -126,6 +126,17 @@ export class Workbench {
     return this.area(area).getByRole("textbox", { name: "Tab name" });
   }
 
+  /** Opens the context menu of the tab in a place in the row, counting from 0, and returns its items. */
+  async openTabMenu(area: TabArea, index: number) {
+    const tab = this.tabs(area).nth(index);
+    const name = `Tab ${await tab.innerText()}`;
+    await tab.click({ button: "right" });
+    // By its name, as the menu of another tab can still be fading out.
+    const items = this.page.getByRole("menu", { name, exact: true }).getByRole("menuitem");
+    await expect(items).toHaveText(["Rename", "Close", "Close All", "Close Others"]);
+    return { rename: items.nth(0), close: items.nth(1), closeAll: items.nth(2), closeOthers: items.nth(3) };
+  }
+
   /** The circles on the tabs with files that are not saved. */
   unsavedMarks(area: TabArea) {
     return this.area(area).getByRole("img", { name: "Not saved" });
@@ -217,6 +228,11 @@ export class Workbench {
       modal,
       categories: modal.getByRole("navigation", { name: "Categories" }).getByRole("button"),
       worktreeInput: modal.getByRole("combobox", { name: "Default Worktree Path" }),
+      cursorStyleInput: modal.getByRole("combobox", { name: "Cursor Style" }),
+      cursorBlinkSwitch: modal.getByRole("switch", { name: "Blinking Cursor" }),
+      interfaceFontInput: modal.getByRole("combobox", { name: "Interface" }),
+      editorFontInput: modal.getByRole("combobox", { name: "Editor" }),
+      terminalFontInput: modal.getByRole("combobox", { name: "Terminal" }),
       saveButton: modal.getByRole("button", { name: "Save" }),
       closeButton: modal.getByRole("button", { name: "Close" }),
     };

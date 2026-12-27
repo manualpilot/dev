@@ -40,7 +40,11 @@ export function NameInput(props: NameInputProps) {
   const handleKeyDown = (event: KeyboardEvent) => {
     // These also pick or drop what an input method suggests.
     if (event.nativeEvent.isComposing) return;
-    if (event.key === "Enter") save();
+    if (event.key === "Enter") {
+      // Otherwise it also presses the button that gets the focus after this.
+      event.preventDefault();
+      save();
+    }
     if (event.key === "Escape") onClose();
   };
 

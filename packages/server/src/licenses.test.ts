@@ -44,7 +44,16 @@ test("the terminal is there with Ghostty, which is in it, and its fonts", () => 
   expect(licenses.find(({ name }) => name === "restty")?.text).toContain(
     "Mitchell Hashimoto, Ghostty contributors",
   );
-  expect(names).toContainValues(["@expo-google-fonts/jetbrains-mono", "dejavu-fonts-ttf"]);
+  expect(names).toContain("dejavu-fonts-ttf");
+});
+
+test("the fonts of the preferences are there", () => {
+  const fonts = licenses.filter(({ name }) => name.startsWith("@expo-google-fonts/"));
+  expect(fonts.map(({ name }) => name.replace(/.*\//, ""))).toContainValues([
+    ...["roboto", "roboto-mono", "ibm-plex-sans", "ibm-plex-mono", "fira-sans", "fira-code"],
+    ...["jetbrains-mono", "cascadia-code"],
+  ]);
+  for (const { text } of fonts) expect(text).toContain("SIL OPEN FONT LICENSE");
 });
 
 test("each is there once, with its license and the text of it", () => {

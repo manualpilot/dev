@@ -161,6 +161,38 @@ test("a tab with a program that runs only closes after it is confirmed, which en
   await expect.poll(() => existsSync(process)).toBe(false);
 });
 
+test("closing all tabs asks about each one with a program that runs, until it is canceled", async ({
+  page,
+  workbench,
+}) => {
+  const tabs = workbench.tabs(AREA);
+  for (const number of [1, 2, 3]) {
+    await openTerminal(page, workbench, number);
+    if (number === 2) continue;
+    await run(page, "sleep 1000");
+    await expect.poll(() => readScreen(page)).toContain("sleep 1000");
+  }
+  const closeAll = async () => (await workbench.openTabMenu(AREA, 0)).closeAll.click();
+  const [first, third] = [workbench.closeTabModal("Terminal 1"), workbench.closeTabModal("Terminal 3")];
+
+  await closeAll();
+  await expect(first).toContainText("sleep is running");
+  await expect(tabs).toHaveText(["Terminal 1", "Terminal 3"]);
+  await first.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(tabs).toHaveText(["Terminal 1", "Terminal 3"]);
+
+  await closeAll();
+  await first.getByRole("button", { name: "Close tab" }).click();
+  await expect(third).toBeVisible();
+  await expect(tabs).toHaveCount(1);
+  await expect(third.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await third.getByRole("button", { name: "Close tab" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(tabs).toHaveCount(0);
+  await expect(workbench.newTabButton(AREA)).toBeFocused();
+});
+
 test("the question whether to close a terminal goes away when its shell ends", async ({
   page,
   workbench,

@@ -36,9 +36,16 @@
       "dependencies": {
         "@develop/server": "workspace:*",
         "@elysiajs/eden": "catalog:",
+        "@expo-google-fonts/cascadia-code": "0.4.1",
+        "@expo-google-fonts/fira-code": "0.4.1",
+        "@expo-google-fonts/fira-sans": "0.4.1",
+        "@expo-google-fonts/ibm-plex-mono": "0.4.2",
+        "@expo-google-fonts/ibm-plex-sans": "0.4.1",
         "@expo-google-fonts/jetbrains-mono": "0.4.1",
         "@expo-google-fonts/noto-emoji": "0.4.8",
         "@expo-google-fonts/noto-sans-symbols": "0.4.1",
+        "@expo-google-fonts/roboto": "0.4.3",
+        "@expo-google-fonts/roboto-mono": "0.4.2",
         "@hocuspocus/provider": "catalog:",
         "@mantine/core": "9.9.2",
         "@mantine/hooks": "9.9.2",
@@ -98,11 +105,25 @@
 
     "@elysiajs/eden": ["@elysiajs/eden@1.4.9", "", { "peerDependencies": { "elysia": ">=1.4.19" } }, "sha512-3CKVD4ycVjB8nCNssfmhnUuq3SzSHkUES3v5PNCFr9LxIrx39/HVRAZ8z2sLxrFqzUs48dCBZaxoZzJ5UUVHDA=="],
 
+    "@expo-google-fonts/cascadia-code": ["@expo-google-fonts/cascadia-code@0.4.1", "", {}, "sha512-od96PdcTrJ38MlIQaej+U5nt6eB3Ovk1epseZNTJ+cIoPeJ4kUX1YcHBWUCAlzQDn7lYAZZGi2Z0WG0MVJgYwg=="],
+
+    "@expo-google-fonts/fira-code": ["@expo-google-fonts/fira-code@0.4.1", "", {}, "sha512-b0fx07WCnZoM1epBJUfZQX36zs2W3ASfVneIsn1hNGc8xNHMBRDnI0vUdNJsb8ix0wkcilwJknyYhCoX5a3lMA=="],
+
+    "@expo-google-fonts/fira-sans": ["@expo-google-fonts/fira-sans@0.4.1", "", {}, "sha512-zQVs67baYyBVEScaCGKG3MBtGe2hPNc7R3Axmj7JmWs310kOem4poL1mB+O52rwfFqiigzxV876BHFZBxoie1Q=="],
+
+    "@expo-google-fonts/ibm-plex-mono": ["@expo-google-fonts/ibm-plex-mono@0.4.2", "", {}, "sha512-Dlk7pBVjH13tNo2urBUcYpHnpGayEs8Uz06tKT3Gl+AenXzzbjtyzmx4PWi7HCJHsrIFvMWd79+W78NBbyrNKQ=="],
+
+    "@expo-google-fonts/ibm-plex-sans": ["@expo-google-fonts/ibm-plex-sans@0.4.1", "", {}, "sha512-allsuhZbvKoKDTB/U8creFVYYzhI97Nw9MgyyNjFzqISNc/sURpA7ZY37Rr+IRI567OV9BWQ/ioUCjAQrVGRbw=="],
+
     "@expo-google-fonts/jetbrains-mono": ["@expo-google-fonts/jetbrains-mono@0.4.1", "", {}, "sha512-CslACrtMOcRwoWXCO7OMEI+9w3fukWSoBtvNz46OqPoogEuuoY0tkDY1O8sFumk8t0pC6Cx0Xr95O0TOQhpkug=="],
 
     "@expo-google-fonts/noto-emoji": ["@expo-google-fonts/noto-emoji@0.4.8", "", {}, "sha512-zuq8xBS8nfdgqHXIwfdotQNObA22aMLdPJbFmzJt1AUjbBE4hP/K3az/GftD3e2/JTzRnX30C5lmpuNkVewRlA=="],
 
     "@expo-google-fonts/noto-sans-symbols": ["@expo-google-fonts/noto-sans-symbols@0.4.1", "", {}, "sha512-LlXM1nLfz0FO1UA/COHlVau8DcDsvex3uWVA/BqeT8tJt+Hk8ju5XfmoShdjiW8IP4Z3ukKp7VFh4DDmNImYKA=="],
+
+    "@expo-google-fonts/roboto": ["@expo-google-fonts/roboto@0.4.3", "", {}, "sha512-kX3wmpmu06fN1yOwYWMdjYJWNUYW6xUiAGeHbvPzzSEb3A3j23JelQ3tAgwQNKgEKRq6wtMmzixy2r7y9c8dsA=="],
+
+    "@expo-google-fonts/roboto-mono": ["@expo-google-fonts/roboto-mono@0.4.2", "", {}, "sha512-TkWqMKicHKbWclt3dZuzHgBXE4OZgenz+Bp8XT26/wKcWvUXnzGvS7C140QYCsq+CKZsa+0JTZppq2Wfyx0SCQ=="],
 
     "@floating-ui/core": ["@floating-ui/core@1.8.1", "", { "dependencies": { "@floating-ui/utils": "^0.2.13" } }, "sha512-ICELHXRERaMRzWhB8/3NbOyS+2C/bCmb1xblaZnXoI8Uv5L1vRLtw7ZHKKWC3OXstsWfBxQQRYFWnJbE4pR1lA=="],
 

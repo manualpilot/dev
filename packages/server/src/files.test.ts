@@ -247,7 +247,7 @@ describe("what Git ignores", () => {
       "A.txt",
     ]);
     expect(find("A.txt")).toEqual({ name: "A.txt", path: "A.txt", ignored: true });
-    expect(find("b.txt")).toEqual({ name: "b.txt", path: "b.txt" });
+    expect(find("b.txt")).toEqual({ name: "b.txt", path: "b.txt", change: "new" });
   });
 
   test("does not have what is in the index, or a directory with that in it", async () => {
@@ -319,10 +319,117 @@ describe("what Git ignores", () => {
   });
 });
 
+describe("what is not as in the last commit", () => {
+  /** The files and directories with a change, by their paths. */
+  function flattenChanges(nodes: Files | undefined): Record<string, string> {
+    return Object.assign(
+      {},
+      ...(nodes ?? []).map(({ path, change, children }) => ({
+        ...(change && { [path]: change }),
+        ...flattenChanges(children),
+      })),
+    );
+  }
+
+  async function expectChanges(changes: Record<string, string>) {
+    const end = Date.now() + 3000;
+    while (!Bun.deepEquals(flattenChanges(lists.at(-1)), changes) && Date.now() < end) await Bun.sleep(5);
+    expect(flattenChanges(lists.at(-1))).toEqual(changes);
+  }
+
+  beforeEach(() => {
+    rmSync(join(worktree, ".git"), { recursive: true });
+    initRepository(worktree);
+    git(worktree, "add", ".");
+    git(worktree, "commit", "--message=Files");
+  });
+
+  test("is marked until it is committed, or as it was", async () => {
+    await start("src/");
+    await expectChanges({});
+    write("ä b.txt");
+    write("src/new.ts");
+    appendFileSync(join(worktree, "src/index.ts"), "text");
+    const changes = { "ä b.txt": "new", "src/": "mixed", "src/new.ts": "new", "src/index.ts": "modified" };
+    await expectChanges(changes);
+    git(worktree, "add", ".");
+    await Bun.sleep(PAUSE);
+    await expectChanges(changes);
+    appendFileSync(join(worktree, "src/new.ts"), "text");
+    git(worktree, "commit", "--message=Changes");
+    await expectChanges({ "src/": "modified", "src/new.ts": "modified" });
+    writeFileSync(join(worktree, "src/new.ts"), "");
+    await expectChanges({});
+    // Only the last commit is another one after this.
+    git(worktree, "reset", "--soft", "HEAD~1");
+    await expectChanges(changes);
+  });
+
+  test("has all files in a new directory, and those with another name", async () => {
+    mkdirSync(join(worktree, "new/deep"), { recursive: true });
+    write("new/a");
+    write("new/deep/b");
+    git(worktree, "mv", "b.txt", "c.txt");
+    await start("new/", "new/deep/");
+    await expectChanges({
+      "new/": "new",
+      "new/a": "new",
+      "new/deep/": "new",
+      "new/deep/b": "new",
+      "c.txt": "new",
+    });
+  });
+
+  test("shows on every directory above it, also while they are closed", async () => {
+    await start();
+    await expectChanges({});
+    appendFileSync(join(worktree, "src/web/app.tsx"), "text");
+    await expectChanges({ "src/": "modified" });
+    write("src/server/new.ts");
+    await expectChanges({ "src/": "mixed" });
+    open.set("src/", true);
+    await expectChanges({ "src/": "mixed", "src/server/": "new", "src/web/": "modified" });
+    git(worktree, "checkout", "src/web/app.tsx");
+    await expectChanges({ "src/": "new", "src/server/": "new" });
+    // A file that is gone does not count.
+    unlinkSync(join(worktree, "src/server/new.ts"));
+    unlinkSync(join(worktree, "src/web/app.tsx"));
+    await expectChanges({});
+  }, 15_000);
+
+  test("goes by the repository that a directory or a link to one is in", async () => {
+    symlinkSync("src/web", join(worktree, "link"));
+    initRepository(join(worktree, "src/nested"));
+    write("src/nested/a");
+    appendFileSync(join(worktree, "src/web/app.tsx"), "text");
+    await start("link/", "src/", "src/nested/");
+    await expectChanges({
+      "link/": "new",
+      "link/app.tsx": "modified",
+      "src/": "modified",
+      "src/nested/a": "new",
+      "src/web/": "modified",
+    });
+  });
+
+  test("does not have what Git ignores", async () => {
+    writeFileSync(join(worktree, ".gitignore"), "*.log\nout/");
+    mkdirSync(join(worktree, "out"));
+    write("out/a");
+    write("a.log");
+    await start("out/");
+    await expectChanges({ ".gitignore": "modified" });
+    const { length } = lists;
+    appendFileSync(join(worktree, "a.log"), "text");
+    await Bun.sleep(PAUSE);
+    expect(lists).toHaveLength(length);
+  });
+});
+
 describe("the list stays as it is", () => {
   test("when something else changes", async () => {
     await start("Docs/");
-    // What is in a file does not show, and neither does what is in a closed directory.
+    // What is in a file does not show without a repository, and neither does what is in a closed directory.
     appendFileSync(join(worktree, "b.txt"), "text");
     appendFileSync(join(worktree, "Docs/a, b?.md"), "text");
     write("src/new.ts");

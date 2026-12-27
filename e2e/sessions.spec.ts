@@ -146,6 +146,30 @@ test("the page is never empty while it switches", async ({ page, workbench }) =>
   await expect(page).toHaveTitle("e2e - Develop");
 });
 
+test("a loader shows until the server has sent the session", async ({ page, workbench }) => {
+  await addSessions(workbench, 2);
+  let held = Promise.resolve();
+  await page.routeWebSocket(/\/api\/documents/, async (socket) => {
+    await held;
+    socket.connectToServer();
+  });
+  // Only connections from after a load go through the route.
+  await workbench.open();
+  await workbench.addTab(MAIN, 1);
+  const loader = page.getByRole("status", { name: "Loading session" });
+  await expect(loader).toHaveCount(0);
+
+  const { promise, resolve: release } = Promise.withResolvers<void>();
+  held = promise;
+  await workbench.sessions().nth(0).click();
+  await expect(loader).toBeVisible();
+  await expect(loader).toHaveCSS("opacity", "1");
+  await expect(workbench.tabs(MAIN)).toHaveCount(1);
+  release();
+  await expect(loader).toHaveCount(0);
+  await expect(workbench.tabs(MAIN)).toHaveCount(0);
+});
+
 test.describe("renaming", () => {
   test("is in the context menu, and Enter saves the name", async ({ page, workbench }) => {
     await addSessions(workbench, 2);

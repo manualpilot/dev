@@ -7,4 +7,4 @@ test-results/
 .env.*
 !.env.example
 *.log
-UPCOMING.md
+/zzz_*

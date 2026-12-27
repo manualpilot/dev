@@ -277,3 +277,33 @@ test("the browser's own context menu does not show anywhere", async ({ page, wor
   await modal.getByRole("button", { name: "New workspace" }).click();
   expect(await modal.getByLabel("Name").evaluate(isPrevented)).toBe(true);
 });
+
+test("a loader shows from before the scripts load until the workspace is there", async ({ page }) => {
+  const loader = page.getByRole("status", { name: "Loading" });
+  const scripts = Promise.withResolvers<void>();
+  const documents = Promise.withResolvers<void>();
+  await page.route("**/*.js", async (route) => {
+    await scripts.promise;
+    await route.continue();
+  });
+  await page.routeWebSocket(/\/api\/documents/, async (socket) => {
+    await documents.promise;
+    socket.connectToServer();
+  });
+
+  await page.goto(WORKSPACE, { waitUntil: "commit" });
+  await expect(loader).toBeVisible();
+  const opened = page.waitForResponse(/\/open$/);
+  scripts.resolve();
+  await opened;
+  await expect(loader).toBeVisible();
+  documents.resolve();
+  await expect(page.getByRole("main")).toBeVisible();
+  await expect(loader).toHaveCount(0);
+});
+
+test("the loader goes away without a workspace too", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0);
+});

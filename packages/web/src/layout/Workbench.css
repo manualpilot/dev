@@ -1,4 +1,5 @@
 .workbench {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -35,6 +36,25 @@
   flex: 1;
   display: flex;
   min-height: 0;
+}
+
+/* Over all of the above while the next session loads. Most load so fast that it would only flicker, so it waits. */
+.workbench-loading {
+  position: absolute;
+  z-index: 2;
+  /* The height of the bars. */
+  inset: 36px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: color-mix(in srgb, var(--mantine-color-body) 70%, transparent);
+  animation: workbench-loading 100ms ease 150ms backwards;
+}
+
+@keyframes workbench-loading {
+  from {
+    opacity: 0;
+  }
 }
 
 .workbench-columns {

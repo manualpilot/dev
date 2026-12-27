@@ -1,4 +1,5 @@
 import { Button, Group, Modal, Text } from "@mantine/core";
+import { useRef } from "react";
 
 /** A tab that did not close. */
 export interface StoppedClose {
@@ -18,6 +19,7 @@ interface CloseTabModalProps {
 
 /** Asks whether to close a tab with a terminal where a program runs, or with a file that cannot be saved. */
 export function CloseTabModal({ opened, stopped, onCancel, onConfirm }: CloseTabModalProps) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
   return (
     <Modal
       title={`Close ${stopped?.title}?`}
@@ -32,10 +34,17 @@ export function CloseTabModal({ opened, stopped, onCancel, onConfirm }: CloseTab
         {stopped?.problem}
       </Text>
       <Group justify="flex-end" gap={8} mt="md">
-        <Button variant="default" data-autofocus onClick={onCancel}>
+        <Button ref={cancelRef} variant="default" data-autofocus onClick={onCancel}>
           Cancel
         </Button>
-        <Button color="red" onClick={onConfirm}>
+        <Button
+          color="red"
+          onClick={() => {
+            // It can go on with the next tab, which is not to be closed by pressing the same key twice.
+            cancelRef.current?.focus();
+            onConfirm();
+          }}
+        >
           Close tab
         </Button>
       </Group>

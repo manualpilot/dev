@@ -11,9 +11,44 @@
     <script type="importmap">
       { "imports": { "modern-monaco/editor-core": "/modern-monaco/editor-core.mjs" } }
     </script>
+    <!-- Not in a file, so that it is there before anything else has loaded. It looks like the loader of Mantine. -->
+    <style>
+      #app-loading {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color-scheme: light dark;
+        background-color: light-dark(#fff, #242424);
+      }
+      #app-loading::after {
+        content: "";
+        box-sizing: border-box;
+        width: 36px;
+        height: 36px;
+        border: 4.5px solid light-dark(#343a40, #868e96);
+        border-bottom-color: transparent;
+        border-radius: 50%;
+        animation:
+          app-loading-spin 1.2s linear infinite,
+          app-loading-show 100ms ease 150ms backwards;
+      }
+      @keyframes app-loading-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @keyframes app-loading-show {
+        from {
+          opacity: 0;
+        }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="app-loading" role="status" aria-label="Loading"></div>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>

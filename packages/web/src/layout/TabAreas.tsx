@@ -94,6 +94,12 @@ export function TabAreasProvider({ session, children }: { session: Doc; children
     else activeMap.delete(area);
   };
 
+  const closeTabs = (ids: readonly string[]) =>
+    session.transact(() => {
+      for (const id of ids) placeMap.delete(id);
+      for (const area of ["main", "bottom"] as const) passOn(ids, area);
+    });
+
   /** The ids of the tabs for a file, or for all files in a directory. */
   const findFileTabs = (place: string) =>
     Object.keys(places).filter((id) => {
@@ -159,21 +165,11 @@ export function TabAreasProvider({ session, children }: { session: Doc; children
       session.transact(() => {
         for (const id of findFileTabs(from)) replaceTab(id, movePath(toFilePath(id) ?? "", from, to));
       }),
-    close: (id) => {
-      setDrafts((before) => before.filter((draft) => draft.id !== id));
-      const area = places[id]?.area;
-      if (!area) return;
-      session.transact(() => {
-        placeMap.delete(id);
-        passOn([id], area);
-      });
+    close: (...ids) => {
+      setDrafts((before) => before.filter((draft) => !ids.includes(draft.id)));
+      closeTabs(ids);
     },
-    closeFiles: (place) =>
-      session.transact(() => {
-        const ids = findFileTabs(place);
-        for (const id of ids) placeMap.delete(id);
-        for (const area of ["main", "bottom"] as const) passOn(ids, area);
-      }),
+    closeFiles: (place) => closeTabs(findFileTabs(place)),
     move: (id, area, index) => {
       const from = places[id]?.area;
       // Another browser can close a tab while it is dragged.

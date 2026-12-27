@@ -7,8 +7,8 @@ test.beforeEach(async ({ workbench }) => {
 
 test("the File menu opens the preferences, which can be closed", async ({ page, root, workbench }) => {
   const { modal, categories, worktreeInput, saveButton, closeButton } = await workbench.openPreferences();
-  await expect(categories).toHaveText(["Git"]);
-  await expect(categories).toHaveAttribute("aria-current", "true");
+  await expect(categories).toHaveText(["Git", "Terminal", "Fonts"]);
+  await expect(categories.first()).toHaveAttribute("aria-current", "true");
   await expect(worktreeInput).toHaveValue(join(root, "config/mp-develop/worktrees"));
   await expect(saveButton).toBeDisabled();
   await closeButton.click();
@@ -62,4 +62,144 @@ test("the modal says so when the server fails", async ({ page, workbench }) => {
   await expect(modal).toHaveCount(0);
   await workbench.openPreferences();
   await expect(modal.getByRole("alert")).toHaveText("The server did not send the preferences");
+});
+
+test("the cursor in the terminal looks as in the preferences", async ({ page, workbench }) => {
+  await workbench.addTab("Bottom panel", 1);
+  const terminal = workbench.viewInput("Bottom panel", "Terminal 1");
+  const canvas = workbench.view("Bottom panel").locator("canvas").filter({ visible: true });
+  const look = async () => {
+    await terminal.focus();
+    return (await canvas.screenshot()).toString("base64");
+  };
+  /** Waits until it looks the same for a while. */
+  const settle = async () => {
+    let last = await look();
+    await expect
+      .poll(async () => {
+        const before = last;
+        await page.waitForTimeout(700);
+        last = await look();
+        return last === before;
+      })
+      .toBe(true);
+    return last;
+  };
+
+  const { modal, categories, cursorStyleInput, cursorBlinkSwitch } = await workbench.openPreferences();
+  const show = async () => {
+    await workbench.openPreferences();
+    await categories.filter({ hasText: "Terminal" }).click();
+  };
+  const close = async () => {
+    await page.keyboard.press("Escape");
+    await expect(modal).toHaveCount(0);
+  };
+  await categories.filter({ hasText: "Terminal" }).click();
+  await expect(cursorStyleInput).toHaveValue("Bar");
+  await expect(cursorBlinkSwitch).toBeChecked();
+  await cursorBlinkSwitch.click({ force: true });
+  await expect(cursorBlinkSwitch).not.toBeChecked();
+  await close();
+  const looks = [await settle()];
+  await show();
+  for (const style of ["Block", "Underline"]) {
+    await cursorStyleInput.click();
+    await page.getByRole("option", { name: style }).click();
+    await expect(cursorStyleInput).toHaveValue(style);
+    await close();
+    looks.push(await settle());
+    await show();
+  }
+  expect(new Set(looks).size).toBe(3);
+
+  // It is the same after a reload.
+  await page.reload();
+  await expect(canvas).toBeVisible();
+  await expect.poll(look).toBe(looks[2]);
+
+  await show();
+  await expect(cursorStyleInput).toHaveValue("Underline");
+  await cursorBlinkSwitch.click({ force: true });
+  await expect(cursorBlinkSwitch).toBeChecked();
+  await close();
+  // It goes away and comes back.
+  await expect.poll(look).not.toBe(looks[2]);
+  await expect.poll(look).toBe(looks[2]);
+});
+
+test("the modal says so when the server does not save the cursor", async ({ page, workbench }) => {
+  const { modal, categories, cursorBlinkSwitch } = await workbench.openPreferences();
+  await categories.filter({ hasText: "Terminal" }).click();
+  await page.route("**/api/preferences/**", (route) => route.abort());
+  await cursorBlinkSwitch.click({ force: true });
+  await expect(modal.getByRole("alert")).toHaveText("The server could not save this");
+  await expect(cursorBlinkSwitch).toBeChecked();
+});
+
+test("the fonts are those of the preferences, and come from the server", async ({ page, workbench }) => {
+  const requests: string[] = [];
+  page.on("request", (request) => requests.push(request.url()));
+  await page.reload();
+  await workbench.addTab("Bottom panel", 1);
+  await workbench.addTab("Main section", 1);
+  const lines = workbench.view("Main section").locator(".view-lines");
+  const canvas = workbench.view("Bottom panel").locator("canvas").filter({ visible: true });
+  await expect(page.locator("body")).toHaveCSS("font-family", /^Roboto,/);
+  await expect(lines).toHaveCSS("font-family", /^"JetBrains Mono"/);
+  await expect(canvas).toBeVisible();
+
+  const { modal, categories, interfaceFontInput, editorFontInput, terminalFontInput } =
+    await workbench.openPreferences();
+  await categories.filter({ hasText: "Fonts" }).click();
+  await expect(interfaceFontInput).toHaveValue("Roboto");
+  await expect(editorFontInput).toHaveValue("JetBrains Mono");
+  await expect(terminalFontInput).toHaveValue("JetBrains Mono");
+
+  const options = page.getByRole("option");
+  await interfaceFontInput.click();
+  await expect(options).toHaveText(["Roboto", "IBM Plex Sans", "Fira Sans"]);
+  await options.filter({ hasText: "IBM Plex Sans" }).click();
+  await expect(page.locator("body")).toHaveCSS("font-family", /^"IBM Plex Sans"/);
+
+  const monospace = ["Roboto Mono", "IBM Plex Mono", "Fira Code", "JetBrains Mono", "Cascadia Code"];
+  await editorFontInput.click();
+  await expect(options).toHaveText(monospace);
+  await options.filter({ hasText: "Cascadia Code" }).click();
+  await expect(lines).toHaveCSS("font-family", /^"Cascadia Code"/);
+
+  await terminalFontInput.click();
+  await expect(options).toHaveText(monospace);
+  const loaded = page.waitForResponse(/FiraCode_400Regular/);
+  await options.filter({ hasText: "Fira Code" }).click();
+  expect((await loaded).ok()).toBe(true);
+  await expect(terminalFontInput).toHaveValue("Fira Code");
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+
+  // All is the same after a reload.
+  await page.reload();
+  await expect(page.locator("body")).toHaveCSS("font-family", /^"IBM Plex Sans"/);
+  await expect(lines).toHaveCSS("font-family", /^"Cascadia Code"/);
+  await workbench.openPreferences();
+  await categories.filter({ hasText: "Fonts" }).click();
+  await expect(terminalFontInput).toHaveValue("Fira Code");
+  const { origin } = new URL(page.url());
+  expect(requests.filter((url) => /^http/.test(url) && new URL(url).origin !== origin)).toEqual([]);
+});
+
+test("the modal says so when the server does not save a font", async ({ page, workbench }) => {
+  const { modal, categories, interfaceFontInput } = await workbench.openPreferences();
+  await categories.filter({ hasText: "Fonts" }).click();
+  await page.route("**/api/preferences/**", (route) => route.abort());
+  await interfaceFontInput.click();
+  await page.getByRole("option", { name: "Fira Sans" }).click();
+  await expect(modal.getByRole("alert")).toHaveText("The server could not save this");
+  await expect(interfaceFontInput).toHaveValue("Roboto");
+});
+
+test("the page also shows without the preferences", async ({ page, workbench }) => {
+  await page.route("**/api/preferences", (route) => route.abort());
+  await workbench.open();
+  await expect(page.locator("body")).toHaveCSS("font-family", /^Roboto,/);
 });

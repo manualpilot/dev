@@ -1,11 +1,18 @@
 import type { Preferences } from "@develop/server/preferences";
 import { Modal, NavLink, Text } from "@mantine/core";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.ts";
+import { FontPreferences } from "./FontPreferences.tsx";
 import { GitPreferences } from "./GitPreferences.tsx";
+import { usePreferences } from "./PreferencesProvider.tsx";
+import { TerminalPreferences } from "./TerminalPreferences.tsx";
 import "./PreferencesModal.css";
 
-const CATEGORIES = [{ name: "Git", Settings: GitPreferences }];
+const CATEGORIES = [
+  { name: "Git", Settings: GitPreferences },
+  { name: "Terminal", Settings: TerminalPreferences },
+  { name: "Fonts", Settings: FontPreferences },
+];
 
 interface PreferencesModalProps {
   opened: boolean;
@@ -33,9 +40,19 @@ function Content() {
   const [preferences, setPreferences] = useState<Preferences | "failed">();
   const [selected, setSelected] = useState("Git");
 
+  const { update } = usePreferences();
+
+  const change = useCallback(
+    (preferences: Preferences) => {
+      setPreferences(preferences);
+      update(preferences);
+    },
+    [update],
+  );
+
   useEffect(() => {
-    api.preferences.get().then(({ data }) => setPreferences(data ?? "failed"));
-  }, []);
+    api.preferences.get().then(({ data }) => (data ? change(data) : setPreferences("failed")));
+  }, [change]);
 
   return (
     <div className="preferences">
@@ -60,7 +77,7 @@ function Content() {
           preferences &&
           CATEGORIES.map(
             ({ name, Settings }) =>
-              name === selected && <Settings key={name} preferences={preferences} onSaved={setPreferences} />,
+              name === selected && <Settings key={name} preferences={preferences} onSaved={change} />,
           )
         )}
       </div>

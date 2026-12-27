@@ -1,6 +1,9 @@
 import type { TerminalEvent, TerminalName, TerminalRequest } from "@develop/server/terminals";
 import type { GhosttyTheme, PtyCallbacks, PtyTransport, Restty } from "restty";
-import { FONTS } from "./fonts.ts";
+import { MONOSPACE_FONTS, type MonospaceFont } from "../fonts.ts";
+import { type Cursor, CursorDefault } from "./cursor.ts";
+import { findFontSize } from "./font-size.ts";
+import { createFonts } from "./fonts.ts";
 
 const SERVER_URL = `${window.location.origin.replace(/^http/, "ws")}/api/terminals`;
 
@@ -33,6 +36,9 @@ interface TerminalOptions {
   /** Names the field that takes the input. */
   label: string;
   theme: GhosttyTheme;
+  font: MonospaceFont;
+  /** Undefined while it is not known yet. */
+  cursor: Cursor | undefined;
   /** Called when the shell has ended. */
   onEnd: () => void;
   onError: (error: string) => void;
@@ -47,6 +53,7 @@ export class OpenTerminal {
   readonly #options: TerminalOptions;
   readonly #root = document.createElement("div");
   readonly #restty: Restty;
+  readonly #cursor: CursorDefault;
   readonly #observer = new ResizeObserver(() => {
     this.#layOut();
     this.#sendSize();
@@ -71,6 +78,7 @@ export class OpenTerminal {
   constructor({ Restty }: ResttyModule, container: HTMLElement, options: TerminalOptions) {
     this.#container = container;
     this.#options = { ...options };
+    this.#cursor = new CursorDefault(options.cursor);
     this.#root.className = "terminal-screen";
     container.append(this.#root);
     this.#restty = new Restty({
@@ -84,8 +92,8 @@ export class OpenTerminal {
         paneStyles: { paneBackground: "transparent", splitBackground: "transparent" },
       },
       terminal: {
-        fonts: FONTS,
-        fontSize: 14,
+        fonts: createFonts(options.font),
+        fontSize: findFontSize(MONOSPACE_FONTS[options.font].characterWidth, window.devicePixelRatio),
         fontSizeMode: "em",
         ligatures: false,
         theme: options.theme,
@@ -108,6 +116,10 @@ export class OpenTerminal {
   setTheme(theme: GhosttyTheme) {
     this.#options.theme = theme;
     this.#restty.applyTheme(theme);
+  }
+
+  setCursor(cursor: Cursor | undefined) {
+    this.#write(this.#cursor.set(cursor));
   }
 
   close() {
@@ -193,9 +205,13 @@ export class OpenTerminal {
   }
 
   #print(output: string) {
-    this.#isPrinting = true;
     // There can be something else on the clipboard by now.
-    this.#callbacks?.onData?.(this.#isLive ? output : output.replace(CLIPBOARD, ""));
+    this.#write(this.#cursor.addTo(this.#isLive ? output : output.replace(CLIPBOARD, "")));
+  }
+
+  #write(output: string) {
+    this.#isPrinting = true;
+    this.#callbacks?.onData?.(output);
     this.#isPrinting = false;
   }
 

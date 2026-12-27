@@ -122,6 +122,32 @@ test("the files and directories that Git ignores are dim, as they are now", asyn
   await expectDim(["dist", "app.js"]);
 });
 
+test("new files are green and modified ones yellow until they are committed, and so are their directories", async ({
+  repository,
+  workbench,
+}) => {
+  const name = (file: string) => row(workbench, file).getByText(file, { exact: true });
+  const readColor = (file: string) => name(file).evaluate((element) => getComputedStyle(element).color);
+  await expect(name("README.md")).toBeVisible();
+  const usual = await readColor("README.md");
+  writeFileSync(join(repository, "new.txt"), "");
+  writeFileSync(join(repository, "README.md"), "text");
+  writeFileSync(join(repository, "docs/b.md"), "");
+  writeFileSync(join(repository, "src/web/new.tsx"), "");
+  writeFileSync(join(repository, "src/index.ts"), "text");
+  await expect(name("docs")).toHaveCSS("color", "rgb(47, 158, 68)");
+  await expect(name("src")).toHaveCSS("color", "color(srgb 0.543137 0.543137 0.133333)");
+  await expect(name("new.txt")).toHaveCSS("color", "rgb(47, 158, 68)");
+  await expect(name("README.md")).toHaveCSS("color", "rgb(230, 119, 0)");
+  expect(await readColor(".gitignore")).toBe(usual);
+
+  git(repository, "add", ".");
+  git(repository, "commit", "--message=Changes");
+  await expect(name("new.txt")).toHaveCSS("color", usual);
+  await expect(name("README.md")).toHaveCSS("color", usual);
+  await expect(name("src")).toHaveCSS("color", usual);
+});
+
 test("the arrow keys go through the files, and open and close directories", async ({ page, workbench }) => {
   await row(workbench, "docs").click();
   await expect(rows(workbench)).toHaveText(["docs", "a.md", "src", ".gitignore", "README.md"]);

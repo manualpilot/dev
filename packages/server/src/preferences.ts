@@ -1,14 +1,25 @@
 import type { Database } from "bun:sqlite";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
-import { Elysia, t } from "elysia";
+import { Elysia, type Static, t } from "elysia";
 import { expandHome, findPathError } from "./directories.ts";
 
 /** All preferences, with their values. */
 export interface Preferences {
   /** The directory that new worktrees go in, as an absolute path. */
   "git.defaultWorktreePath": string;
+  /** How the cursor looks, unless a program picks another one. */
+  "terminal.cursorStyle": Static<typeof CURSOR_STYLE>;
+  "terminal.cursorBlink": boolean;
+  "font.ui": Static<typeof UI_FONT>;
+  "font.editor": Static<typeof MONOSPACE_FONT>;
+  "font.terminal": Static<typeof MONOSPACE_FONT>;
 }
+
+const CURSOR_STYLE = t.Union([t.Literal("block"), t.Literal("bar"), t.Literal("underline")]);
+/** These have a variant for the interface and a monospace one. */
+const UI_FONT = t.Union([t.Literal("roboto"), t.Literal("ibm-plex"), t.Literal("fira")]);
+const MONOSPACE_FONT = t.Union([UI_FONT, t.Literal("jetbrains-mono"), t.Literal("cascadia-code")]);
 
 /** Keeps the preferences in the database. One that is not there yet gets its default value now. */
 export function openPreferences(db: Database) {
@@ -20,15 +31,24 @@ export function openPreferences(db: Database) {
     "UPDATE preferences SET value = $value WHERE key = $key",
   );
 
-  const defaults: Preferences = { "git.defaultWorktreePath": join(getConfigDirectory(), "worktrees") };
-  for (const [key, value] of Object.entries(defaults)) add.run({ key, value });
+  const defaults: Preferences = {
+    "git.defaultWorktreePath": join(getConfigDirectory(), "worktrees"),
+    "terminal.cursorStyle": "bar",
+    "terminal.cursorBlink": true,
+    "font.ui": "roboto",
+    "font.editor": "jetbrains-mono",
+    "font.terminal": "jetbrains-mono",
+  };
+  for (const [key, value] of Object.entries(defaults)) add.run({ key, value: String(value) });
 
   return {
-    get: (): Preferences => ({
-      ...defaults,
-      ...Object.fromEntries(list.all().map(({ key, value }) => [key, value])),
-    }),
-    set: (key: keyof Preferences, value: string) => void update.run({ key, value }),
+    get: (): Preferences => {
+      const saved = Object.fromEntries(list.all().map(({ key, value }) => [key, value]));
+      // The database only has text.
+      return { ...defaults, ...saved, "terminal.cursorBlink": saved["terminal.cursorBlink"] === "true" };
+    },
+    set: <Key extends keyof Preferences>(key: Key, value: Preferences[Key]) =>
+      void update.run({ key, value: String(value) }),
   };
 }
 
@@ -48,6 +68,46 @@ export function createPreferencesApi(preferences: ReturnType<typeof openPreferen
           return preferences.get();
         },
         { body: t.Object({ value: t.String() }) },
+      )
+      .put(
+        "/terminal.cursorStyle",
+        ({ body }) => {
+          preferences.set("terminal.cursorStyle", body.value);
+          return preferences.get();
+        },
+        { body: t.Object({ value: CURSOR_STYLE }) },
+      )
+      .put(
+        "/terminal.cursorBlink",
+        ({ body }) => {
+          preferences.set("terminal.cursorBlink", body.value);
+          return preferences.get();
+        },
+        { body: t.Object({ value: t.Boolean() }) },
+      )
+      .put(
+        "/font.ui",
+        ({ body }) => {
+          preferences.set("font.ui", body.value);
+          return preferences.get();
+        },
+        { body: t.Object({ value: UI_FONT }) },
+      )
+      .put(
+        "/font.editor",
+        ({ body }) => {
+          preferences.set("font.editor", body.value);
+          return preferences.get();
+        },
+        { body: t.Object({ value: MONOSPACE_FONT }) },
+      )
+      .put(
+        "/font.terminal",
+        ({ body }) => {
+          preferences.set("font.terminal", body.value);
+          return preferences.get();
+        },
+        { body: t.Object({ value: MONOSPACE_FONT }) },
       )
   );
 }

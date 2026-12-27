@@ -1,5 +1,6 @@
 import type { OpenWorkspace, Workspace } from "@develop/server/workspaces";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import { AppLoaded } from "../AppLoaded.tsx";
 import { api } from "../api.ts";
 import { StandaloneConnectionWarning } from "../ConnectionWarning.tsx";
 import { WorkspaceManager } from "./WorkspaceManager.tsx";
@@ -73,6 +74,7 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
   if (!current) {
     return (
       <>
+        <AppLoaded />
         <WorkspaceManager {...managerProps} opened notice={openError} />
         <StandaloneConnectionWarning />
       </>

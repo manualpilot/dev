@@ -484,6 +484,70 @@ for (const area of AREAS) {
   });
 }
 
+for (const area of AREAS) {
+  test.describe(`the context menu of a tab in the ${area.toLowerCase()}`, () => {
+    const titles = (...views: number[]) => views.map((view) => tabTitle(area, view));
+
+    test("renames it, without selecting it", async ({ page, workbench }) => {
+      const tabs = workbench.tabs(area);
+      const { rename } = await workbench.openTabMenu(area, 1);
+      await rename.click();
+      await expect(workbench.tabNameInput(area)).toBeFocused();
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await expect(workbench.tabNameInput(area)).toBeFocused();
+      await page.keyboard.type("mine");
+      await page.keyboard.press("Enter");
+      await expect(tabs).toHaveText([tabTitle(area, 1), "mine", tabTitle(area, 3)]);
+      await expect(tabs.nth(1)).toBeFocused();
+      await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
+    });
+
+    test("closes it", async ({ workbench }) => {
+      const tabs = workbench.tabs(area);
+      const { close } = await workbench.openTabMenu(area, 1);
+      await close.click();
+      await expect(tabs).toHaveText(titles(1, 3));
+      await expect(tabs.nth(0)).toBeFocused();
+    });
+
+    test("closes all tabs of the area", async ({ page, workbench }) => {
+      const other = area === "Main section" ? "Bottom panel" : "Main section";
+      const { closeAll } = await workbench.openTabMenu(area, 1);
+      await closeAll.click();
+      await expect(workbench.tabs(area)).toHaveCount(0);
+      await expect(workbench.newTabButton(area)).toBeFocused();
+      await page.reload();
+      await expect(workbench.tabs(other)).toHaveCount(3);
+      await expect(workbench.tabs(area)).toHaveCount(0);
+    });
+
+    test("closes the others, if there are any", async ({ page, workbench }) => {
+      const tabs = workbench.tabs(area);
+      const { closeOthers } = await workbench.openTabMenu(area, 1);
+      await closeOthers.click();
+      await expect(tabs).toHaveText(titles(2));
+      await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
+      await expect(tabs.nth(0)).toBeFocused();
+      await expect(workbench.viewContent(area, tabTitle(area, 2))).toBeVisible();
+
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await expect((await workbench.openTabMenu(area, 0)).closeOthers).toBeDisabled();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await expect(tabs.nth(0)).toBeFocused();
+    });
+  });
+}
+
+test("closing all tabs also closes the one for a new file", async ({ workbench }) => {
+  await workbench.newTabButton("Main section").click();
+  await expect(workbench.tabNameInput("Main section")).toBeFocused();
+  const { closeAll } = await workbench.openTabMenu("Main section", 0);
+  await closeAll.click();
+  await expect(workbench.tabs("Main section")).toHaveCount(0);
+  await expect(workbench.tabNameInput("Main section")).toHaveCount(0);
+});
+
 test("a renamed terminal has its number again after it is closed", async ({ page, workbench }) => {
   await workbench.tabs("Bottom panel").nth(0).dblclick();
   await page.keyboard.type("server");

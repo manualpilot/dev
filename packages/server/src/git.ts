@@ -8,6 +8,12 @@ export interface Branch {
   worktree: string | null;
 }
 
+/**
+ * What happened to a file since the last commit. It is new if that does not have it, also if it is in the index. A
+ * directory has that of the files in it, which is mixed if there are both.
+ */
+export type FileChange = "new" | "modified" | "mixed";
+
 /** Why there is no worktree for a branch. Without a field it is about the repository. */
 export interface BranchRejection {
   field?: "branch" | "worktree";
@@ -172,6 +178,58 @@ async function checkIgnore(directory: string, names: readonly string[], ...optio
   } catch {
     // The directory is gone.
     return [];
+  }
+}
+
+/**
+ * Finds which of the files in a directory are not as in the last commit, also those in the directories below it, and
+ * those directories. The keys are their paths from the directory, and end with a / for a directory. That is none of
+ * them if this is not in a repository. What is in another repository in it is left out, and so are deleted files.
+ */
+export async function findChanges(directory: string) {
+  const changes = new Map<string, FileChange>();
+  const [prefix, status] = await Promise.all([
+    readGit(directory, "rev-parse", "--show-prefix"),
+    readGit(
+      directory,
+      // It would write to the index otherwise, which is watched.
+      "--no-optional-locks",
+      "status",
+      "--porcelain",
+      "-z",
+      "--no-renames",
+      "--untracked-files=all",
+      "--ignore-submodules=all",
+      "--",
+      ".",
+    ),
+  ]);
+  // The paths are from the root of the repository, and the prefix is what leads to the directory, with a line break.
+  const start = Math.max(prefix.length - 1, 0);
+  for (const line of status.split("\0").slice(0, -1)) {
+    // The first two characters are for the index and for the worktree.
+    const code = line.slice(0, 2);
+    const path = line.slice(3 + start);
+    // The second one is for another repository.
+    if (/^(?:[ MTA]D|D |DD)$/.test(code) || path.endsWith("/")) continue;
+    // With an A, others are for a conflict.
+    const change = /^(?:\?\?|A[ MT]| A)$/.test(code) ? "new" : "modified";
+    changes.set(path, change);
+    for (let end = path.indexOf("/"); end !== -1; end = path.indexOf("/", end + 1)) {
+      const parent = path.slice(0, end + 1);
+      changes.set(parent, (changes.get(parent) ?? change) === change ? change : "mixed");
+    }
+  }
+  return changes;
+}
+
+/** Returns what Git prints, or "" if the directory is gone. This is without the 50 ms that simple-git can add. */
+async function readGit(directory: string, ...args: string[]) {
+  try {
+    const { stdout } = Bun.spawn(["git", ...args], { cwd: directory, stderr: "ignore" });
+    return await new Response(stdout).text();
+  } catch {
+    return "";
   }
 }
 

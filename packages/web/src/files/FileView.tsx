@@ -1,6 +1,8 @@
 import type { FileDocumentName } from "@develop/server/documents";
 import { Text, useComputedColorScheme } from "@mantine/core";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { MONOSPACE_FONTS, useLoadedFont } from "../fonts.ts";
+import { usePreferences } from "../preferences/PreferencesProvider.tsx";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { loadMonaco, type Monaco, setColorScheme } from "./monaco.ts";
 import { type FileState, findFile, type OpenFile } from "./open-files.ts";
@@ -13,6 +15,8 @@ import "./FileView.css";
 export function FileView({ path }: { path: string }) {
   const name = `${useCurrentSession().name}/${path}` as const;
   const [monaco, setMonaco] = useState<Monaco | "failed">();
+  // The editor measures the characters when it gets the font, so that has to be there by then.
+  const font = useLoadedFont(MONOSPACE_FONTS[usePreferences().fonts.editor].name);
 
   useEffect(() => {
     loadMonaco().then(setMonaco, () => setMonaco("failed"));
@@ -23,13 +27,20 @@ export function FileView({ path }: { path: string }) {
       {monaco === "failed" ? (
         <Failure>The server did not send the editor</Failure>
       ) : (
-        monaco && <LoadedFileView key={name} monaco={monaco} name={name} />
+        monaco && font && <LoadedFileView key={name} monaco={monaco} name={name} font={font} />
       )}
     </div>
   );
 }
 
-function LoadedFileView({ monaco, name }: { monaco: Monaco; name: FileDocumentName }) {
+interface LoadedFileViewProps {
+  monaco: Monaco;
+  name: FileDocumentName;
+  /** The name of a font that has loaded. */
+  font: string;
+}
+
+function LoadedFileView({ monaco, name, font }: LoadedFileViewProps) {
   const [shown, setShown] = useState<{ file: OpenFile; state: FileState }>();
   const scheme = useComputedColorScheme("light", { getInitialValueInEffect: false });
 
@@ -54,6 +65,7 @@ function LoadedFileView({ monaco, name }: { monaco: Monaco; name: FileDocumentNa
         model={state.model}
         readOnly={state.readOnly}
         name={name}
+        font={font}
       />
     </>
   );
@@ -65,16 +77,19 @@ interface EditorProps {
   model: Extract<FileState, { model: unknown }>["model"];
   readOnly: boolean;
   name: FileDocumentName;
+  font: string;
 }
 
-function Editor({ monaco, file, model, readOnly, name }: EditorProps) {
+function Editor({ monaco, file, model, readOnly, name, font }: EditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<ReturnType<Monaco["editor"]["create"]>>(null);
+
+  const fontFamily = `"${font}", monospace`;
 
   const createEditor = useEffectEvent((container: HTMLElement) => {
     const ariaLabel = name.replace(/.*\//s, "");
     // It would ask what to do with characters that only few take for the end of a line.
-    const options = { model, readOnly, ariaLabel, unusualLineTerminators: "off" } as const;
+    const options = { model, readOnly, ariaLabel, fontFamily, unusualLineTerminators: "off" } as const;
     const created = monaco.editor.create(container, options);
     created.addAction({
       id: "save",
@@ -104,6 +119,8 @@ function Editor({ monaco, file, model, readOnly, name }: EditorProps) {
   }, [file]);
 
   useEffect(() => editorRef.current?.updateOptions({ readOnly }), [readOnly]);
+
+  useEffect(() => editorRef.current?.updateOptions({ fontFamily }), [fontFamily]);
 
   return <div ref={containerRef} className="file-view-editor" />;
 }

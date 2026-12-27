@@ -18,7 +18,7 @@ interface FileLabelProps {
 
 /** The icon and the name of a file or directory. */
 export function FileLabel({ file, isOpen, scheme, renaming, onRename, onStopRenaming }: FileLabelProps) {
-  const { name, ignored } = file;
+  const { name, ignored, change } = file;
   return (
     <>
       <img
@@ -49,7 +49,7 @@ export function FileLabel({ file, isOpen, scheme, renaming, onRename, onStopRena
           />
         </div>
       ) : (
-        <Text span size="sm" truncate data-ignored={ignored}>
+        <Text span size="sm" truncate data-ignored={ignored} data-change={change}>
           {name}
         </Text>
       )}

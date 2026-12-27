@@ -24,8 +24,9 @@ interface ViewTabsProps {
 
 /**
  * A row of tabs and the view they pick, filling the parent. Tabs can be dragged into another order or to
- * another area, renamed with a double click, and closed, also with the middle button of the mouse. The button after them
- * opens a new one, and so does a double click on the room next to it. Without any tabs, there is no view.
+ * another area, renamed with a double click, and closed, also with the middle button of the mouse. Their context menu
+ * does that too, and closes several at once. The button after them opens a new one, and so does a double click on the
+ * room next to it. Without any tabs, there is no view.
  */
 export function ViewTabs({ area, label, action }: ViewTabsProps) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -44,9 +45,12 @@ export function ViewTabs({ area, label, action }: ViewTabsProps) {
   const [renamedId, setRenamedId] = useState<string>();
   /** The last name that is being saved, with the id that the tab has after that, if it works. */
   const savingRef = useRef<{ id: string; newId: Promise<string | undefined> }>(null);
-  // What the modal is about stays the same while it fades out.
-  const [stopped, setStopped] = useState<StoppedClose>();
+  // The modal asks about these one after the other.
+  const [stopped, setStopped] = useState<readonly StoppedClose[]>([]);
   const [modalOpened, setModalOpened] = useState(false);
+  // A tab can also be closed in another window, or by the shell that ends.
+  const waiting = stopped.filter(({ id }) => open.some((tab) => tab.id === id));
+  if (modalOpened && waiting.length === 0) setModalOpened(false);
 
   const { ref: dragRef } = useViewDrag(TAB_DRAG, listRef, (drop) => {
     flushSync(() => tabs.move(drop.id, drop.area, drop.index));
@@ -104,28 +108,40 @@ export function ViewTabs({ area, label, action }: ViewTabsProps) {
     if (isFocused) focusTab(findArea(), id);
   };
 
-  const finishClose = (id: string) => {
-    flushSync(() => {
-      setModalOpened(false);
-      latestTabs.current.close(id);
-    });
-    // What had the focus is gone, the button that was clicked or the modal, so that moves to a tab that is still there.
-    if (modalOpened || document.activeElement === document.body) focusTab(findArea());
-  };
-
-  const close = async (tab: TabView) => {
+  /** Finds out whether a tab can close. Returns undefined if it has a name that cannot be saved. */
+  const prepareClose = async (tab: TabView) => {
     // If its name is still in the field, that is saved first.
     findTab(listRef.current, tab.id)?.querySelector("input")?.blur();
     const saving = savingRef.current;
     const id = saving?.id === tab.id ? await saving.newId : tab.id;
     if (id === undefined) return;
     const isNew = tab.isNew && id === tab.id;
-    const problem = isNew ? undefined : await findCloseProblem(session, id);
-    if (problem === undefined) return finishClose(id);
-    const { open } = latestTabs.current;
-    const title = open[area].find((other) => other.id === id)?.title ?? tab.title;
-    setStopped({ id, title, problem });
+    return { id, problem: isNew ? undefined : await findCloseProblem(session, id) };
+  };
+
+  /** Closes the tabs that lose nothing, and then asks about the others. */
+  const close = async (closing: readonly TabView[]) => {
+    const prepared = (await Promise.all(closing.map(prepareClose))).filter((tab) => tab !== undefined);
+    const ready = prepared.filter(({ problem }) => problem === undefined);
+    flushSync(() => latestTabs.current.close(...ready.map(({ id }) => id)));
+    // The button that was clicked can be gone, so the focus moves to a tab that is still there.
+    if (ready.length > 0 && document.activeElement === document.body) focusTab(findArea());
+
+    const nextStopped = prepared.flatMap(({ id, problem }) => {
+      const title = latestTabs.current.open[area].find((tab) => tab.id === id)?.title;
+      return problem === undefined || title === undefined ? [] : [{ id, title, problem }];
+    });
+    if (nextStopped.length === 0) return;
+    setStopped(nextStopped);
     setModalOpened(true);
+  };
+
+  const confirmClose = () => {
+    const [first, ...others] = waiting;
+    if (!first) return;
+    flushSync(() => tabs.close(first.id));
+    // The modal had the focus, and keeps it if there is another tab to ask about.
+    if (others.length === 0) focusTab(findArea());
   };
 
   return (
@@ -144,11 +160,15 @@ export function ViewTabs({ area, label, action }: ViewTabsProps) {
               key={tab.id}
               tab={tab}
               active={tab.id === activeId}
+              isOnly={open.length === 1}
               naming={tab.isNew || tab.id === renamedId}
               onStartNaming={() => setRenamedId(tab.id)}
               onSaveName={(name) => handleSaveName(tab, name)}
               onStopNaming={() => stopNaming(tab)}
-              onClose={() => close(tab)}
+              onClose={() => close([tab])}
+              onCloseAll={() => close(open)}
+              onCloseOthers={() => close(open.filter(({ id }) => id !== tab.id))}
+              onReturnFocus={() => focusTab(findArea(), tab.id)}
             />
           ))}
         </Tabs.List>
@@ -176,11 +196,11 @@ export function ViewTabs({ area, label, action }: ViewTabsProps) {
       </div>
 
       <CloseTabModal
-        // The tab can also be closed in another window, or by the shell that ends.
-        opened={modalOpened && open.some(({ id }) => id === stopped?.id)}
-        stopped={stopped}
+        opened={modalOpened}
+        // What it is about stays the same while it fades out.
+        stopped={waiting[0] ?? stopped.at(-1)}
         onCancel={() => setModalOpened(false)}
-        onConfirm={() => stopped && finishClose(stopped.id)}
+        onConfirm={confirmClose}
       />
     </Tabs>
   );

@@ -34,6 +34,24 @@
   opacity: 0.5;
 }
 
+.worktree {
+  --new-color: light-dark(var(--mantine-color-green-8), var(--mantine-color-green-5));
+  --modified-color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-5));
+}
+
+.worktree-label > [data-change="new"] {
+  color: var(--new-color);
+}
+
+.worktree-label > [data-change="modified"] {
+  color: var(--modified-color);
+}
+
+/* A directory with both in it. */
+.worktree-label > [data-change="mixed"] {
+  color: color-mix(in srgb, var(--new-color), var(--modified-color));
+}
+
 /* Takes the place of the name while it is changed, with the text where it was. */
 .worktree-name {
   flex: 1;
