@@ -15,7 +15,7 @@ export function createApp(db: Database) {
   return new Elysia({
     websocket: { maxPayloadLength: MAX_MESSAGE_SIZE, backpressureLimit: MAX_MESSAGE_SIZE },
     serve: {
-      // HMR only works without CSS modules: Bun's HMR bundler (still in 1.4.5) drops their imports, and
+      // HMR only works without CSS modules: Bun's HMR bundler (still in 1.5.0) drops their imports, and
       // the page fails with "import_X_module is not defined". Use plain .css files.
       development: process.env.NODE_ENV !== "production" && { hmr: true, console: true },
       // Elysia's default lets a second server share the port silently; fail with EADDRINUSE instead.

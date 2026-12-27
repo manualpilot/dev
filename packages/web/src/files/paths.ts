@@ -1,0 +1,38 @@
+/*
+ * These work with paths as in FileNode: from the worktree, and with a / at the end for a directory. The path of the
+ * worktree itself is "".
+ */
+
+/** The directory that something is in. */
+export function toParent(path: string) {
+  return path.replace(/[^/]+\/?$/, "");
+}
+
+export function toName(path: string) {
+  return path.slice(toParent(path).length).replace("/", "");
+}
+
+/** The directory that something goes to when it is put on a path: the one that has it, or the one that a file is in. */
+export function toDirectory(path: string) {
+  return path === "" || path.endsWith("/") ? path : toParent(path);
+}
+
+/** Whether something has a path, or is in the directory that has it. */
+export function isInPlace(path: string, place: string) {
+  return path === place || (place.endsWith("/") && path.startsWith(place));
+}
+
+/** The path that something has after what is in one place moves to another. */
+export function movePath(path: string, from: string, to: string) {
+  return isInPlace(path, from) ? to + path.slice(from.length) : path;
+}
+
+/** The path that something gets in a directory. */
+export function putInto(path: string, directory: string) {
+  return directory + path.slice(toParent(path).length);
+}
+
+/** Whether something can move to a directory, which is not the one that it is in already. */
+export function canMoveInto(path: string, directory: string) {
+  return toParent(path) !== directory && !isInPlace(directory, path);
+}

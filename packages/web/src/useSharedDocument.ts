@@ -21,8 +21,8 @@ interface SharedDocument<Name> {
   /** The one that it was opened with, which can be from before the name changed. */
   name: Name;
   doc: Doc;
-  /** The last one that the server sent to everyone that has the document open, if any. */
-  message: string | undefined;
+  /** What the server has sent to everyone that has the document open. A message has only the parts that are new. */
+  status: Readonly<Record<string, unknown>>;
   /** False while this is still the document from before the name changed. Changes to that one go nowhere. */
   live: boolean;
   /** False while the server cannot be reached. */
@@ -42,17 +42,17 @@ export function useSharedDocument<Name extends DocumentName>(name: Name, onMessa
   useEffect(() => {
     const doc = new Doc();
     // The first one can come before the document.
-    let message: string | undefined;
+    let status = {};
     const setConnected = (connected: boolean) =>
       setShared((before) => (before && before.connected !== connected ? { ...before, connected } : before));
     const provider = connect(name, {
       document: doc,
-      onSynced: () => setShared({ name, doc, message, live: true, connected: true }),
+      onSynced: () => setShared({ name, doc, status, live: true, connected: true }),
       onConnect: () => setConnected(true),
       onDisconnect: () => setConnected(false),
       onStateless: ({ payload }) => {
-        message = payload;
-        setShared((before) => (before?.doc === doc ? { ...before, message } : before));
+        status = { ...status, ...JSON.parse(payload) };
+        setShared((before) => (before?.doc === doc ? { ...before, status } : before));
         handleMessage();
       },
     });

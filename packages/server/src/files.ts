@@ -4,6 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { Map as SharedMap } from "yjs";
 import { isDirectory } from "./directories.ts";
+import { compareFiles } from "./file-order.ts";
 import { findIgnored, findIndexDirectory } from "./git.ts";
 
 /** A file or a directory in a worktree. */
@@ -93,8 +94,7 @@ export function watchFiles(directory: string, open: SharedMap<unknown>, onChange
         return { ...node, children: await listDirectory(node.path, listed, ignored.has(name)) };
       }),
     );
-    const isFile = (node: FileNode) => Number(!node.path.endsWith("/"));
-    return nodes.sort((a, b) => isFile(a) - isFile(b) || a.name.localeCompare(b.name));
+    return nodes.sort(compareFiles);
   };
 
   let updating = false;

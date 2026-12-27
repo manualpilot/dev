@@ -1,4 +1,4 @@
-import type { SessionDocumentName } from "@develop/server/documents";
+import type { SessionDocumentName, SessionStatus } from "@develop/server/documents";
 import type { Files } from "@develop/server/files";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 import type { Doc } from "yjs";
@@ -11,7 +11,11 @@ interface CurrentSession {
   doc: Doc;
   /** The files in its worktree, as they are now. They are undefined until the server has sent them. */
   files: Files | undefined;
+  /** The paths of the files with text that is not on the disk yet. */
+  unsaved: readonly string[];
 }
+
+const NONE: readonly string[] = [];
 
 const CurrentSessionContext = createContext<CurrentSession | null>(null);
 
@@ -24,15 +28,13 @@ export function useCurrentSession() {
 interface CurrentSessionProviderProps {
   name: SessionDocumentName;
   doc: Doc;
-  /** The last message from the server about the session, which has the files. */
-  message: string | undefined;
+  /** What the server has sent about the session. */
+  status: Partial<SessionStatus>;
   children: ReactNode;
 }
 
-export function CurrentSessionProvider({ name, doc, message, children }: CurrentSessionProviderProps) {
-  const session = useMemo(() => {
-    const files: Files | undefined = message === undefined ? undefined : JSON.parse(message);
-    return { name, doc, files };
-  }, [name, doc, message]);
+export function CurrentSessionProvider({ name, doc, status, children }: CurrentSessionProviderProps) {
+  const { files, unsaved = NONE } = status;
+  const session = useMemo(() => ({ name, doc, files, unsaved }), [name, doc, files, unsaved]);
   return <CurrentSessionContext value={session}>{children}</CurrentSessionContext>;
 }

@@ -6,6 +6,7 @@
   "exports": {
     "./api": "./src/api.ts",
     "./documents": "./src/documents.ts",
+    "./file-order": "./src/file-order.ts",
     "./file-text": "./src/file-text.ts",
     "./files": "./src/files.ts",
     "./git": "./src/git.ts",
@@ -15,6 +16,8 @@
     "./preferences": "./src/preferences.ts",
     "./sessions": "./src/sessions.ts",
     "./shared-file": "./src/shared-file.ts",
+    "./tabs": "./src/tabs.ts",
+    "./terminals": "./src/terminals.ts",
     "./workspaces": "./src/workspaces.ts",
     "./worktree-path": "./src/worktree-path.ts"
   },

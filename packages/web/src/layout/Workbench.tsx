@@ -71,7 +71,7 @@ export function Workbench({ children }: { children: ReactNode }) {
         key={session.doc.guid}
         name={session.name}
         doc={session.doc}
-        message={session.message}
+        status={session.status}
       >
         <TabAreasProvider session={session.doc}>
           <Middle layout={layout.doc} session={session.doc} inert={!session.live}>

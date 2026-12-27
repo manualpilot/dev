@@ -91,13 +91,13 @@ test("every session has its own tabs and panel sizes, and a new one starts afres
   await expect(workbench.sessions()).toHaveText(["main", "2"]);
   await expectCurrent(workbench, 1);
   await expectNewSession(workbench);
-  await workbench.newTabButton(MAIN).click();
+  await workbench.addTab(MAIN, 1);
   await workbench.closeButton(BOTTOM).click();
   await workbench.icon("Left panel", 1).click();
   await expect(workbench.panel("Left panel")).toHaveCount(0);
 
   const expectFirst = async () => {
-    await expect(workbench.tabs(MAIN)).toHaveText(["Main view 1", "Main view 2", "Main view 3"]);
+    await expect(workbench.tabs(MAIN)).toHaveText(["file-1", "file-2", "file-3"]);
     await expect(workbench.mainTab(2)).toHaveAttribute("aria-selected", "true");
     await expect(workbench.tabs(BOTTOM)).toHaveCount(3);
     await expect.poll(() => workbench.size("Left panel")).toBe(300);
@@ -111,7 +111,7 @@ test("every session has its own tabs and panel sizes, and a new one starts afres
   await expectFirst();
 
   await workbench.sessions().nth(1).click();
-  await expect(workbench.tabs(MAIN)).toHaveText(["Main view 1"]);
+  await expect(workbench.tabs(MAIN)).toHaveText(["file-1"]);
   await expect(workbench.panel(BOTTOM)).toHaveCount(0);
   await expect(workbench.panel("Left panel")).toHaveCount(0);
 });
@@ -133,7 +133,7 @@ test("the page is never empty while it switches", async ({ page, workbench }) =>
     });
     observer.observe(document.body, { childList: true, subtree: true });
   });
-  await workbench.newTabButton(MAIN).click();
+  await workbench.addTab(MAIN, 1);
   for (const [index, tabs] of [
     [0, 0],
     [1, 1],
@@ -187,7 +187,7 @@ test.describe("renaming", () => {
     page,
     workbench,
   }) => {
-    await workbench.newTabButton(MAIN).click();
+    await workbench.addTab(MAIN, 1);
     await workbench.renameSession(0);
     await page.keyboard.type("mine");
     await workbench.mainTab(1).click();
@@ -344,7 +344,7 @@ test.describe("the context menu", () => {
 test.describe("closing", () => {
   test("the current session moves to the next one, or else the one before", async ({ page, workbench }) => {
     await addSessions(workbench, 4);
-    await workbench.newTabButton(MAIN).click();
+    await workbench.addTab(MAIN, 1);
     await expect(workbench.tabs(MAIN)).toHaveCount(1);
     await workbench.sessions().nth(1).click();
 
@@ -369,7 +369,7 @@ test.describe("closing", () => {
 
   test("another session leaves the current one as it is", async ({ workbench }) => {
     await addSessions(workbench, 3);
-    await workbench.newTabButton(MAIN).click();
+    await workbench.addTab(MAIN, 1);
     await (await workbench.openSessionMenu(0)).close.click();
     await expect(workbench.sessions()).toHaveText(["2", "3"]);
     await expectCurrent(workbench, 1);
@@ -413,7 +413,7 @@ test.describe("closing", () => {
       await expect(viewer.sessions()).toHaveText(["main", "3"]);
       await expectCurrent(viewer, 1);
     }
-    await other.newTabButton(MAIN).click();
+    await other.addTab(MAIN, 1);
     await expect(workbench.tabs(MAIN)).toHaveCount(1);
   });
 
@@ -692,7 +692,7 @@ test("every window stays on its own session, and a new one starts on the last pi
   await expectCurrent(other, 1);
   await other.sessions().nth(2).click();
   await expectCurrent(other, 2);
-  await other.newTabButton(MAIN).click();
+  await other.addTab(MAIN, 1);
   await expect(other.tabs(MAIN)).toHaveCount(1);
 
   await expectCurrent(workbench, 1);
@@ -724,7 +724,7 @@ test("sessions that are added, renamed or closed in another window show right aw
 
 test("every workspace has its own sessions", async ({ otherRepository, page, workbench }) => {
   await addSessions(workbench, 2);
-  await workbench.newTabButton(MAIN).click();
+  await workbench.addTab(MAIN, 1);
   await expect(workbench.tabs(MAIN)).toHaveCount(1);
 
   await addWorkspace(page, "second", otherRepository);

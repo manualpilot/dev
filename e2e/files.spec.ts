@@ -1,4 +1,13 @@
-import { chmodSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { git } from "../packages/server/src/test-repository.ts";
@@ -41,9 +50,9 @@ test("a click on a file opens it in the main section, and another click goes bac
   workbench,
 }) => {
   const tabs = workbench.tabs("Main section");
-  await workbench.newTabButton("Main section").click();
+  await workbench.addTab("Main section", 1);
   await row(page, "README.md").click();
-  await expect(tabs).toHaveText(["Main view 1", "README.md"]);
+  await expect(tabs).toHaveText(["file-1", "README.md"]);
   await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
   await expect(text(page, "README.md")).toHaveText("Read me");
   // The focus stays, so that the arrow keys go on from there.
@@ -53,7 +62,7 @@ test("a click on a file opens it in the main section, and another click goes bac
 
   await row(page, "docs").click();
   await row(page, "a, b?.md").click();
-  await expect(tabs).toHaveText(["Main view 1", "README.md", "a, b?.md"]);
+  await expect(tabs).toHaveText(["file-1", "README.md", "a, b?.md"]);
   await expect(text(page, "a, b?.md")).toHaveText("# Title");
   await expect(item).toHaveAttribute("aria-selected", "false");
 
@@ -63,9 +72,9 @@ test("a click on a file opens it in the main section, and another click goes bac
   await expect(text(page, "README.md")).toHaveText("Read me");
 
   await page.getByRole("button", { name: "Close README.md" }).click();
-  await expect(tabs).toHaveText(["Main view 1", "a, b?.md"]);
+  await expect(tabs).toHaveText(["file-1", "a, b?.md"]);
   await row(page, "README.md").click();
-  await expect(tabs).toHaveText(["Main view 1", "a, b?.md", "README.md"]);
+  await expect(tabs).toHaveText(["file-1", "a, b?.md", "README.md"]);
 });
 
 test("Enter opens a file or directory, and the arrow keys do not open a file", async ({
@@ -329,10 +338,10 @@ test("others show with their cursor and what they have selected, each in a color
     orange,
   );
 
-  // They are gone with their window, or when they look at something else.
+  // They are gone with their window.
   await third.close();
   await expect(cursors).toHaveCount(1);
-  await new Workbench(second).newTabButton("Main section").click();
+  await second.close();
   await expect(cursors).toHaveCount(0);
   await expect(selections).toHaveCount(0);
 });
@@ -343,7 +352,7 @@ test("only what is typed changes the file", async ({ page, repository, workbench
   await row(page, "README.md").click();
   await expect(text(page, "README.md")).toContainText("no end");
   await text(page, "README.md").click();
-  await workbench.newTabButton("Main section").click();
+  await workbench.addTab("Main section", 1);
   // Longer than it takes to save a change.
   await page.waitForTimeout(800);
   expect(readFileSync(join(repository, "README.md"), "utf8")).toBe(mixed);
@@ -430,7 +439,7 @@ test("a tab with a file can move to the bottom panel, and a click on the file br
   await workbench.dragTabOver("Main section", 0, 0);
   await page.mouse.up();
   await expect(main).toHaveCount(0);
-  await expect(bottom).toHaveText(["README.md", "Bottom view 1"]);
+  await expect(bottom).toHaveText(["README.md", "Terminal 1"]);
   await expect(text(page, "README.md")).toHaveText("Read me");
 
   await workbench.closeButton("Bottom panel").click();
@@ -438,7 +447,7 @@ test("a tab with a file can move to the bottom panel, and a click on the file br
   await expect(main).toHaveText(["README.md"]);
   await expect(text(page, "README.md")).toHaveText("Read me");
   await workbench.openButton("Bottom panel").click();
-  await expect(bottom).toHaveText(["Bottom view 1"]);
+  await expect(bottom).toHaveText(["Terminal 1"]);
 });
 
 test("open files are still there after a reload, and every session has those of its own worktree", async ({
@@ -497,4 +506,196 @@ test("what was typed just before the connection was lost is there once it is bac
   await goToEnd(page, "long.txt");
   await page.keyboard.type("!");
   await expect.poll(() => readFileSync(path, "utf8")).toBe(`${merged}!`);
+});
+
+const MAIN = "Main section";
+
+test("a new tab is for a new file, which is made at the top of the worktree once it has a name", async ({
+  page,
+  repository,
+  workbench,
+}) => {
+  const input = workbench.tabNameInput(MAIN);
+  const before = readdirSync(repository);
+  await row(page, "README.md").click();
+  await workbench.newTabButton(MAIN).click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue(/^untitled-[a-z0-9]{4}$/);
+  await expect(workbench.unsavedMarks(MAIN)).toHaveCount(1);
+  await expect(workbench.view(MAIN)).toBeEmpty();
+  expect(readdirSync(repository)).toEqual(before);
+
+  // The name is selected, so typing replaces it.
+  await page.keyboard.type("new file.ts");
+  await page.keyboard.press("Enter");
+  await expect(workbench.tabs(MAIN)).toHaveText(["README.md", "new file.ts"]);
+  await expect(workbench.tabs(MAIN).nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(workbench.unsavedMarks(MAIN)).toHaveCount(0);
+  expect(readFileSync(join(repository, "new file.ts"), "utf8")).toBe("");
+  await expect(row(page, "new file.ts")).toBeVisible();
+  // The focus goes on to the text.
+  await expect(workbench.viewInput(MAIN, "new file.ts")).toBeFocused();
+  await page.keyboard.type("text");
+  await expect.poll(() => readFileSync(join(repository, "new file.ts"), "utf8")).toBe("text");
+});
+
+test("a new file that gets no other name keeps the one that it has", async ({
+  page,
+  repository,
+  workbench,
+}) => {
+  const input = workbench.tabNameInput(MAIN);
+  await workbench.newTabButton(MAIN).click();
+  const first = await input.inputValue();
+  await page.keyboard.press("Enter");
+  await expect(workbench.tabs(MAIN)).toHaveText([first]);
+  expect(existsSync(join(repository, first))).toBe(true);
+
+  // A click somewhere else also saves the name, and what was clicked shows.
+  await workbench.newTabButton(MAIN).click();
+  const second = await input.inputValue();
+  expect(second).not.toBe(first);
+  await workbench.tabs(MAIN).nth(0).click();
+  await expect(workbench.tabs(MAIN)).toHaveText([first, second]);
+  await expect(workbench.tabs(MAIN).nth(0)).toHaveAttribute("aria-selected", "true");
+  expect(existsSync(join(repository, second))).toBe(true);
+});
+
+test("Escape drops a new file, and closing its tab saves it first", async ({
+  page,
+  repository,
+  workbench,
+}) => {
+  const input = workbench.tabNameInput(MAIN);
+  const before = readdirSync(repository);
+  await workbench.newTabButton(MAIN).click();
+  await page.keyboard.press("Escape");
+  await expect(input).toHaveCount(0);
+  await expect(workbench.newTabButton(MAIN)).toBeFocused();
+  // Longer than it would take to make one.
+  await page.waitForTimeout(200);
+  expect(readdirSync(repository)).toEqual(before);
+
+  for (const button of ["left", "middle"] as const) {
+    await workbench.newTabButton(MAIN).click();
+    const name = await input.inputValue();
+    if (button === "left") await page.getByRole("button", { name: `Close ${name}` }).click();
+    else await input.click({ button });
+    await expect.poll(() => existsSync(join(repository, name))).toBe(true);
+    await expect(input).toHaveCount(0);
+    await expect(workbench.tabs(MAIN)).toHaveCount(0);
+  }
+});
+
+test("a file cannot get a name that is taken, or that is not one", async ({ repository, workbench }) => {
+  const input = workbench.tabNameInput(MAIN);
+  await workbench.newTabButton(MAIN).click();
+  for (const name of ["README.md", "src", "src/new", ".."]) {
+    await input.fill(name);
+    await input.press("Enter");
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(input).toBeEditable();
+  }
+  await input.fill("new");
+  await input.press("Enter");
+  await expect(workbench.tabs(MAIN)).toHaveText(["new"]);
+
+  await workbench.tabs(MAIN).nth(0).dblclick();
+  await input.fill("README.md");
+  await input.press("Enter");
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  await input.press("Escape");
+  await expect(workbench.tabs(MAIN)).toHaveText(["new"]);
+  expect(readFileSync(join(repository, "README.md"), "utf8")).toBe("Read me");
+});
+
+test("a renamed file stays in its directory, with what was typed, and shows in other windows", async ({
+  context,
+  page,
+  repository,
+  workbench,
+}) => {
+  await row(page, "docs").click();
+  await row(page, "a, b?.md").click();
+  const other = await openOther(context, "a, b?.md", "# Title");
+  await goToEnd(page, "a, b?.md");
+  await page.keyboard.type("const");
+  await workbench.tabs(MAIN).nth(0).dblclick();
+  await workbench.tabNameInput(MAIN).fill("b.ts");
+  await workbench.tabNameInput(MAIN).press("Enter");
+  await expect(workbench.tabs(MAIN)).toHaveText(["b.ts"]);
+  expect(readFileSync(join(repository, "docs/b.ts"), "utf8")).toBe("# Titleconst");
+  expect(existsSync(join(repository, "docs/a, b?.md"))).toBe(false);
+  await expect(new Workbench(other).tabs(MAIN)).toHaveText(["b.ts"]);
+  await expect(text(other, "b.ts")).toHaveText("# Titleconst");
+
+  // It goes on where it was, with the colors for its new name, and what was typed can still be undone.
+  await workbench.view(MAIN).locator("[data-autofocus]").focus();
+  await page.keyboard.type(" a = 1");
+  await expect(text(other, "b.ts")).toHaveText("# Titleconst a = 1");
+  await page.keyboard.press("Home");
+  await page.keyboard.type("const b = 2;");
+  const color = () =>
+    text(page, "b.ts")
+      .locator("span span")
+      .getByText("const", { exact: true })
+      .first()
+      .evaluate((element) => getComputedStyle(element).color);
+  await expect.poll(color).toBe("rgb(0, 0, 255)");
+  for (let count = 0; count < 5; count++) await page.keyboard.press("Control+z");
+  await expect(text(page, "b.ts")).toHaveText("# Title");
+  await expect.poll(() => readFileSync(join(repository, "docs/b.ts"), "utf8")).toBe("# Title");
+  expect(readdirSync(join(repository, "docs"))).toEqual(["b.ts"]);
+});
+
+test("a file that is not saved has a circle on its tab, in every window, which leaves the tab as it is", async ({
+  context,
+  page,
+  workbench,
+}) => {
+  await row(page, "README.md").click();
+  const other = new Workbench(await openOther(context, "README.md", "Read me"));
+  const marks = workbench.unsavedMarks(MAIN);
+  const tab = workbench.tabs(MAIN).nth(0);
+  await goToEnd(page, "README.md");
+  await expect(marks).toHaveCount(0);
+  const before = await tab.boundingBox();
+  await page.keyboard.type("1");
+  await expect(marks).toHaveCount(1);
+  await expect(other.unsavedMarks(MAIN)).toHaveCount(1);
+  expect(await tab.boundingBox()).toEqual(before);
+  const mark = await marks.boundingBox();
+  const name = await tab.locator("span").first().boundingBox();
+  expect((mark?.x ?? 0) + (mark?.width ?? 0)).toBeLessThan(name?.x ?? 0);
+  await expect(marks).toHaveCount(0);
+  await expect(other.unsavedMarks(MAIN)).toHaveCount(0);
+});
+
+test("a tab with a file that cannot be saved only closes after it is confirmed", async ({
+  page,
+  repository,
+  workbench,
+}) => {
+  test.skip(process.getuid?.() === 0, "the superuser can write everything");
+  const path = join(repository, "README.md");
+  await row(page, "README.md").click();
+  await goToEnd(page, "README.md");
+  await page.keyboard.type("!");
+  chmodSync(path, 0o444);
+  const modal = workbench.closeTabModal("README.md");
+  await workbench.tabs(MAIN).nth(0).click({ button: "middle" });
+  await expect(modal).toContainText("The server could not save this file");
+  await modal.getByRole("button", { name: "Cancel" }).click();
+  await expect(modal).toHaveCount(0);
+  await expect(workbench.unsavedMarks(MAIN)).toHaveCount(1);
+
+  await workbench.tabs(MAIN).nth(0).click({ button: "middle" });
+  await modal.getByRole("button", { name: "Close tab" }).click();
+  await expect(workbench.tabs(MAIN)).toHaveCount(0);
+  expect(readFileSync(path, "utf8")).toBe("Read me");
+  // What was typed is still there.
+  chmodSync(path, 0o644);
+  await row(page, "README.md").click();
+  await expect(text(page, "README.md")).toHaveText("Read me!");
+  await expect.poll(() => readFileSync(path, "utf8")).toBe("Read me!");
 });

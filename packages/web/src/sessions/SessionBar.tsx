@@ -1,8 +1,9 @@
 import type { Session } from "@develop/server/sessions";
-import { ActionIcon, Button, Indicator, Menu, TextInput } from "@mantine/core";
+import { ActionIcon, Button, Indicator, Menu } from "@mantine/core";
 import { IconPlus } from "@tabler/icons-react";
-import { type KeyboardEvent, type Ref, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { NameInput } from "../NameInput.tsx";
 import { CloseSessionModal, type StoppedClose } from "./CloseSessionModal.tsx";
 import { NewSessionModal } from "./NewSessionModal.tsx";
 import type { useSessions } from "./useSessions.ts";
@@ -91,7 +92,18 @@ function SessionButton({ session, active, showCount, onSelect, onRename, onClose
     if (focused) buttonRef.current?.focus();
   };
 
-  if (renaming) return <NameInput ref={inputRef} name={name} onSave={onRename} onClose={closeInput} />;
+  if (renaming) {
+    return (
+      <NameInput
+        ref={inputRef}
+        label="Session name"
+        className="session-name-input"
+        name={name}
+        onSave={onRename}
+        onClose={closeInput}
+      />
+    );
+  }
   return (
     <Indicator
       classNames={{ indicator: "session-indicator" }}
@@ -131,54 +143,5 @@ function SessionButton({ session, active, showCount, onSelect, onRename, onClose
         </Menu.Dropdown>
       </Menu>
     </Indicator>
-  );
-}
-
-interface NameInputProps {
-  ref: Ref<HTMLInputElement>;
-  name: string;
-  /** Returns whether it worked. */
-  onSave: (name: string) => Promise<boolean>;
-  onClose: () => void;
-}
-
-/** Takes the place of a session's button. Enter and leaving the field save the name, and Escape does not. */
-function NameInput({ ref, name, onSave, onClose }: NameInputProps) {
-  const [value, setValue] = useState(name);
-  const [step, setStep] = useState<"editing" | "saving" | "failed">("editing");
-
-  const save = async () => {
-    if (step === "saving") return;
-    const newName = value.trim();
-    if (!newName || newName === name) return onClose();
-    setStep("saving");
-    if (await onSave(newName)) onClose();
-    else setStep("failed");
-  };
-
-  const handleKeyDown = (event: KeyboardEvent) => {
-    // These also pick or drop what an input method suggests.
-    if (event.nativeEvent.isComposing) return;
-    if (event.key === "Enter") save();
-    if (event.key === "Escape") onClose();
-  };
-
-  return (
-    <TextInput
-      ref={ref}
-      classNames={{ input: "session-name-input" }}
-      size="xs"
-      aria-label="Session name"
-      autoComplete="off"
-      spellCheck={false}
-      autoFocus
-      onFocus={(event) => event.currentTarget.select()}
-      value={value}
-      onChange={(event) => setValue(event.currentTarget.value)}
-      readOnly={step === "saving"}
-      error={step === "failed"}
-      onKeyDown={handleKeyDown}
-      onBlur={save}
-    />
   );
 }

@@ -20,7 +20,7 @@
   },
   "scripts": {
     "dev": "bun --hot --no-clear-screen packages/server/src/index.ts",
-    "build": "bun build packages/server/src/index.ts --compile --production --outfile=dist/develop",
+    "build": "bun build packages/server/src/index.ts --compile --production --splitting --outfile=dist/develop",
     "start": "NODE_ENV=production ./dist/develop",
     "typecheck": "tsc --noEmit -p packages/server && tsc --noEmit -p packages/web && tsc --noEmit",
     "lint": "biome check .",

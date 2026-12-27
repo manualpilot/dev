@@ -1,22 +1,27 @@
 import type { Database } from "bun:sqlite";
 import { Elysia, t } from "elysia";
 import { expandHome, findWorktreePathError, suggestDirectories } from "./directories.ts";
-import { createDocumentsApi, openDocuments } from "./documents.ts";
+import { createDocumentsApi, createFilesApi, openDocuments } from "./documents.ts";
 import { collectIcons } from "./icons.ts" with { type: "macro" };
 import { collectLicenses } from "./licenses.ts" with { type: "macro" };
 import { createPreferencesApi, openPreferences } from "./preferences.ts";
 import { createSessionsApi, querySessions } from "./sessions.ts";
+import { createTerminalsApi, openTerminals } from "./terminals.ts";
 import { createWorkspacesApi } from "./workspaces.ts";
 
 const LICENSES = collectLicenses();
 const ICONS = new Map(Object.entries(collectIcons()));
 
 export function createApi(db: Database) {
-  const documents = openDocuments(db);
+  const terminals = openTerminals(db);
+  const { documents, files } = openDocuments(db, (session, viewId) =>
+    terminals.close(`${session}/${viewId}`),
+  );
   const preferences = openPreferences(db);
   const sessions = querySessions(db, documents, preferences);
   return (
     new Elysia({ prefix: "/api" })
+      .onStop(terminals.closeAll)
       .get("/health", () => ({ status: "ok" as const }))
       .get("/licenses", () => LICENSES)
       .get("/icons/:name", ({ params, set, status }) => {
@@ -26,9 +31,11 @@ export function createApi(db: Database) {
         set.headers["cache-control"] = "max-age=86400";
         return icon;
       })
-      .use(createWorkspacesApi(db, sessions))
-      .use(createSessionsApi(sessions, documents))
+      .use(createWorkspacesApi(db, sessions, terminals))
+      .use(createSessionsApi(sessions, documents, terminals))
       .use(createDocumentsApi(documents))
+      .use(createFilesApi(files))
+      .use(createTerminalsApi(terminals))
       .use(createPreferencesApi(preferences))
       // For the field where a directory is typed.
       .get("/directories", ({ query }) => suggestDirectories(query.path), {

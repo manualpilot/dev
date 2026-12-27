@@ -92,6 +92,36 @@
   cursor: grabbing;
 }
 
+/* In the room to the left of the name, so that the tab stays as wide as it is. */
+.view-tabs-unsaved {
+  position: absolute;
+  z-index: 1;
+  top: calc(50% - 3px);
+  left: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: currentColor;
+  pointer-events: none;
+}
+
+/* Takes the place of the tab while it is renamed, with the name where it was. */
+.view-tabs-name {
+  display: flex;
+  align-items: center;
+  padding: 0 28px 0 12px;
+}
+
+.view-tabs-name-input {
+  field-sizing: content;
+  height: 24px;
+  min-height: 24px;
+  min-width: 24px;
+  max-width: 240px;
+  padding: 0 3px;
+  font-size: var(--mantine-font-size-sm);
+}
+
 .view-tabs-close {
   position: absolute;
   z-index: 1;
@@ -110,6 +140,8 @@
   align-items: flex-start;
   gap: 4px;
   padding: 4px 4px 0;
+  /* A double click would select the text next to it. */
+  user-select: none;
 }
 
 .view-tabs-action {

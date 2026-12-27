@@ -6,6 +6,7 @@ import { expandHome, findPathError } from "./directories.ts";
 import { announceChange, countWindows } from "./documents.ts";
 import { type BranchRejection, openRepository, openWorktree } from "./git.ts";
 import type { openPreferences } from "./preferences.ts";
+import type { openTerminals } from "./terminals.ts";
 import { getWorktreePath } from "./worktree-path.ts";
 
 /** One of the layouts of a workspace, for one of its worktrees. Its tabs and panels are in a document of its own. */
@@ -133,7 +134,11 @@ export function querySessions(
 }
 
 /** The API for the sessions of a workspace, under /workspaces/:name/sessions. Other windows hear of every change. */
-export function createSessionsApi(sessions: ReturnType<typeof querySessions>, documents: Hocuspocus) {
+export function createSessionsApi(
+  sessions: ReturnType<typeof querySessions>,
+  documents: Hocuspocus,
+  terminals: ReturnType<typeof openTerminals>,
+) {
   return (
     new Elysia({ prefix: "/workspaces/:name/sessions" })
       .get("/", ({ params, status }) => sessions.list(params.name) ?? status(404, { error: "Not found" }))
@@ -179,6 +184,7 @@ export function createSessionsApi(sessions: ReturnType<typeof querySessions>, do
           const left = await sessions.remove(params.name, params.id);
           if (!left) return status(404, { error: "Not found" });
           if ("error" in left) return status(409, { error: left.error });
+          terminals.prune();
           announceChange(documents);
           return left;
         },

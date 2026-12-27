@@ -31,6 +31,8 @@ let shared: Doc;
 /** All that was ever stored, the last one at the end. */
 let stored: StoredFile[];
 let statuses: FileStatus[];
+/** Whether there was text to save, each time that this changed. */
+let unsaved: boolean[];
 let opened: Awaited<ReturnType<typeof openFile>> | undefined;
 
 beforeEach(() => {
@@ -40,6 +42,7 @@ beforeEach(() => {
   writeFileSync(file, "one\ntwo\nthree\n");
   stored = [];
   statuses = [];
+  unsaved = [];
 });
 
 afterEach(() => {
@@ -63,6 +66,7 @@ async function start({
     stored: from ?? undefined,
     store: (now) => stored.push(now),
     onStatus: (status) => statuses.push(status),
+    onUnsaved: (isUnsaved) => unsaved.push(isUnsaved),
   });
 }
 
@@ -363,4 +367,58 @@ test.each([
   ["nested/.git/config", false],
 ])("whether %j is the path of something in a worktree: %j", (path, expected) => {
   expect(isWorktreePath(path)).toBe(expected);
+});
+
+describe("text that is not in the file yet", () => {
+  test("is there from when it is typed until it is saved, and not because the file changes", async () => {
+    await start();
+    writeFileSync(file, "two");
+    await expectText("two");
+    expect(unsaved).toEqual([false]);
+    const { text, sync } = createBrowser();
+    text.insert(3, "!");
+    sync();
+    expect(unsaved).toEqual([false, true]);
+    await expectDisk("two!");
+    await until(() => unsaved.length === 3);
+    expect(unsaved).toEqual([false, true, false]);
+  });
+
+  test.skipIf(isSuperuser)("is still there when it cannot be saved, also after a restart", async () => {
+    await start();
+    chmodSync(file, 0o444);
+    await expectStatus({ readOnly: true });
+    const { text, sync } = createBrowser();
+    text.insert(0, "zero\n");
+    sync();
+    await opened?.save();
+    expect(unsaved).toEqual([false, true]);
+    unsaved = [];
+    await start();
+    expect(unsaved).toEqual([true]);
+    chmodSync(file, 0o644);
+    await expectDisk("zero\none\ntwo\nthree\n");
+  });
+
+  test("is saved before the file moves, and nothing comes back in the old place", async () => {
+    await start();
+    const { text, sync } = createBrowser();
+    text.insert(0, "zero\n");
+    sync();
+    const moved = join(root, "moved");
+    const isMoved = await opened?.move(async () => {
+      renameSync(file, moved);
+      return true;
+    });
+    expect(isMoved).toBe(true);
+    expect(readDisk(moved)).toBe("zero\none\ntwo\nthree\n");
+    text.insert(0, "late");
+    sync();
+    await Bun.sleep(PAUSE);
+    expect(existsSync(file)).toBe(false);
+    // Those that have it open are going to its new place.
+    expect(statuses).toHaveLength(1);
+    await until(() => statuses.length === 2);
+    await expectStatus({ error: UNREADABLE });
+  });
 });

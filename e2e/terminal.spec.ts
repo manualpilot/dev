@@ -1,0 +1,266 @@
+import { existsSync, readFileSync, renameSync } from "node:fs";
+import { join } from "node:path";
+import type { Page, WebSocketRoute } from "@playwright/test";
+import { expect, test, Workbench } from "./fixtures.ts";
+
+const AREA = "Bottom panel";
+
+test.beforeEach(async ({ context, workbench }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await workbench.open();
+});
+
+/** Opens a new tab with a terminal, which has the focus then, and waits for its prompt. */
+async function openTerminal(page: Page, workbench: Workbench, number = 1) {
+  await workbench.newTabButton(AREA).click();
+  await expect(workbench.viewInput(AREA, `Terminal ${number}`)).toBeFocused();
+  await expect.poll(() => readScreen(page)).toBe("$");
+}
+
+async function run(page: Page, command: string) {
+  await page.keyboard.type(command);
+  await page.keyboard.press("Enter");
+}
+
+/** What the terminal that shows is drawn on, once the server has given it a size. */
+function findScreen(page: Page) {
+  // Restty has other styles there from the start.
+  return page.locator('.terminal-screen[style*="height:"] canvas').filter({ visible: true });
+}
+
+/** Selects and copies all text in the terminal that shows, which leaves the focus there. It is "" if there is none. */
+async function readScreen(page: Page) {
+  const box = await findScreen(page).boundingBox();
+  if (!box) throw new Error("the terminal is not visible");
+  await page.evaluate(() => navigator.clipboard.writeText(""));
+  await page.mouse.move(box.x + 1, box.y + 1);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 1, box.y + box.height - 1, { steps: 3 });
+  await page.mouse.up();
+  await page.keyboard.press("Control+c");
+  const copied = await page.evaluate(async () => {
+    const end = performance.now() + 300;
+    let text = "";
+    while (!text && performance.now() < end) text = await navigator.clipboard.readText();
+    return text;
+  });
+  // A click takes the selection away, so that the next Ctrl+C is for the shell again.
+  await page.mouse.click(box.x + 1, box.y + 1);
+  return copied.trimEnd();
+}
+
+/** Opens the workspace in another window, which can have another size. */
+async function openOther(page: Page, height: number) {
+  const other = await page.context().newPage();
+  await other.setViewportSize({ width: 1280, height });
+  const workbench = new Workbench(other);
+  await workbench.open();
+  await expect(findScreen(other)).toBeVisible();
+  return { page: other, workbench };
+}
+
+test("a new terminal has the shell of the user in the worktree, and is still the same after a reload", async ({
+  page,
+  workbench,
+  repository,
+}) => {
+  await openTerminal(page, workbench);
+  await run(page, "pwd > where; name=value; echo do''ne");
+  await expect.poll(() => readScreen(page)).toBe("$ pwd > where; name=value; echo do''ne\ndone\n$");
+  expect(readFileSync(join(repository, "where"), "utf8")).toBe(`${repository}\n`);
+
+  await page.reload();
+  await expect.poll(() => readScreen(page)).toBe("$ pwd > where; name=value; echo do''ne\ndone\n$");
+  await run(page, "clear; echo [$name]");
+  await expect.poll(() => readScreen(page)).toBe("[value]\n$");
+});
+
+test("a terminal goes on while another tab shows, and when it moves to the main section", async ({
+  page,
+  workbench,
+}) => {
+  await openTerminal(page, workbench);
+  await run(page, "clear; name=one");
+  await openTerminal(page, workbench, 2);
+  await run(page, "clear; echo [$name]");
+  await expect.poll(() => readScreen(page)).toBe("[]\n$");
+
+  await workbench.bottomTab(1).click();
+  await expect(workbench.viewContent(AREA, "Terminal 1")).toBeVisible();
+  // Only a new terminal takes the focus.
+  await expect(workbench.bottomTab(1)).toBeFocused();
+  await workbench.addTab("Main section", 1);
+  await workbench.dragTabOver(AREA, 0, 0);
+  await page.mouse.up();
+  const content = workbench.viewInput("Main section", "Terminal 1");
+  await content.focus();
+  await page.keyboard.type("clear; echo [$name]\n");
+  const { height = 0 } = (await workbench.view("Main section").locator("canvas").boundingBox()) ?? {};
+  // There is more room here.
+  expect(height).toBeGreaterThan(300);
+  await workbench.closeButton(AREA).click();
+  await expect.poll(() => readScreen(page)).toBe("[one]\n$");
+});
+
+test("the tab closes when the shell ends, and the next terminal gets the focus", async ({
+  page,
+  workbench,
+}) => {
+  await openTerminal(page, workbench);
+  await openTerminal(page, workbench, 2);
+  await page.keyboard.press("Control+d");
+  await expect(workbench.tabs(AREA)).toHaveText(["Terminal 1"]);
+  await expect(workbench.viewInput(AREA, "Terminal 1")).toBeFocused();
+  await run(page, "exit");
+  await expect(workbench.tabs(AREA)).toHaveCount(0);
+  await expect(workbench.newTabButton(AREA)).toBeFocused();
+
+  // It is a new one, not the one from before.
+  await openTerminal(page, workbench);
+});
+
+test("the shell ends when its tab closes", async ({ page, workbench, repository }) => {
+  await openTerminal(page, workbench);
+  const file = join(repository, "pid");
+  await run(page, "echo $$ > pid");
+  await expect.poll(() => existsSync(file) && readFileSync(file, "utf8")).toMatch(/\d\n/);
+  const process = `/proc/${readFileSync(file, "utf8").trim()}`;
+  expect(existsSync(process)).toBe(true);
+  await workbench.closeTabButton(AREA, 1).click();
+  await expect.poll(() => existsSync(process)).toBe(false);
+});
+
+test("a tab with a program that runs only closes after it is confirmed, which ends the program", async ({
+  page,
+  workbench,
+  repository,
+}) => {
+  await openTerminal(page, workbench);
+  const [tabs, modal] = [workbench.tabs(AREA), workbench.closeTabModal("Terminal 1")];
+  await run(page, "echo $$ > pid; sleep 1000");
+  const read = () => {
+    const shell = readFileSync(join(repository, "pid"), "utf8").trim();
+    return readFileSync(`/proc/${shell}/task/${shell}/children`, "utf8").trim();
+  };
+  await expect.poll(() => existsSync(join(repository, "pid")) && read()).toMatch(/^\d+$/);
+  const process = `/proc/${read()}`;
+
+  await workbench.closeTabButton(AREA, 1).click();
+  await expect(modal).toContainText("sleep is running");
+  await expect(modal.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(modal).toHaveCount(0);
+  await expect(tabs).toHaveCount(1);
+  expect(existsSync(process)).toBe(true);
+
+  await tabs.nth(0).click({ button: "middle" });
+  await modal.getByRole("button", { name: "Close tab" }).click();
+  await expect(modal).toHaveCount(0);
+  await expect(tabs).toHaveCount(0);
+  await expect(workbench.newTabButton(AREA)).toBeFocused();
+  await expect.poll(() => existsSync(process)).toBe(false);
+});
+
+test("the question whether to close a terminal goes away when its shell ends", async ({
+  page,
+  workbench,
+}) => {
+  await openTerminal(page, workbench);
+  await run(page, "sleep 2; exit");
+  await workbench.closeTabButton(AREA, 1).click();
+  await expect(workbench.closeTabModal("Terminal 1")).toBeVisible();
+  await expect(workbench.tabs(AREA)).toHaveCount(0);
+  await expect(workbench.closeTabModal("Terminal 1")).toHaveCount(0);
+});
+
+test("two windows show the same terminal, at a size that both have room for", async ({ page, workbench }) => {
+  await openTerminal(page, workbench);
+  await run(page, "clear; stty size");
+  await expect.poll(() => readScreen(page)).toMatch(/^\d+ \d+\n\$$/);
+  const larger = await readScreen(page);
+
+  // The panel has a size in pixels, but at most a part of the height of the window.
+  const other = await openOther(page, 250);
+  await other.workbench.viewInput(AREA, "Terminal 1").focus();
+  await run(other.page, "clear; stty size");
+  await expect.poll(() => readScreen(other.page)).toMatch(/^\d+ \d+\n\$$/);
+  const smaller = await readScreen(other.page);
+  expect(Number.parseInt(smaller, 10)).toBeLessThan(Number.parseInt(larger, 10));
+  await page.bringToFront();
+  await expect.poll(() => readScreen(page)).toBe(smaller);
+
+  await other.page.close();
+  await workbench.viewInput(AREA, "Terminal 1").focus();
+  await run(page, "clear; stty size");
+  await expect.poll(() => readScreen(page)).toBe(larger);
+});
+
+test("the terminal is back after the connection was lost", async ({ page, workbench }) => {
+  let socket: WebSocketRoute | undefined;
+  await page.routeWebSocket(/\/api\/terminals/, (route) => {
+    socket = route;
+    route.connectToServer();
+  });
+  await openTerminal(page, workbench);
+  await run(page, "clear; name=value");
+  await expect.poll(() => readScreen(page)).toBe("$");
+  const before = socket;
+  await socket?.close();
+  await expect.poll(() => socket !== before).toBe(true);
+  await expect(workbench.viewInput(AREA, "Terminal 1")).toBeFocused();
+  await expect.poll(() => readScreen(page)).toBe("$");
+  await run(page, "clear; echo [$name]");
+  await expect.poll(() => readScreen(page)).toBe("[value]\n$");
+});
+
+test("text can be pasted, and programs can only write to the clipboard", async ({ page, workbench }) => {
+  await openTerminal(page, workbench);
+  await page.evaluate(() => navigator.clipboard.writeText("echo pas''ted"));
+  await page.keyboard.press("Control+v");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => readScreen(page)).toBe("$ echo pas''ted\npasted\n$");
+
+  const read = () => page.evaluate(() => navigator.clipboard.readText());
+  await run(page, "clear; printf '\\e]52;c;c2VjcmV0\\a'");
+  await expect.poll(read).toBe("secret");
+  // It is not written again with the rest.
+  await page.evaluate(() => navigator.clipboard.writeText("later"));
+  await page.reload();
+  await expect(findScreen(page)).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await read()).toBe("later");
+
+  await workbench.viewInput(AREA, "Terminal 1").focus();
+  await run(page, "clear; printf '\\e]52;c;?\\a'; read -t 1 -s answer; echo [$answer]");
+  await expect.poll(() => readScreen(page), { timeout: 10_000 }).toBe("[]\n$");
+});
+
+test("a program gets one answer when it asks for something, also with two windows", async ({
+  page,
+  workbench,
+}) => {
+  await openTerminal(page, workbench);
+  const other = await openOther(page, 720);
+  await page.bringToFront();
+  // Where the cursor is. More than one answer would still be there for the second time.
+  const ask = `IFS= read -s -d R -t 1 answer; echo "[\${answer#*[}]"`;
+  await run(page, `clear; printf '\\e[6n'; ${ask}; ${ask}`);
+  await expect.poll(() => readScreen(page)).toBe("[1;1]\n[]\n$");
+  await other.page.close();
+});
+
+test("a program that prints without end can be stopped", async ({ page, workbench }) => {
+  await openTerminal(page, workbench);
+  await run(page, "yes");
+  // Long enough for the page to be far behind.
+  await page.waitForTimeout(1500);
+  await page.keyboard.press("Control+c");
+  await run(page, "clear; echo do''ne");
+  await expect.poll(() => readScreen(page)).toBe("done\n$");
+});
+
+test("it says so when there can be no shell", async ({ workbench, repository }) => {
+  renameSync(repository, `${repository}-moved`);
+  await workbench.newTabButton(AREA).click();
+  await expect(workbench.view(AREA).getByRole("alert")).toHaveText("The server could not start the shell");
+});

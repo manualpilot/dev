@@ -1,0 +1,340 @@
+import type { Database } from "bun:sqlite";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { treaty } from "@elysiajs/eden";
+import { HocuspocusProvider } from "@hocuspocus/provider";
+import type { Api } from "./api.ts";
+import { createApp } from "./app.ts";
+import { openDatabase } from "./database.ts";
+import { TABS } from "./tabs.ts";
+import type { TerminalEvent, TerminalName, TerminalRequest } from "./terminals.ts";
+import { createTemporaryDirectory, initRepository } from "./test-repository.ts";
+
+const { SHELL, HOME } = process.env;
+
+let root: string;
+let worktree: string;
+let db: Database;
+let app: ReturnType<typeof createApp>;
+let sockets: WebSocket[];
+
+beforeEach(() => {
+  root = createTemporaryDirectory();
+  worktree = initRepository(join(root, "worktree"));
+  mkdirSync(join(root, "home"));
+  writeFileSync(join(root, "home/.bash_profile"), "PS1='$ '; export FROM_PROFILE=yes\n");
+  Object.assign(process.env, { SHELL: "/bin/bash", HOME: join(root, "home") });
+  db = openDatabase(":memory:");
+  db.query(
+    "INSERT INTO workspaces (id, name, directory, last_opened_at) VALUES (1, 'one', $directory, 0)",
+  ).run({ directory: worktree });
+  db.query("INSERT INTO sessions (workspace_id, name, worktree) VALUES (1, 'main', $worktree)").run({
+    worktree,
+  });
+  app = createApp(db);
+  app.listen(0);
+  sockets = [];
+});
+
+afterEach(async () => {
+  for (const socket of sockets) socket.close();
+  await app.stop(true);
+  Object.assign(process.env, { SHELL, HOME });
+  rmSync(root, { recursive: true });
+});
+
+function address() {
+  return `localhost:${app.server?.port}`;
+}
+
+/** Shows a terminal as a window would, and returns what that got and what it can do. A slow one prints nothing. */
+async function show(name: TerminalName = "session-1/terminal-1", cols = 80, rows = 24, isSlow = false) {
+  const socket = new WebSocket(`ws://${address()}/api/terminals?name=${name}`);
+  socket.binaryType = "arraybuffer";
+  sockets.push(socket);
+  const events: TerminalEvent[] = [];
+  let output = "";
+  let length = 0;
+  const request = (message: TerminalRequest) => socket.send(JSON.stringify(message));
+  const print = () => request({ type: "printed", length });
+  socket.addEventListener("message", ({ data }) => {
+    if (typeof data === "string") return events.push(JSON.parse(data));
+    output += Buffer.from(data).toString();
+    length += data.byteLength;
+    if (!isSlow) print();
+  });
+  const resize = (cols: number, rows: number) => request({ type: "size", cols, rows });
+  await until(() => socket.readyState === WebSocket.OPEN);
+  resize(cols, rows);
+  // The shell takes no input until it has its prompt.
+  await until(() => output.includes("$ ") || events.some(({ type }) => type === "error"));
+  return {
+    socket,
+    events,
+    resize,
+    print,
+    type: (data: string) => request({ type: "input", data }),
+    reply: (data: string) => request({ type: "reply", data }),
+    output: () => output,
+    prints: (text: string) => until(() => output.includes(text), `"${text}" in ${JSON.stringify(output)}`),
+  };
+}
+
+async function until(check: () => boolean, what = "it") {
+  const end = Date.now() + 3000;
+  while (!check()) {
+    if (Date.now() > end) throw new Error(`${what} did not happen in time`);
+    await Bun.sleep(5);
+  }
+}
+
+/** Has the shell write the id of its process to a file, and returns a function that tells whether it still runs. */
+async function findProcess(terminal: Awaited<ReturnType<typeof show>>) {
+  const file = join(root, "pid");
+  terminal.type(`echo $$ > ${file}\r`);
+  await until(() => existsSync(file) && readFileSync(file, "utf8") !== "");
+  const id = Number(readFileSync(file, "utf8"));
+  return () => existsSync(`/proc/${id}`);
+}
+
+test("a terminal has the login shell of the user with their profile, in the worktree of the session", async () => {
+  process.env.PORT = "1234";
+  const terminal = await show();
+  delete process.env.PORT;
+  terminal.type("shopt -q login_shell && echo login-$FROM_PROFILE-$0; pwd\r");
+  await terminal.prints("login-yes--bash");
+  await terminal.prints(`${worktree}\r\n`);
+  // These are about the server.
+  terminal.type('echo "[$NODE_ENV$PORT]" $TERM $SHELL; stty size\r');
+  await terminal.prints("[] xterm-256color /bin/bash\r\n24 80\r\n");
+});
+
+test("a window that comes later gets what was there, and then all of them get the same", async () => {
+  const one = await show();
+  one.type("echo fir''st\r");
+  await one.prints("first\r\n");
+  const two = await show();
+  expect(two.output()).toBe(one.output());
+  expect(two.events).toEqual([{ type: "start" }, { type: "size", cols: 80, rows: 24 }, { type: "live" }]);
+  two.type("echo sec''ond\r");
+  await one.prints("second\r\n");
+  await two.prints("second\r\n");
+});
+
+test("terminals and sessions have shells of their own", async () => {
+  db.run("INSERT INTO sessions (workspace_id, name, worktree) VALUES (1, 'other', '/')");
+  const [one, two, other] = [
+    await show(),
+    await show("session-1/terminal-2"),
+    await show("session-2/terminal-1"),
+  ];
+  one.type("name=one; echo [$name]\r");
+  await one.prints("[one]");
+  two.type("echo [$name]\r");
+  await two.prints("[]");
+  other.type("echo [$PWD]\r");
+  await other.prints("[/]");
+});
+
+test("the shell goes on while no window shows it", async () => {
+  const one = await show();
+  one.type(`(sleep 0.2; echo la''ter)\r`);
+  await one.prints("ter)");
+  one.socket.close();
+  await Bun.sleep(400);
+  await (await show()).prints("later\r\n");
+});
+
+test("it is as large as all windows have room for", async () => {
+  const one = await show(undefined, 100, 30);
+  const two = await show(undefined, 120, 20);
+  await until(() => one.events.length === 4);
+  expect(one.events.at(-1)).toEqual({ type: "size", cols: 100, rows: 20 });
+  expect(two.events.map(({ type }) => type)).toEqual(["start", "size", "live", "size"]);
+  one.type("stty size\r");
+  await one.prints("20 100\r\n");
+
+  two.socket.close();
+  await until(() => one.events.length === 5);
+  expect(one.events.at(-1)).toEqual({ type: "size", cols: 100, rows: 30 });
+  one.resize(90, 30);
+  await until(() => one.events.length === 6);
+  // One that comes later gets the output with the sizes that it was for.
+  const three = await show(undefined, 90, 30);
+  expect(three.events.filter(({ type }) => type === "size").length).toBeGreaterThan(2);
+  expect(three.events.slice(-2)).toEqual([{ type: "size", cols: 90, rows: 30 }, { type: "live" }]);
+});
+
+test("only the window that was used last replies to programs", async () => {
+  const [one, two] = [await show(), await show()];
+  // Until it says so, the shell can still have the terminal in another mode.
+  one.type("echo rea''dy; cat\r");
+  await two.prints("ready\r\n");
+  for (const window of [one, two]) window.reply(window === one ? "from-one\r" : "from-two\r");
+  await one.prints("from-one\r\nfrom-one\r\n");
+  one.socket.close();
+  await Bun.sleep(50);
+  two.reply("from-two\r");
+  await two.prints("from-two\r\nfrom-two\r\n");
+  // Only what it sent after the other one was gone.
+  expect(two.output().split("from-two")).toHaveLength(3);
+});
+
+test("the windows hear when the shell ends, and the next one gets a new shell", async () => {
+  const [one, two] = [await show(), await show()];
+  one.type("echo o''ld; exit\r");
+  for (const { events, socket } of [one, two]) {
+    await until(() => socket.readyState === WebSocket.CLOSED);
+    expect(events.at(-1)).toEqual({ type: "end" });
+  }
+  const three = await show();
+  expect(three.output()).not.toContain("old");
+});
+
+test("the shell ends when its tab closes, but not when that moves", async () => {
+  const terminal = await show();
+  const isRunning = await findProcess(terminal);
+  const provider = new HocuspocusProvider({ url: `ws://${address()}/api/documents`, name: "session-1" });
+  await until(() => provider.isSynced);
+  const tabs = provider.document.getMap(TABS);
+  tabs.set("terminal-1", { area: "bottom", position: 0 });
+  tabs.set("main-1", { area: "main", position: 0 });
+  tabs.set("terminal-1", { area: "main", position: 1 });
+  tabs.delete("main-1");
+  await until(() => !provider.hasUnsyncedChanges);
+  await Bun.sleep(50);
+  expect(isRunning()).toBe(true);
+
+  tabs.delete("terminal-1");
+  await until(() => !isRunning() && terminal.socket.readyState === WebSocket.CLOSED);
+  // The window closes its tab when it gets this, but there can be a new one with the same name by then.
+  expect(terminal.events).not.toContainEqual({ type: "end" });
+  provider.destroy();
+});
+
+/** What the shell of the terminal waits for, as the server says. */
+async function findRunning() {
+  const { api } = treaty<Api>(`http://${address()}`);
+  return (await api.terminals.process.get({ query: { name: "session-1/terminal-1" } })).data?.process;
+}
+
+test("the server knows which program the shell waits for", async () => {
+  expect(await findRunning()).toBeNull();
+  const terminal = await show();
+  expect(await findRunning()).toBeNull();
+  terminal.type("sleep 60 & echo rea''dy\r");
+  await terminal.prints("ready");
+  // This one is in the background.
+  expect(await findRunning()).toBeNull();
+  terminal.type("clear; sleep 60\r");
+  while ((await findRunning()) !== "sleep") await Bun.sleep(5);
+  terminal.type("\x03");
+  while ((await findRunning()) !== null) await Bun.sleep(5);
+  // The first program of the group is gone.
+  terminal.type("true | sleep 60\r");
+  while ((await findRunning()) !== "A process") await Bun.sleep(5);
+});
+
+test("a program ends with its terminal, also if it would go on without one", async () => {
+  const terminal = await show();
+  const file = join(root, "program");
+  terminal.type(`bash -c 'trap "" HUP; echo $$ > ${file}; while :; do sleep 0.1; done'\r`);
+  await until(() => existsSync(file) && readFileSync(file, "utf8") !== "");
+  const process = `/proc/${readFileSync(file, "utf8").trim()}`;
+  const provider = new HocuspocusProvider({ url: `ws://${address()}/api/documents`, name: "session-1" });
+  await until(() => provider.isSynced);
+  const tabs = provider.document.getMap(TABS);
+  tabs.set("terminal-1", { area: "bottom", position: 0 });
+  await until(() => !provider.hasUnsyncedChanges);
+  expect(existsSync(process)).toBe(true);
+  tabs.delete("terminal-1");
+  await until(() => !existsSync(process));
+  provider.destroy();
+});
+
+test("the shell ends with its session", async () => {
+  db.query("INSERT INTO sessions (workspace_id, name, worktree) VALUES (1, 'other', $worktree)").run({
+    worktree,
+  });
+  const other = await show("session-2/terminal-1");
+  const isRunning = await findProcess(await show());
+  const { api } = treaty<Api>(`http://${address()}`);
+  await api
+    .workspaces({ name: "one" })
+    .sessions({ id: 1 })
+    .delete(null, { query: { window: "me" } });
+  await until(() => !isRunning());
+  other.type("echo st''ill\r");
+  await other.prints("still\r\n");
+});
+
+test("the shell ends with its workspace, and with the server", async () => {
+  const { api } = treaty<Api>(`http://${address()}`);
+  const isRunning = await findProcess(await show());
+  db.run("INSERT INTO workspaces (id, name, directory, last_opened_at) VALUES (2, 'two', '/', 0)");
+  db.run("INSERT INTO sessions (id, workspace_id, name, worktree) VALUES (2, 2, 'main', '/')");
+  await api.workspaces({ name: "one" }).delete();
+  await until(() => !isRunning());
+
+  rmSync(join(root, "pid"));
+  const isOtherRunning = await findProcess(await show("session-2/terminal-1"));
+  expect(isOtherRunning()).toBe(true);
+  await app.stop(true);
+  await until(() => !isOtherRunning());
+  app = createApp(db);
+  app.listen(0);
+});
+
+test("a window hears when there can be no shell", async () => {
+  const error = { type: "error", error: "The server could not start the shell" } as const;
+  for (const name of ["session-9/terminal-1", "session-1/terminal-0", "session-1/a"] as TerminalName[]) {
+    expect((await show(name)).events).toEqual([error]);
+  }
+  db.run("UPDATE sessions SET worktree = '/does/not/exist'");
+  expect((await show()).events).toEqual([error]);
+});
+
+test("a window that cannot keep up skips output, and does not hold up the others", async () => {
+  const megabyte = 1024 * 1024;
+  const [fast, slow] = [await show(), await show(undefined, 80, 24, true)];
+  fast.type("seq 1 1000000; echo do''ne\r");
+  await fast.prints("1000000\r\ndone\r\n");
+  await Bun.sleep(50);
+  expect(slow.output().length).toBeWithin(2 * megabyte, 3 * megabyte);
+  expect(slow.events.map(({ type }) => type)).toEqual(["start", "size", "live"]);
+
+  // Once it has printed all that it got, it gets the end of what there was.
+  const { length } = slow.output();
+  slow.print();
+  await until(() => slow.events.length === 6);
+  expect(slow.events.slice(3).map(({ type }) => type)).toEqual(["start", "size", "live"]);
+  const rest = slow.output().slice(length);
+  expect(rest.length).toBeLessThan(megabyte);
+  // Its first line has the modes that are still set.
+  expect(fast.output().endsWith(rest.slice(rest.indexOf("\n") + 1))).toBe(true);
+});
+
+test("another site cannot open a terminal", async () => {
+  const socket = new WebSocket(`ws://${address()}/api/terminals?name=session-1/terminal-1`, {
+    headers: { Origin: "http://example.com" },
+  });
+  sockets.push(socket);
+  const { promise, resolve } = Promise.withResolvers<boolean>();
+  socket.addEventListener("open", () => resolve(true));
+  socket.addEventListener("close", () => resolve(false));
+  expect(await promise).toBe(false);
+});
+
+test("a lot of input and output comes through", async () => {
+  const terminal = await show();
+  const file = join(root, "pasted");
+  terminal.type(`stty -echo; echo rea''dy; cat > ${file}\r`);
+  await terminal.prints("ready\r\n");
+  const pasted = `${"x".repeat(99)}\n`.repeat(5000);
+  terminal.type(`${pasted}\x04`);
+  await until(() => existsSync(file) && readFileSync(file, "utf8").length === pasted.length);
+  terminal.type("seq 1 300000; echo do''ne\r");
+  await terminal.prints("300000\r\ndone\r\n");
+  expect(terminal.output()).toContain("\r\n299998\r\n299999\r\n300000\r\n");
+});

@@ -1,28 +1,24 @@
-import { expect, test } from "./fixtures.ts";
+import { expect, tabTitle, test } from "./fixtures.ts";
 
-const AREAS = [
-  { area: "Main section", title: "Main view" },
-  { area: "Bottom panel", title: "Bottom view" },
-] as const;
+const AREAS = ["Main section", "Bottom panel"] as const;
 
 test.beforeEach(async ({ workbench }) => {
   await workbench.open();
   await workbench.openTabs();
 });
 
-for (const { area, title } of AREAS) {
+for (const area of AREAS) {
   test.describe(area, () => {
-    const titles = (...views: number[]) => views.map((view) => `${title} ${view}`);
+    const titles = (...views: number[]) => views.map((view) => tabTitle(area, view));
 
     test("the plus button opens a new tab at the end, which survives a reload", async ({
       page,
       workbench,
     }) => {
       const tabs = workbench.tabs(area);
-      await workbench.newTabButton(area).click();
+      await workbench.addTab(area, 4);
       await expect(tabs).toHaveText(titles(1, 2, 3, 4));
       await expect(tabs.nth(3)).toHaveAttribute("aria-selected", "true");
-      await expect(page.getByText(`Placeholder for ${title.toLowerCase()} 4`)).toBeVisible();
 
       await page.reload();
       await expect(tabs).toHaveText(titles(1, 2, 3, 4));
@@ -47,11 +43,6 @@ for (const { area, title } of AREAS) {
 
       await page.reload();
       await expect(tabs).toHaveText(titles(1, 3));
-
-      // The view that was closed is the first one a new tab brings back.
-      await workbench.newTabButton(area).click();
-      await expect(tabs).toHaveText(titles(1, 3, 2));
-      await expect(tabs.nth(2)).toHaveAttribute("aria-selected", "true");
     });
 
     test("closing the active tab moves to the next one, or else the one before", async ({
@@ -67,7 +58,7 @@ for (const { area, title } of AREAS) {
       await expect(tabs).toHaveText(titles(1, 3));
       await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
       await expect(tabs.nth(1)).toBeFocused();
-      await expect(page.getByText(`Placeholder for ${title.toLowerCase()} 3`)).toBeVisible();
+      await expect(workbench.viewContent(area, tabTitle(area, 3))).toBeVisible();
 
       await workbench.closeTabButton(area, 3).click();
       await expect(tabs).toHaveText(titles(1));
@@ -86,10 +77,11 @@ for (const { area, title } of AREAS) {
       await expect(tabs).toHaveCount(0);
       await expect(workbench.view(area)).toBeEmpty();
 
-      await workbench.newTabButton(area).click();
-      await expect(tabs).toHaveText(titles(1));
+      // The files of the main section are still there, and the first terminal is a new one.
+      const view = area === "Main section" ? 4 : 1;
+      await workbench.addTab(area, view);
+      await expect(tabs).toHaveText(titles(view));
       await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
-      await expect(workbench.view(area)).not.toBeEmpty();
     });
 
     test("a tab from the other area can be dropped in an empty one", async ({ page, workbench }) => {
@@ -108,15 +100,14 @@ for (const { area, title } of AREAS) {
       await page.mouse.up();
       await expect(workbench.tabs(area)).toHaveText([name]);
       await expect(workbench.tabs(area)).toHaveAttribute("aria-selected", "true");
-      await expect(workbench.view(area)).toContainText(`Placeholder for ${name.toLowerCase()}`);
+      await expect(workbench.viewContent(area, name)).toBeVisible();
       await expect(workbench.tabs(other)).toHaveCount(2);
     });
 
     test("tabs that do not fit scroll, and the active one comes into view", async ({ page, workbench }) => {
       const tabs = workbench.tabs(area);
       for (let count = 4; count <= 9; count++) {
-        await workbench.newTabButton(area).click();
-        await expect(tabs).toHaveCount(count);
+        await workbench.addTab(area, count);
       }
       await expect(tabs.nth(8)).toBeInViewport({ ratio: 1 });
       await expect(tabs.nth(0)).not.toBeInViewport();
@@ -179,8 +170,7 @@ for (const { area, title } of AREAS) {
     test("dragging a tab past the end of the row scrolls it", async ({ page, workbench }) => {
       const tabs = workbench.tabs(area);
       for (let count = 4; count <= 9; count++) {
-        await workbench.newTabButton(area).click();
-        await expect(tabs).toHaveCount(count);
+        await workbench.addTab(area, count);
       }
 
       // The pointer is held still, far to the left of the first tab in view, until that is the first of all.
@@ -198,8 +188,7 @@ for (const { area, title } of AREAS) {
     }) => {
       const tabs = workbench.tabs(area);
       for (let count = 4; count <= 9; count++) {
-        await workbench.newTabButton(area).click();
-        await expect(tabs).toHaveCount(count);
+        await workbench.addTab(area, count);
       }
       await expect(tabs.nth(8)).toBeInViewport({ ratio: 1 });
       await tabs.nth(0).evaluate((tab) => {
@@ -223,13 +212,13 @@ test("a tab dragged from the main section to the bottom panel shows there, also 
   const [main, bottom] = [workbench.tabs("Main section"), workbench.tabs("Bottom panel")];
   await main.nth(1).click();
   const expectMoved = async () => {
-    await expect(main).toHaveText(["Main view 1", "Main view 3"]);
-    await expect(bottom).toHaveText(["Bottom view 1", "Main view 2", "Bottom view 2", "Bottom view 3"]);
+    await expect(main).toHaveText(["file-1", "file-3"]);
+    await expect(bottom).toHaveText(["Terminal 1", "file-2", "Terminal 2", "Terminal 3"]);
     await expect(bottom.nth(1)).toHaveAttribute("aria-selected", "true");
-    await expect(workbench.panel("Bottom panel")).toContainText("Placeholder for main view 2");
+    await expect(workbench.viewContent("Bottom panel", "file-2")).toBeVisible();
     // It was the active one, so the next one took over.
     await expect(main.nth(1)).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("main")).toContainText("Placeholder for main view 3");
+    await expect(workbench.viewContent("Main section", "file-3")).toBeVisible();
   };
 
   await workbench.dragTabOver("Main section", 1, 1);
@@ -247,10 +236,10 @@ test("a tab dragged from the bottom panel to the main section shows there, also 
 }) => {
   const [main, bottom] = [workbench.tabs("Main section"), workbench.tabs("Bottom panel")];
   const expectMoved = async () => {
-    await expect(main).toHaveText(["Bottom view 1", "Main view 1", "Main view 2", "Main view 3"]);
+    await expect(main).toHaveText(["Terminal 1", "file-1", "file-2", "file-3"]);
     await expect(main.nth(0)).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("main")).toContainText("Placeholder for bottom view 1");
-    await expect(bottom).toHaveText(["Bottom view 2", "Bottom view 3"]);
+    await expect(workbench.viewContent("Main section", "Terminal 1")).toBeVisible();
+    await expect(bottom).toHaveText(["Terminal 2", "Terminal 3"]);
     await expect(bottom.nth(0)).toHaveAttribute("aria-selected", "true");
   };
 
@@ -270,15 +259,15 @@ test("a tab can be dropped on the view below the other tabs, and go back the sam
   const [main, bottom] = [workbench.tabs("Main section"), workbench.tabs("Bottom panel")];
   await workbench.dragTabOver("Main section", 2, 2, 100);
   await page.mouse.up();
-  await expect(main).toHaveText(["Main view 1", "Main view 2"]);
-  await expect(bottom).toHaveText(["Bottom view 1", "Bottom view 2", "Main view 3", "Bottom view 3"]);
+  await expect(main).toHaveText(["file-1", "file-2"]);
+  await expect(bottom).toHaveText(["Terminal 1", "Terminal 2", "file-3", "Terminal 3"]);
   // Moving an inactive tab leaves the active one as it is.
   await expect(main.nth(0)).toHaveAttribute("aria-selected", "true");
 
   await workbench.dragTabOver("Bottom panel", 2, 1, 100);
   await page.mouse.up();
-  await expect(main).toHaveText(["Main view 1", "Main view 3", "Main view 2"]);
-  await expect(bottom).toHaveText(["Bottom view 1", "Bottom view 2", "Bottom view 3"]);
+  await expect(main).toHaveText(["file-1", "file-3", "file-2"]);
+  await expect(bottom).toHaveText(["Terminal 1", "Terminal 2", "Terminal 3"]);
   await expect(main.nth(1)).toHaveAttribute("aria-selected", "true");
 });
 
@@ -316,8 +305,8 @@ test("a dragged tab follows the pointer out of its row, and nothing changes when
   await moveBy(0, 0);
   await expect.poll(boxes).toEqual(before);
   await page.mouse.up();
-  await expect(main).toHaveText(["Main view 1", "Main view 2", "Main view 3"]);
-  await expect(bottom).toHaveText(["Bottom view 1", "Bottom view 2", "Bottom view 3"]);
+  await expect(main).toHaveText(["file-1", "file-2", "file-3"]);
+  await expect(bottom).toHaveText(["Terminal 1", "Terminal 2", "Terminal 3"]);
 });
 
 test("a tab let go over its own area goes back to its place without being selected", async ({
@@ -332,7 +321,7 @@ test("a tab let go over its own area goes back to its place without being select
   await page.mouse.move(box.x + 20, box.y + 120, { steps: 5 });
   await page.mouse.up();
   await expect.poll(() => main.nth(1).boundingBox()).toEqual(box);
-  await expect(main).toHaveText(["Main view 1", "Main view 2", "Main view 3"]);
+  await expect(main).toHaveText(["file-1", "file-2", "file-3"]);
   await expect(main.nth(0)).toHaveAttribute("aria-selected", "true");
 });
 
@@ -346,19 +335,16 @@ test("straying a little from the row while reordering keeps the tab in its area"
   await workbench.dragTab("Bottom panel", 0, 1);
   await page.mouse.move(box.x + box.width * 1.5, box.y - 15);
   await page.mouse.up();
-  await expect(bottom).toHaveText(["Bottom view 2", "Bottom view 1", "Bottom view 3"]);
+  await expect(bottom).toHaveText(["Terminal 2", "Terminal 1", "Terminal 3"]);
   await expect(workbench.tabs("Main section")).toHaveCount(3);
 });
 
-for (const { area, title } of AREAS) {
+for (const area of AREAS) {
   test(`the last tab of the ${area.toLowerCase()} can be dragged to the other area`, async ({
     page,
     workbench,
   }) => {
-    const [other, otherTitle] =
-      area === "Main section"
-        ? (["Bottom panel", "Bottom view"] as const)
-        : (["Main section", "Main view"] as const);
+    const other = area === "Main section" ? "Bottom panel" : "Main section";
     await workbench.closeTabButton(area, 3).click();
     await workbench.closeTabButton(area, 2).click();
     await expect(workbench.tabs(area)).toHaveCount(1);
@@ -366,7 +352,7 @@ for (const { area, title } of AREAS) {
       await expect(workbench.tabs(area)).toHaveCount(0);
       await expect(workbench.view(area)).toBeEmpty();
       await expect(workbench.newTabButton(area)).toBeVisible();
-      const names = [`${otherTitle} 1`, `${title} 1`, `${otherTitle} 2`, `${otherTitle} 3`];
+      const names = [tabTitle(other, 1), tabTitle(area, 1), tabTitle(other, 2), tabTitle(other, 3)];
       await expect(workbench.tabs(other)).toHaveText(names);
       await expect(workbench.tabs(other).nth(1)).toHaveAttribute("aria-selected", "true");
     };
@@ -390,15 +376,122 @@ test("a tab stays in the main section while the bottom panel is closed", async (
   await page.mouse.down();
   await page.mouse.move(box.x + 20, (page.viewportSize()?.height ?? 0) - 5, { steps: 5 });
   await page.mouse.up();
-  await expect(main).toHaveText(["Main view 1", "Main view 2", "Main view 3"]);
+  await expect(main).toHaveText(["file-1", "file-2", "file-3"]);
   await workbench.openButton("Bottom panel").click();
   await expect(workbench.tabs("Bottom panel")).toHaveCount(3);
 });
 
-test("a new tab is not for a view that moved to the other area", async ({ page, workbench }) => {
-  await workbench.dragTabOver("Main section", 1, 0);
+test("a new terminal is not one that moved to the main section", async ({ page, workbench }) => {
+  await workbench.dragTabOver("Bottom panel", 1, 0);
   await page.mouse.up();
-  await expect(workbench.tabs("Bottom panel")).toHaveCount(4);
-  await workbench.newTabButton("Main section").click();
-  await expect(workbench.tabs("Main section")).toHaveText(["Main view 1", "Main view 3", "Main view 4"]);
+  await expect(workbench.tabs("Main section")).toHaveCount(4);
+  await workbench.addTab("Bottom panel", 4);
+  await expect(workbench.tabs("Bottom panel")).toHaveText(["Terminal 1", "Terminal 3", "Terminal 4"]);
+});
+
+test("a new terminal gets the lowest number that is left", async ({ workbench }) => {
+  await workbench.closeTabButton("Bottom panel", 2).click();
+  await expect(workbench.tabs("Bottom panel")).toHaveCount(2);
+  await workbench.addTab("Bottom panel", 2);
+  await expect(workbench.tabs("Bottom panel")).toHaveText(["Terminal 1", "Terminal 3", "Terminal 2"]);
+});
+
+for (const area of AREAS) {
+  test(`the middle button closes a tab in the ${area.toLowerCase()}, and leaves the focus`, async ({
+    page,
+    workbench,
+  }) => {
+    const tabs = workbench.tabs(area);
+    const content = workbench.viewInput(area, tabTitle(area, 1));
+    await content.focus();
+    await tabs.nth(1).click({ button: "middle" });
+    await expect(tabs).toHaveText([tabTitle(area, 1), tabTitle(area, 3)]);
+    await expect(content).toBeFocused();
+    // The right one does not.
+    await tabs.nth(1).click({ button: "right" });
+    await tabs.nth(0).click({ button: "middle" });
+    await expect(tabs).toHaveText([tabTitle(area, 3)]);
+    await expect(tabs.nth(0)).toBeFocused();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test(`a double click next to the plus button of the ${area.toLowerCase()} opens a tab`, async ({
+    workbench,
+  }) => {
+    await workbench.tabSpace(area).dblclick({ position: { x: 200, y: 18 } });
+    if (area === "Main section") await expect(workbench.tabNameInput(area)).toBeFocused();
+    else {
+      await expect(workbench.tabs(area)).toHaveText([1, 2, 3, 4].map((view) => tabTitle(area, view)));
+      await expect(workbench.viewInput(area, tabTitle(area, 4))).toBeFocused();
+    }
+  });
+
+  test(`a double click renames a tab in the ${area.toLowerCase()}, also after a reload`, async ({
+    page,
+    workbench,
+  }) => {
+    const tabs = workbench.tabs(area);
+    const input = workbench.tabNameInput(area);
+    const before = await tabs.nth(1).boundingBox();
+    await tabs.nth(1).dblclick();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue(tabTitle(area, 2));
+    // The tab is as wide as before, and there is nothing next to it that moves.
+    const parent = await input.locator("xpath=ancestor::*[@data-view]").boundingBox();
+    // It has a line on its right side.
+    expect(parent?.width).toBeCloseTo((before?.width ?? 0) + 1, 0);
+    // The old name is selected, so typing replaces it.
+    await page.keyboard.type("mine");
+    await page.keyboard.press("Enter");
+    const names = [tabTitle(area, 1), "mine", tabTitle(area, 3)];
+    await expect(tabs).toHaveText(names);
+    await expect(tabs.nth(1)).toBeFocused();
+    await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+    await expect(workbench.viewContent(area, "mine")).toBeVisible();
+
+    await workbench.dragTab(area, 1, 0);
+    await page.mouse.up();
+    await page.reload();
+    await expect(tabs).toHaveText(["mine", tabTitle(area, 1), tabTitle(area, 3)]);
+    await expect(workbench.viewContent(area, "mine")).toBeVisible();
+  });
+
+  test(`Escape or an empty name keeps the name of a tab in the ${area.toLowerCase()}`, async ({
+    page,
+    workbench,
+  }) => {
+    const tabs = workbench.tabs(area);
+    const names = [1, 2, 3].map((view) => tabTitle(area, view));
+    for (const [text, key] of [
+      ["other", "Escape"],
+      ["  ", "Enter"],
+    ] as const) {
+      await tabs.nth(0).dblclick();
+      await workbench.tabNameInput(area).fill(text);
+      await page.keyboard.press(key);
+      await expect(tabs).toHaveText(names);
+      await expect(tabs.nth(0)).toBeFocused();
+    }
+  });
+
+  test(`a tab in the ${area.toLowerCase()} can be closed while it is renamed`, async ({ workbench }) => {
+    const tabs = workbench.tabs(area);
+    await tabs.nth(1).dblclick();
+    await workbench.tabNameInput(area).fill("mine");
+    await workbench.closeTabButton(area, 2).click();
+    await expect(tabs).toHaveText([tabTitle(area, 1), tabTitle(area, 3)]);
+    await expect(tabs.nth(1)).toBeFocused();
+  });
+}
+
+test("a renamed terminal has its number again after it is closed", async ({ page, workbench }) => {
+  await workbench.tabs("Bottom panel").nth(0).dblclick();
+  await page.keyboard.type("server");
+  // The one with the field does not count.
+  await workbench.tabs("Bottom panel").nth(0).click();
+  await expect(workbench.tabs("Bottom panel")).toHaveText(["server", "Terminal 2", "Terminal 3"]);
+  await expect(workbench.tabs("Bottom panel").nth(1)).toBeFocused();
+  await workbench.panel("Bottom panel").getByRole("button", { name: "Close server" }).click();
+  await expect(workbench.tabs("Bottom panel")).toHaveCount(2);
+  await workbench.addTab("Bottom panel", 1);
 });

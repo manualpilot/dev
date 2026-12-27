@@ -1,0 +1,16 @@
+.terminal-view {
+  height: 100%;
+  padding: 8px 12px;
+}
+
+.terminal-view-content {
+  height: 100%;
+  overflow: hidden;
+  outline: none;
+}
+
+/* Until the server has given it a size. */
+.terminal-screen {
+  width: 100%;
+  height: 100%;
+}

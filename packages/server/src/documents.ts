@@ -1,11 +1,15 @@
 import type { Database } from "bun:sqlite";
-import { join } from "node:path";
+import { cp, lstat, rename, rm, writeFile } from "node:fs/promises";
+import { basename, dirname, join, parse } from "node:path";
 import { Hocuspocus } from "@hocuspocus/server";
-import { Elysia } from "elysia";
+import { Elysia, t } from "elysia";
 import { type Doc, encodeStateAsUpdate } from "yjs";
+import { isDirectory } from "./directories.ts";
 import { type Files, watchFiles } from "./files.ts";
 import { OPEN_DIRECTORIES } from "./open-directories.ts";
+import { createQueue } from "./queue.ts";
 import { type FileStatus, isWorktreePath, openFile, type StoredFile } from "./shared-file.ts";
+import { TABS } from "./tabs.ts";
 
 /** The document of a session, with its id. */
 export type SessionDocumentName = `session-${number}`;
@@ -14,17 +18,31 @@ export type SessionDocumentName = `session-${number}`;
  * The Yjs documents that there are: the one for everything, one for each session, and one for each file in the worktree
  * of a session, with its path as in FileNode.
  */
-export type DocumentName = "layout" | SessionDocumentName | `${SessionDocumentName}/${string}`;
+export type DocumentName = "layout" | SessionDocumentName | FileDocumentName;
+export type FileDocumentName = `${SessionDocumentName}/${string}`;
+
+/** What those that have a session open get to know about it. A message has the JSON of the parts that are new. */
+export interface SessionStatus {
+  /** The files in its worktree. */
+  files: Files;
+  /** The paths of the files with text that is not on the disk yet. */
+  unsaved: readonly string[];
+}
 
 /**
  * Keeps the documents that all browsers share: a change in one browser goes to all others that have the document
- * open, and into the database. Those that have a session open also get the files in its worktree, as a message with the
- * JSON of Files, and again each time that these change.
+ * open, and into the database. Those that have a session open also get its SessionStatus, and again each time that
+ * this changes.
  *
  * The document of a file has its text, which is saved in the file too, and goes along with changes to that. Those that
  * have it open get the JSON of FileStatus. The message "save" from one of them saves the text right away.
+ *
+ * Calls back with the id of the view when a tab in a session closes. The files are given by the names of their documents.
  */
-export function openDocuments(db: Database) {
+export function openDocuments(
+  db: Database,
+  onTabClose: (session: SessionDocumentName, viewId: string) => void,
+) {
   const load = db.query<{ state: Uint8Array }, [{ name: string }]>(
     "SELECT state FROM documents WHERE name = $name",
   );
@@ -54,12 +72,43 @@ export function openDocuments(db: Database) {
      ON CONFLICT (session_id, path) DO UPDATE SET
        document_id = excluded.document_id, state = excluded.state, disk_state = excluded.disk_state`,
   );
+  // Of a file, or of all files in a directory.
+  const listFiles = db.query<{ path: string }, [{ id: number; path: string }]>(
+    `SELECT path FROM files
+     WHERE session_id = $id AND (path = $path OR substr(path, 1, length($path) + 1) = $path || '/')`,
+  );
+  const moveFile = db.query<null, [{ id: number; path: string; to: string }]>(
+    "UPDATE files SET path = $to WHERE session_id = $id AND path = $path",
+  );
+  const removeFile = db.query<null, [{ id: number; path: string }]>(
+    "DELETE FROM files WHERE session_id = $id AND path = $path",
+  );
 
   /** For the documents of the sessions that are open. */
   const watchers = new WeakMap<Doc, ReturnType<typeof watchFiles>>();
   /** For the documents of the files that are open. */
   const openFiles = new WeakMap<Doc, Awaited<ReturnType<typeof openFile>>>();
-  const toMessage = (content: Files | FileStatus) => JSON.stringify(content);
+  const toMessage = (content: Partial<SessionStatus> | FileStatus) => JSON.stringify(content);
+
+  /** The files with text that is not on the disk yet. One that could not be saved stays here when it closes. */
+  const unsaved = new Set<string>();
+  const listUnsaved = (session: string) =>
+    [...unsaved].flatMap((name) => (name.startsWith(`${session}/`) ? [name.slice(session.length + 1)] : []));
+  const setUnsaved = (name: string, isUnsaved: boolean) => {
+    if (unsaved.has(name) === isUnsaved) return;
+    if (isUnsaved) unsaved.add(name);
+    else unsaved.delete(name);
+    const session = name.slice(0, name.indexOf("/"));
+    documents.documents.get(session)?.broadcastStateless(toMessage({ unsaved: listUnsaved(session) }));
+  };
+
+  /** Finds the file that a document is for, if there can be one. */
+  const locate = (name: string) => {
+    const { id, path } = parseSessionName(name) ?? {};
+    const worktree = id === undefined ? undefined : loadSession.get({ id })?.worktree;
+    if (id === undefined || path === undefined || worktree === undefined || !isWorktreePath(path)) return;
+    return { id, path, file: join(worktree, path) };
+  };
 
   const documents: Hocuspocus = new Hocuspocus({
     // In milliseconds. Changes are lost if the server stops before it saves them, so this is not long.
@@ -90,6 +139,7 @@ export function openDocuments(db: Database) {
         stored: loadFile.get({ id, path }) ?? undefined,
         store: ({ id: documentId, ...stored }) => saveFile.run({ id, path, documentId, ...stored }),
         onStatus: (status) => document.broadcastStateless(toMessage(status)),
+        onUnsaved: (isUnsaved) => setUnsaved(documentName, isUnsaved),
       });
       openFiles.set(document, file);
       document.on("destroy", file.stop);
@@ -97,11 +147,16 @@ export function openDocuments(db: Database) {
     afterLoadDocument: async ({ documentName, document }) => {
       const { id, path } = parseSessionName(documentName) ?? {};
       const session = id === undefined ? undefined : loadSession.get({ id });
-      if (!session || path !== undefined) return;
+      if (id === undefined || !session || path !== undefined) return;
       const watcher = watchFiles(session.worktree, document.getMap(OPEN_DIRECTORIES), (files) =>
-        document.broadcastStateless(toMessage(files)),
+        document.broadcastStateless(toMessage({ files })),
       );
       watchers.set(document, watcher);
+      document.getMap(TABS).observe(({ changes }) => {
+        for (const [viewId, { action }] of changes.keys) {
+          if (action === "delete") onTabClose(`session-${id}`, viewId);
+        }
+      });
       // That is once no window has it open anymore.
       document.on("destroy", watcher.stop);
     },
@@ -123,15 +178,160 @@ export function openDocuments(db: Database) {
       const isFile = parseSessionName(documentName)?.path !== undefined;
       if (!isFile) announceChange(documents);
       const { document } = connection;
-      const content = isFile ? openFiles.get(document)?.status() : watchers.get(document)?.current();
-      // Otherwise it gets this with the others, once it is there.
+      const content = isFile
+        ? openFiles.get(document)?.status()
+        : { files: watchers.get(document)?.current(), unsaved: listUnsaved(documentName) };
+      // What is not there yet, it gets with the others.
       if (content !== undefined) connection.sendStateless(toMessage(content));
     },
     onDisconnect: async ({ documentName }) => {
       if (parseSessionName(documentName)?.path === undefined) announceChange(documents);
     },
   });
-  return documents;
+
+  /** Forgets the files that were in a place before. Someone can still have a document for one, which stays. */
+  const forgetFiles = (id: number, path: string) => {
+    for (const file of listFiles.all({ id, path })) {
+      if (!documents.documents.has(`session-${id}/${file.path}`)) removeFile.run({ id, path: file.path });
+    }
+  };
+  /** For when what was in one place is in another one now. */
+  const relocateFiles = db.transaction((id: number, path: string, to: string) => {
+    forgetFiles(id, to);
+    for (const file of listFiles.all({ id, path })) {
+      const newPath = to + file.path.slice(path.length);
+      // Someone can still have a document for a file that was there before, which stays another one than this.
+      if (documents.documents.has(`session-${id}/${newPath}`)) removeFile.run({ id, path: file.path });
+      else moveFile.run({ id, path: file.path, to: newPath });
+    }
+  });
+
+  /** The files that are open in a place, which is that of a file or a directory. */
+  const findOpenFiles = (place: string) =>
+    [...documents.documents].flatMap(([name, document]) => {
+      const file = isInPlace(name, place) && openFiles.get(document);
+      return file ? [file] : [];
+    });
+
+  // What changes the places of files waits until the one before is done, as two could go to the same place.
+  const queues = new Map<number, ReturnType<typeof createQueue>>();
+  const inTurn = <T>(id: number, task: () => Promise<T>) => {
+    const queue = queues.get(id) ?? createQueue();
+    queues.set(id, queue);
+    return queue(task);
+  };
+
+  const files = {
+    /** Makes an empty file. Returns false if that is not possible, or if there is something with this name. */
+    create: async (name: string) => {
+      const place = locate(name);
+      if (!place) return false;
+      try {
+        await writeFile(place.file, "", { flag: "wx" });
+      } catch {
+        return false;
+      }
+      // It has nothing to do with one that was there before.
+      forgetFiles(place.id, place.path);
+      return true;
+    },
+    /** Saves the text right away. Returns whether all of it is in the file now. */
+    save: async (name: string) => {
+      const document = documents.documents.get(name);
+      if (document) await openFiles.get(document)?.save();
+      else if (unsaved.has(name) && locate(name)) {
+        // It could not be saved when it was last open, and closing it tries that again.
+        await (await documents.openDirectConnection(name)).disconnect();
+      }
+      return !unsaved.has(name);
+    },
+    /**
+     * Gives a file or directory another path in the same worktree, and the documents of the files go along. Returns
+     * what went wrong, if anything.
+     */
+    move: async (name: string, to: string): Promise<string | undefined> => {
+      const [from, target] = [locate(name), locate(to)];
+      let error: string | undefined = "The server could not move this";
+      if (!from || !target || from.id !== target.id) return error;
+      const move = async () => {
+        if (await exists(target.file)) {
+          error = `There is already something with the name '${basename(target.path)}'`;
+          return false;
+        }
+        try {
+          await rename(from.file, target.file);
+        } catch {
+          return false;
+        }
+        relocateFiles(from.id, from.path, target.path);
+        for (const oldName of [...unsaved].filter((other) => isInPlace(other, name))) {
+          const newName = to + oldName.slice(name.length);
+          setUnsaved(oldName, false);
+          if (!documents.documents.has(newName)) setUnsaved(newName, true);
+        }
+        error = undefined;
+        return true;
+      };
+      await inTurn(from.id, () =>
+        findOpenFiles(name).reduceRight((next, file) => () => file.move(next), move)(),
+      );
+      return error;
+    },
+    /**
+     * Copies a file, or a directory with all that is in it, to another path in the same worktree. If there is something
+     * already, the copy gets a name of its own. Returns the name that it has, or undefined if it did not work.
+     */
+    copy: async (name: string, to: string) => {
+      const [from, target] = [locate(name), locate(to)];
+      if (!from || !target || from.id !== target.id) return;
+      const copy = async () => {
+        const stats = await lstat(from.file).catch(() => undefined);
+        // Without the check, this would make the directory that the copy goes to.
+        if (!stats || !(await isDirectory(dirname(target.file)))) return;
+        for (const copyName of listCopyNames(basename(target.path), stats.isDirectory())) {
+          const file = join(dirname(target.file), copyName);
+          if (await exists(file)) continue;
+          try {
+            await cp(from.file, file, {
+              recursive: true,
+              force: false,
+              errorOnExist: true,
+              verbatimSymlinks: true,
+            });
+          } catch {
+            return;
+          }
+          const parent = target.path.slice(0, target.path.lastIndexOf("/") + 1);
+          forgetFiles(from.id, parent + copyName);
+          return `session-${from.id}/${parent}${copyName}`;
+        }
+      };
+      return inTurn(from.id, () =>
+        findOpenFiles(name).reduceRight((next, file) => () => file.hold(next), copy)(),
+      );
+    },
+    /** Deletes a file, or a directory with all that is in it. Returns whether it is gone. */
+    remove: async (name: string) => {
+      const place = locate(name);
+      if (!place) return false;
+      const remove = async () => {
+        try {
+          // It does not matter if someone else was first.
+          await rm(place.file, { recursive: true, force: true });
+        } catch {
+          return false;
+        }
+        const { id } = place;
+        for (const { path } of listFiles.all({ id, path: place.path })) removeFile.run({ id, path });
+        for (const other of [...unsaved].filter((other) => isInPlace(other, name))) setUnsaved(other, false);
+        return true;
+      };
+      return inTurn(place.id, () =>
+        findOpenFiles(name).reduceRight((next, file) => () => file.move(next), remove)(),
+      );
+    },
+  };
+  return { documents, files };
 }
 
 /**
@@ -158,6 +358,51 @@ export function createDocumentsApi(documents: Hocuspocus) {
   });
 }
 
+/**
+ * The API for the files in the worktrees of the sessions, under /files. The names are those of their documents. What can
+ * be done with a directory too takes the name that its document would have.
+ */
+export function createFilesApi(files: ReturnType<typeof openDocuments>["files"]) {
+  const name = t.String();
+  return new Elysia({ prefix: "/files" })
+    .post(
+      "/",
+      async ({ body, status }) =>
+        (await files.create(body.name))
+          ? body
+          : status(409, { error: "The server could not make this file" }),
+      { body: t.Object({ name }) },
+    )
+    .post(
+      "/save",
+      async ({ body, status }) =>
+        (await files.save(body.name)) ? body : status(409, { error: "The server could not save this file" }),
+      { body: t.Object({ name }) },
+    )
+    .post(
+      "/move",
+      async ({ body, status }) => {
+        const error = await files.move(body.name, body.to);
+        return error === undefined ? body : status(409, { error });
+      },
+      { body: t.Object({ name, to: name }) },
+    )
+    .post(
+      "/copy",
+      async ({ body, status }) => {
+        const to = await files.copy(body.name, body.to);
+        return to === undefined ? status(409, { error: "The server could not copy this" }) : { ...body, to };
+      },
+      { body: t.Object({ name, to: name }) },
+    )
+    .delete(
+      "/",
+      async ({ body, status }) =>
+        (await files.remove(body.name)) ? body : status(409, { error: "The server could not delete this" }),
+      { body: t.Object({ name }) },
+    );
+}
+
 /** Counts the windows that have a session open, other than the given one. */
 export function countWindows(documents: Hocuspocus, id: number, except?: string) {
   const connections =
@@ -176,7 +421,8 @@ export function countWindows(documents: Hocuspocus, id: number, except?: string)
  * them open. It goes through the document that all of them have open, and there are no other messages.
  */
 export function announceChange(documents: Hocuspocus) {
-  documents.documents.get("layout" satisfies DocumentName)?.broadcastStateless("changed");
+  const message = JSON.stringify({ sessions: "changed" });
+  documents.documents.get("layout" satisfies DocumentName)?.broadcastStateless(message);
 }
 
 /** Finds which session a document is for, and the path of the file in its worktree, if it is for one. */
@@ -185,8 +431,31 @@ function parseSessionName(documentName: string) {
   return id === undefined ? undefined : { id: Number(id), path };
 }
 
+/** Whether something is in a place, which is its own or that of a directory that it is in. Both are names or paths. */
+function isInPlace(name: string, place: string) {
+  return name === place || name.startsWith(`${place}/`);
+}
+
+/** Also for a link that leads nowhere. */
+async function exists(path: string) {
+  return lstat(path).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** The names that a copy can have, from the one that it should have: "a.ts", "a copy.ts", "a copy 2.ts" and so on. */
+function* listCopyNames(name: string, isDirectory: boolean) {
+  yield name;
+  const { name: start, ext } = isDirectory ? { name, ext: "" } : parse(name);
+  // A copy of a copy gets the next number.
+  const copyName = `${start.replace(/ copy( \d+)?$/, "")} copy`;
+  yield copyName + ext;
+  for (let number = 2; ; number++) yield `${copyName} ${number}${ext}`;
+}
+
 /** Browsers let any site open a WebSocket to any server, and only tell the server which one it is. */
-function isSameOrigin({ headers }: Request) {
+export function isSameOrigin({ headers }: Request) {
   const origin = headers.get("origin");
   return origin === null || URL.parse(origin)?.host === headers.get("host");
 }

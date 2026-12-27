@@ -1,9 +1,9 @@
-import { Box, Center, Text } from "@mantine/core";
+import { Text } from "@mantine/core";
 import { type Icon, IconCircle, IconListTree, IconSquare, IconTriangle } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { FileView } from "../files/FileView.tsx";
 import { toFilePath } from "../files/file-views.ts";
-import { HomePage } from "../pages/HomePage.tsx";
+import { TerminalView } from "../terminal/TerminalView.tsx";
 import { WorktreeView } from "../worktree/WorktreeView.tsx";
 
 /** Something the main section or a panel can show. */
@@ -18,43 +18,29 @@ export interface IconView extends View {
   icon: Icon;
 }
 
-/** The views that an area with tabs opens. */
-export interface TabViews {
-  find: (id: string) => View | undefined;
-  /** Picks the view for a new tab, which is one that has no tab yet in any area. */
-  nextId: (openIds: readonly string[]) => string;
+/** The parts of the page that have tabs. */
+export type TabArea = "main" | "bottom";
+
+/** Finds a view that can have a tab, whichever area it is in. A terminal can have another name than its number. */
+export function findTabView(id: string, name?: string): View | undefined {
+  const path = toFilePath(id);
+  if (path !== undefined) {
+    return { id, title: path.replace(/.*\//s, ""), content: <FileView path={path} /> };
+  }
+  const number = Number(/^terminal-([1-9]\d*)$/.exec(id)?.[1]);
+  if (!number) return;
+  const title = name ?? `Terminal ${number}`;
+  return { id, title, content: <TerminalView id={`terminal-${number}`} title={title} /> };
+}
+
+/** Picks the terminal for a new tab, which is the first one that has no tab yet in any area. */
+export function nextTerminalId(openIds: readonly string[]) {
+  let number = 1;
+  while (openIds.includes(`terminal-${number}`)) number++;
+  return `terminal-${number}`;
 }
 
 // TODO: replace the placeholders below with the real views and icons.
-
-/**
- * The views that each area with tabs opens. A tab can move to the other area, so all of them have to fit in
- * both, and no two have the same id.
- */
-export const TAB_VIEWS = {
-  main: numberedViews("main", (number) => ({
-    title: `Main view ${number}`,
-    content: number === 1 ? <HomePage /> : mainPlaceholder(`main view ${number}`),
-  })),
-  bottom: numberedViews("bottom", (number) => {
-    const { title, content } = panelPlaceholder("Bottom", String(number));
-    return { title, content: <Box p={12}>{content}</Box> };
-  }),
-};
-
-/** The parts of the page that have tabs. */
-export type TabArea = keyof typeof TAB_VIEWS;
-
-/** Finds a view that can have a tab, whichever area it is in. */
-export function findTabView(id: string) {
-  return TAB_VIEWS.main.find(id) ?? TAB_VIEWS.bottom.find(id) ?? findFileView(id);
-}
-
-function findFileView(id: string): View | undefined {
-  const path = toFilePath(id);
-  if (path === undefined) return;
-  return { id, title: path.replace(/.*\//s, ""), content: <FileView path={path} /> };
-}
 
 /** The sides of the page that have a panel and a bar with icons for its views. */
 export type Side = "left" | "right";
@@ -75,30 +61,6 @@ export const SIDE_VIEWS: Record<Side, readonly IconView[]> = {
     { ...panelPlaceholder("Right", "3"), icon: IconTriangle },
   ],
 };
-
-/** A view for every number from 1 up. A new tab gets the lowest one left. */
-function numberedViews(prefix: string, toView: (number: number) => Omit<View, "id">): TabViews {
-  const toId = (number: number) => `${prefix}-${number}`;
-  return {
-    find: (id) => {
-      const number = Number(/\d+$/.exec(id)?.[0]);
-      return number > 0 && toId(number) === id ? { ...toView(number), id } : undefined;
-    },
-    nextId: (openIds) => {
-      let number = 1;
-      while (openIds.includes(toId(number))) number++;
-      return toId(number);
-    },
-  };
-}
-
-function mainPlaceholder(name: string) {
-  return (
-    <Center h="100%">
-      <Text c="dimmed">Placeholder for {name}</Text>
-    </Center>
-  );
-}
 
 function panelPlaceholder(side: string, number: string): View {
   const title = `${side} view ${number}`;

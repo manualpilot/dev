@@ -4,6 +4,7 @@ import { access, readFile, stat, writeFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { applyUpdate, Doc, encodeStateAsUpdate, encodeStateVector, mergeUpdates } from "yjs";
 import { FILE_TEXT } from "./file-text.ts";
+import { createQueue } from "./queue.ts";
 import { findEdits } from "./text-edits.ts";
 
 /** What there is to know about a file besides its text, which is in its document. */
@@ -35,6 +36,8 @@ interface SharedFileOptions {
   stored: StoredFile | undefined;
   store: (file: StoredFile) => void;
   onStatus: (status: FileStatus) => void;
+  /** Called at first, and each time that this changes: whether there is text that is not in the file yet. */
+  onUnsaved: (isUnsaved: boolean) => void;
 }
 
 /** How a text is written in its file, which stays the same when it changes. */
@@ -48,6 +51,9 @@ const READ_INTERVAL = 200;
 
 /** In milliseconds. The text is saved once nobody has changed it for this long. */
 const SAVE_DELAY = 500;
+
+/** In milliseconds. After the file has moved, this is how long it can take until everyone has it in its new place. */
+const MOVE_DELAY = 2000;
 
 /** In bytes. The editor gets slow with larger files. */
 const MAX_SIZE = 10 * 1024 * 1024;
@@ -68,7 +74,10 @@ export function isWorktreePath(path: string) {
  * document, with a copy of its own. It is offline most of the time: when the file has another text than that copy, the
  * change is made in the copy, and Yjs puts the two together. When the text is saved, the copy gets all that is new.
  */
-export async function openFile(file: string, { shared, stored, store, onStatus }: SharedFileOptions) {
+export async function openFile(
+  file: string,
+  { shared, stored, store, onStatus, onUnsaved }: SharedFileOptions,
+) {
   const id = stored?.id ?? crypto.randomUUID();
   const disk = new Doc();
   if (stored) {
@@ -81,6 +90,16 @@ export async function openFile(file: string, { shared, stored, store, onStatus }
   /** Changes with whatever happens to the file. */
   let stamp: string | undefined;
   let stopped = false;
+  /** The file is left alone until then, as it has moved. */
+  let movedUntil = 0;
+  const isLeft = () => stopped || Date.now() < movedUntil;
+
+  let isUnsaved: boolean | undefined;
+  const setUnsaved = (now: boolean) => {
+    if (now === isUnsaved) return;
+    isUnsaved = now;
+    onUnsaved(now);
+  };
 
   let status: FileStatus | undefined;
   let state: { error: string } | { readOnly?: true } = UNREADABLE;
@@ -116,10 +135,11 @@ export async function openFile(file: string, { shared, stored, store, onStatus }
     // the browser would bring back the first one.
     const all = mergeUpdates([encodeStateAsUpdate(shared), update]);
     store({ id, state: all, diskState: encodeStateAsUpdate(disk) });
-    applyUpdate(shared, update);
+    applyUpdate(shared, update, disk);
   };
 
   const read = async () => {
+    if (isLeft()) return;
     // This comes before the file is read, so that no change after that goes unseen.
     const { stamp: stampNow, size } = await readStamp(file);
     if (stampNow === stamp) return;
@@ -128,35 +148,41 @@ export async function openFile(file: string, { shared, stored, store, onStatus }
     stamp = stampNow;
     if ("error" in now) {
       state = now;
+      // There is nowhere to save it.
+      setUnsaved(false);
     } else {
       format = now.format;
       state = now.readOnly ? { readOnly: true } : {};
       receive(now.text);
-      if (!isSaved()) saveSoon();
+      setUnsaved(!isSaved());
+      if (isUnsaved) saveSoon();
     }
     updateStatus();
   };
 
   const write = async () => {
     await read();
-    if (stopped || "error" in state) return;
+    if (isLeft() || "error" in state) return;
     const text = toText(shared);
     if (text === toText(disk)) {
       saveError = undefined;
-    } else if (state.readOnly || !(await writeText(text))) {
+    } else if (!(await writeText(text, state.readOnly))) {
       saveError = "The server could not save this file";
     } else {
       saveError = undefined;
       await read();
     }
+    setUnsaved(!isSaved());
     updateStatus();
   };
 
   /** Returns whether it worked. */
-  const writeText = async (text: string) => {
+  const writeText = async (text: string, readOnly = false) => {
     const all = encodeStateAsUpdate(shared);
-    // If the server stops after this, it can still tell what in the file is from here.
+    // If the server stops after this, it can still tell what in the file is from here. If it does not work, the text is
+    // still there when the file opens again.
     store({ id, state: all, diskState: encodeStateAsUpdate(disk) });
+    if (readOnly) return false;
     try {
       // Not with a new file in its place, as that would lose a link, and who can read it.
       await writeFile(file, encode(text, format));
@@ -171,12 +197,7 @@ export async function openFile(file: string, { shared, stored, store, onStatus }
   };
 
   // What reads or writes the file waits until the one before is done.
-  let last: Promise<unknown> = Promise.resolve();
-  const inTurn = (task: () => Promise<void>) => {
-    const turn = last.then(task, task);
-    last = turn;
-    return turn;
-  };
+  const inTurn = createQueue();
 
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   const save = () => {
@@ -196,12 +217,31 @@ export async function openFile(file: string, { shared, stored, store, onStatus }
     if (!stopped) readTimer = setTimeout(readAgain, READ_INTERVAL);
   };
   await readAgain();
-  shared.on("update", saveSoon);
+
+  /** Saves the text, and leaves the file alone until a task is done. */
+  const hold = <T>(task: () => Promise<T>) =>
+    inTurn(async () => {
+      await write();
+      return task();
+    });
+
+  shared.on("update", (_, origin) => {
+    if (origin !== disk) setUnsaved(true);
+    saveSoon();
+  });
 
   return {
     status: () => status,
     /** Saves the text right away. It stays in the document if that does not work. */
     save,
+    hold,
+    /** Saves the text, and then moves or deletes the file with a function that returns whether that worked. */
+    move: (rename: () => Promise<boolean>) =>
+      hold(async () => {
+        const isMoved = await rename();
+        if (isMoved) movedUntil = Date.now() + MOVE_DELAY;
+        return isMoved;
+      }),
     stop: () => {
       stopped = true;
       clearTimeout(saveTimer);

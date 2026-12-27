@@ -103,25 +103,25 @@ test("tabs in the bottom panel switch its view, which it keeps while closed and 
   await workbench.openTabs();
   const panel = workbench.panel("Bottom panel");
   await expect(workbench.bottomTab(1)).toHaveAttribute("aria-selected", "true");
-  await expect(panel).toContainText("Placeholder for bottom view 1");
+  await expect(workbench.viewContent("Bottom panel", "Terminal 1")).toBeVisible();
 
   await workbench.bottomTab(2).click();
   await expect(workbench.bottomTab(1)).toHaveAttribute("aria-selected", "false");
   await expect(workbench.bottomTab(2)).toHaveAttribute("aria-selected", "true");
-  await expect(panel).toContainText("Placeholder for bottom view 2");
+  await expect(workbench.viewContent("Bottom panel", "Terminal 2")).toBeVisible();
   await expect(workbench.mainTab(1)).toHaveAttribute("aria-selected", "true");
 
   // Clicking the active tab does nothing: only the close button closes the panel.
   await workbench.bottomTab(2).click();
-  await expect(panel).toContainText("Placeholder for bottom view 2");
+  await expect(workbench.viewContent("Bottom panel", "Terminal 2")).toBeVisible();
 
   await workbench.closeButton("Bottom panel").click();
   await expect(panel).toHaveCount(0);
   await workbench.openButton("Bottom panel").click();
-  await expect(panel).toContainText("Placeholder for bottom view 2");
+  await expect(workbench.viewContent("Bottom panel", "Terminal 2")).toBeVisible();
 
   await page.reload();
-  await expect(panel).toContainText("Placeholder for bottom view 2");
+  await expect(workbench.viewContent("Bottom panel", "Terminal 2")).toBeVisible();
 });
 
 test("the layout survives a reload", async ({ page, workbench }) => {
@@ -236,30 +236,31 @@ test("tabs in the main section switch its view, which it keeps after a reload", 
   workbench,
 }) => {
   await workbench.openTabs();
-  const main = page.getByRole("main");
+  const first = workbench.viewContent("Main section", "file-1");
+  const second = workbench.viewContent("Main section", "file-2");
   await expect(workbench.mainTab(1)).toHaveAttribute("aria-selected", "true");
-  await expect(main).toContainText("API online");
+  await expect(first).toBeVisible();
 
   await workbench.mainTab(2).click();
-  await expect(main).toContainText("Placeholder for main view 2");
-  await expect(main).not.toContainText("API online");
+  await expect(second).toBeVisible();
+  await expect(first).toHaveCount(0);
   await expect(workbench.mainTab(1)).toHaveAttribute("aria-selected", "false");
   await expect(workbench.mainTab(2)).toHaveAttribute("aria-selected", "true");
 
   await workbench.mainTab(2).click();
-  await expect(main).toContainText("Placeholder for main view 2");
+  await expect(second).toBeVisible();
 
   // The address is the same for every view.
   await expect(page).toHaveURL(WORKSPACE);
   await page.reload();
   await expect(workbench.mainTab(2)).toHaveAttribute("aria-selected", "true");
-  await expect(main).toContainText("Placeholder for main view 2");
+  await expect(second).toBeVisible();
 });
 
 test("the browser's own context menu does not show anywhere", async ({ page, workbench }) => {
   const isPrevented = (element: Element) =>
     !element.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-  await workbench.newTabButton("Main section").click();
+  await workbench.addTab("Main section", 1);
   const elements = [
     page.getByRole("main"),
     workbench.mainTab(1),

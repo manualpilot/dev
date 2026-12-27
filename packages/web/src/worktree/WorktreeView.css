@@ -1,3 +1,14 @@
+/* What is below the files belongs to the worktree itself. */
+.worktree {
+  min-height: 100%;
+}
+
+/* The directory that a dragged file would go to, with all that is in it. */
+.worktree[data-drop],
+.worktree-node:has(> .worktree-label[data-drop]) {
+  background-color: color-mix(in srgb, var(--mantine-primary-color-filled) 15%, transparent);
+}
+
 .worktree-label {
   display: flex;
   align-items: center;
@@ -8,7 +19,8 @@
 }
 
 /* Only what has an icon does something when it is clicked. The selected one has a color of its own. */
-.worktree-label:has(> .worktree-icon):not([data-selected]):hover {
+.worktree-label:has(> .worktree-icon):not([data-selected]):hover,
+.worktree-label[data-menu]:not([data-selected]) {
   background-color: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6));
 }
 
@@ -17,6 +29,21 @@
 }
 
 /* Not the whole row, as that has the outline for the focus. */
-.worktree-label > [data-ignored] {
+.worktree-label > [data-ignored],
+.worktree-label[data-cut] > * {
   opacity: 0.5;
+}
+
+/* Takes the place of the name while it is changed, with the text where it was. */
+.worktree-name {
+  flex: 1;
+  min-width: 0;
+  margin-left: -4px;
+}
+
+.worktree-name-input {
+  height: 22px;
+  min-height: 22px;
+  padding: 0 3px;
+  font-size: var(--mantine-font-size-sm);
 }

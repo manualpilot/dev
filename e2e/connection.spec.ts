@@ -19,7 +19,7 @@ test("the page is blurred with a warning for as long as the server cannot be rea
 }) => {
   const connection = await controlConnection(page);
   await workbench.open();
-  await workbench.newTabButton("Main section").click();
+  await workbench.newTabButton("Main section").focus();
   await expect(warning(page)).toHaveCount(0);
 
   connection.lose();
@@ -38,20 +38,20 @@ test("the page is blurred with a warning for as long as the server cannot be rea
   connection.restore();
   await expect(warning(page)).toHaveCount(0);
   await expect(workbench.newTabButton("Main section")).toBeFocused();
-  await workbench.newTabButton("Main section").click();
-  await expect(workbench.tabs("Main section")).toHaveCount(2);
+  await workbench.addTab("Main section", 1);
+  await expect(workbench.tabs("Main section")).toHaveCount(1);
 });
 
 test("a change from just before the warning reaches the server later", async ({ page, workbench }) => {
   const connection = await controlConnection(page);
   await workbench.open();
   connection.lose();
-  await workbench.newTabButton("Main section").click();
+  await workbench.newTabButton("Bottom panel").click();
   await expect(warning(page)).toBeVisible();
   connection.restore();
   await expect(warning(page)).toHaveCount(0);
   await page.reload();
-  await expect(workbench.tabs("Main section")).toHaveCount(1);
+  await expect(workbench.tabs("Bottom panel")).toHaveCount(1);
 });
 
 test("a short interruption does not show", async ({ page, workbench }) => {

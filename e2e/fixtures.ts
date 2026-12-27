@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { rmSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test as base, expect, type Page, type WebSocketRoute } from "@playwright/test";
 import { createTemporaryDirectory, initRepository } from "../packages/server/src/test-repository.ts";
@@ -20,6 +20,11 @@ type MenuName = "File" | "Help";
 export function sideViewTitle(name: "Left panel" | "Right panel", view: number) {
   if (name === "Left panel" && view === 1) return "Worktree";
   return `${name.replace("panel", "view")} ${view}`;
+}
+
+/** The title of one of the tabs that `addTab` opens. */
+export function tabTitle(area: TabArea, view: number) {
+  return area === "Main section" ? `file-${view}` : `Terminal ${view}`;
 }
 
 /** Finds and drives the panels of the application frame (packages/web/src/layout/Workbench.tsx). */
@@ -72,12 +77,12 @@ export class Workbench {
 
   /** The tab for one of the main section's views, counting from 1. */
   mainTab(view: number) {
-    return this.page.getByRole("main").getByRole("tab", { name: `Main view ${view}` });
+    return this.page.getByRole("main").getByRole("tab", { name: tabTitle("Main section", view) });
   }
 
   /** The tab for one of the bottom panel's views, counting from 1. */
   bottomTab(view: number) {
-    return this.panel("Bottom panel").getByRole("tab", { name: `Bottom view ${view}` });
+    return this.panel("Bottom panel").getByRole("tab", { name: tabTitle("Bottom panel", view) });
   }
 
   /** The open tabs, from left to right. */
@@ -87,8 +92,7 @@ export class Workbench {
 
   /** The button on a tab that closes it, for one of the area's views, counting from 1. */
   closeTabButton(area: TabArea, view: number) {
-    const title = area === "Main section" ? "Main view" : "Bottom view";
-    return this.area(area).getByRole("button", { name: `Close ${title} ${view}` });
+    return this.area(area).getByRole("button", { name: `Close ${tabTitle(area, view)}` });
   }
 
   /** What the area shows below its tabs. */
@@ -96,17 +100,64 @@ export class Workbench {
     return this.area(area).locator(".view-tabs-body");
   }
 
+  /** What takes the input in the terminal or the editor that the area shows, by the title of its tab. */
+  viewInput(area: TabArea, title: string) {
+    return this.view(area).getByRole("textbox", { name: title, exact: true });
+  }
+
+  /** The terminal or the editor that the area shows, by the title of its tab. */
+  viewContent(area: TabArea, title: string) {
+    const input = this.page.getByRole("textbox", { name: title, exact: true });
+    // The field of an editor has no size while there is no text.
+    return this.view(area).locator(".terminal-view, .monaco-editor").filter({ has: input });
+  }
+
   newTabButton(area: TabArea) {
     return this.area(area).getByRole("button", { name: "New tab" });
   }
 
-  /** Opens the first three views of each area, and selects the first one. A new session has no tabs. */
+  /** The room to the right of the button for a new tab. */
+  tabSpace(area: TabArea) {
+    return this.area(area).locator(".view-tabs-rest");
+  }
+
+  /** The field that a tab has in place of its name while it is renamed, or while it is for a new file. */
+  tabNameInput(area: TabArea) {
+    return this.area(area).getByRole("textbox", { name: "Tab name" });
+  }
+
+  /** The circles on the tabs with files that are not saved. */
+  unsavedMarks(area: TabArea) {
+    return this.area(area).getByRole("img", { name: "Not saved" });
+  }
+
+  /** The modal that asks whether to close a tab, by the title of that. */
+  closeTabModal(title: string) {
+    return this.page.getByRole("dialog", { name: `Close ${title}?` });
+  }
+
+  /** Opens a new file with this name in the main section, and waits until it shows. */
+  async addFile(name: string) {
+    await this.newTabButton("Main section").click();
+    await this.tabNameInput("Main section").fill(name);
+    await this.page.keyboard.press("Enter");
+    await expect(this.viewInput("Main section", name)).toBeFocused();
+  }
+
+  /**
+   * Opens a new tab and waits until it shows. In the main section it is for a new file with a number in its name, and a
+   * terminal takes the lowest number that is left.
+   */
+  async addTab(area: TabArea, view: number) {
+    if (area === "Main section") return this.addFile(tabTitle(area, view));
+    await this.newTabButton(area).click();
+    await expect(this.viewContent(area, tabTitle(area, view))).toBeVisible();
+  }
+
+  /** Opens three tabs in each area, and selects the first one. A new session has no tabs. */
   async openTabs() {
     for (const area of ["Main section", "Bottom panel"] as const) {
-      for (let count = 1; count <= 3; count++) {
-        await this.newTabButton(area).click();
-        await expect(this.tabs(area)).toHaveCount(count);
-      }
+      for (const view of [1, 2, 3]) await this.addTab(area, view);
       await this.tabs(area).first().click();
     }
   }
@@ -336,7 +387,7 @@ interface Fixtures {
 }
 
 /** Starts the server on a free port, with an empty database, and returns its address. */
-async function startServer(configHome: string) {
+async function startServer(configHome: string, shell: string) {
   const server = spawn("dist/develop", {
     env: {
       ...process.env,
@@ -344,6 +395,8 @@ async function startServer(configHome: string) {
       PORT: "0",
       DATABASE_PATH: ":memory:",
       XDG_CONFIG_HOME: configHome,
+      SHELL: shell,
+      PS1: "$ ",
     },
     stdio: ["ignore", "pipe", "inherit"],
   });
@@ -373,7 +426,10 @@ export const test = base.extend<Fixtures>({
 
   // Every test has a server of its own, as all browsers that use the same one have the same layout.
   baseURL: async ({ root, repository }, use) => {
-    const server = await startServer(join(root, "config"));
+    // The profile of the user that runs the tests could do anything.
+    const shell = join(root, "shell");
+    writeFileSync(shell, "#!/bin/sh\nexec bash --noprofile --norc\n", { mode: 0o755 });
+    const server = await startServer(join(root, "config"), shell);
     try {
       const response = await fetch(new URL("/api/workspaces", server.url), {
         method: "POST",

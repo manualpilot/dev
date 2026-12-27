@@ -1,39 +1,90 @@
-import type { SessionDocumentName } from "@develop/server/documents";
+import type { FileDocumentName, SessionDocumentName } from "@develop/server/documents";
 import { FILE_TEXT } from "@develop/server/file-text";
 import type { FileStatus } from "@develop/server/shared-file";
 import type { HocuspocusProvider } from "@hocuspocus/provider";
 import type { editor } from "modern-monaco/editor-core";
 import { Doc } from "yjs";
+import { api } from "../api.ts";
 import { connect } from "../useSharedDocument.ts";
 import { bindText } from "./binding.ts";
 import { shareCursors } from "./collaborators.ts";
 import { findLanguage, type Monaco } from "./monaco.ts";
-
-/** The name of the document of a file, which has its session and its path. */
-export type FileName = `${SessionDocumentName}/${string}`;
 
 /** What shows for a file: its text in the editor, or why there is none. */
 export type FileState =
   { model: editor.ITextModel; readOnly: boolean; saveError?: string } | { error: string };
 
 /** The files that have a tab, once they have shown in this window. */
-const files = new Map<FileName, OpenFile>();
+const files = new Map<FileDocumentName, OpenFile>();
 let modelCount = 0;
 
 /** Finds a file that has shown before, with the changes that can be undone and where it was scrolled to. */
-export function findFile(monaco: Monaco, name: FileName) {
+export function findFile(monaco: Monaco, name: FileDocumentName) {
   const file = files.get(name) ?? new OpenFile(monaco, name);
   files.set(name, file);
   return file;
 }
 
 /** Forgets the files of a session other than these, as their tabs are closed. */
-export function keepFiles(session: SessionDocumentName, names: readonly FileName[]) {
+export function keepFiles(session: SessionDocumentName, names: readonly FileDocumentName[]) {
   for (const [name, file] of files) {
     if (!name.startsWith(`${session}/`) || names.includes(name)) continue;
     files.delete(name);
     file.forget();
   }
+}
+
+/** Makes an empty file, and returns whether that worked. */
+export async function createFile(name: FileDocumentName) {
+  const { error } = await api.files.post({ name });
+  return !error;
+}
+
+/** Saves a file with all that was typed in this window, and returns whether that worked. */
+export async function saveFile(name: FileDocumentName) {
+  await files.get(name)?.flush();
+  const { error } = await api.files.save.post({ name });
+  return !error;
+}
+
+/** The files that have shown in this window, from a place that is that of a file or a directory. */
+function findFiles(place: FileDocumentName) {
+  return [...files].filter(([name]) => name === place || name.startsWith(`${place}/`));
+}
+
+function flushFiles(place: FileDocumentName) {
+  return Promise.all(findFiles(place).map(([, file]) => file.flush()));
+}
+
+/** Gives a file or directory another path in the same worktree. Returns what went wrong, if anything. */
+export async function moveFile(name: FileDocumentName, to: FileDocumentName) {
+  await flushFiles(name);
+  const { error } = await api.files.move.post({ name, to });
+  if (error) return error.status === 409 ? error.value.error : "The server could not move this";
+  for (const [oldName, file] of findFiles(name)) {
+    const newName = `${to}${oldName.slice(name.length)}` as const;
+    files.delete(oldName);
+    // There can be one from when there was another file in that place.
+    files.get(newName)?.forget();
+    files.set(newName, file);
+    file.move(newName);
+  }
+}
+
+/**
+ * Copies a file or directory to another path in the same worktree, or to one like it if that is taken. Returns what went
+ * wrong, if anything.
+ */
+export async function copyFile(name: FileDocumentName, to: FileDocumentName) {
+  await flushFiles(name);
+  const { error } = await api.files.copy.post({ name, to });
+  if (error) return error.status === 409 ? error.value.error : "The server could not copy this";
+}
+
+/** Deletes a file, or a directory with all that is in it. Returns what went wrong, if anything. */
+export async function deleteFile(name: FileDocumentName) {
+  const { error } = await api.files.delete({ name });
+  if (error) return error.status === 409 ? error.value.error : "The server could not delete this";
 }
 
 /**
@@ -42,7 +93,7 @@ export function keepFiles(session: SessionDocumentName, names: readonly FileName
  */
 export class OpenFile {
   readonly #monaco: Monaco;
-  readonly #name: FileName;
+  #name: FileDocumentName;
   #doc = new Doc();
   #provider: HocuspocusProvider | undefined;
   #status: FileStatus | undefined;
@@ -54,7 +105,7 @@ export class OpenFile {
   #onChange: ((state: FileState) => void) | undefined;
   #isForgotten = false;
 
-  constructor(monaco: Monaco, name: FileName) {
+  constructor(monaco: Monaco, name: FileDocumentName) {
     this.#monaco = monaco;
     this.#name = name;
   }
@@ -80,6 +131,30 @@ export class OpenFile {
   /** Has the server save the text right away. */
   save() {
     this.#provider?.sendStateless("save");
+  }
+
+  /** Waits until the server has all changes. */
+  async flush() {
+    const provider = this.#provider;
+    if (!provider?.hasUnsyncedChanges) return;
+    await new Promise<void>((resolve) => {
+      provider.on("unsyncedChanges", () => {
+        if (!provider.hasUnsyncedChanges) resolve();
+      });
+      provider.on("destroy", () => resolve());
+    });
+  }
+
+  /** For when the file has another path now. It goes on with the same document there, the next time that it shows. */
+  move(name: FileDocumentName) {
+    this.#name = name;
+    this.#provider?.destroy();
+    this.#provider = undefined;
+    if (this.#model) this.#monaco.editor.setModelLanguage(this.#model, this.#findLanguage());
+  }
+
+  #findLanguage() {
+    return findLanguage(this.#name.replace(/.*\//s, ""));
   }
 
   /** Makes an editor the one that shows this file. Returns a function to call before that one is gone. */
@@ -154,8 +229,7 @@ export class OpenFile {
     const path = `/${this.#name}`;
     // Without a URI, modern-monaco makes one that breaks the editor that shows next. No two can have the same.
     const uri = this.#monaco.Uri.from({ scheme: "file", path, query: String(modelCount++) });
-    const language = findLanguage(path.replace(/.*\//s, ""));
-    const model = this.#monaco.editor.createModel(text.toString(), language, uri);
+    const model = this.#monaco.editor.createModel(text.toString(), this.#findLanguage(), uri);
     // The places in both texts are only the same with this one, which is not what all systems have.
     model.setEOL(this.#monaco.editor.EndOfLineSequence.LF);
     // In TypeScript, modern-monaco also takes < and > for brackets, and marks those that are not as errors.

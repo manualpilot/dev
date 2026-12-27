@@ -4,6 +4,7 @@ import { Elysia, t } from "elysia";
 import { expandHome, findPathError } from "./directories.ts";
 import { findSameRepository, listBranches, openRepository } from "./git.ts";
 import type { querySessions, Sessions } from "./sessions.ts";
+import type { openTerminals } from "./terminals.ts";
 
 export interface Workspace {
   /** Also the path of the workspace's page. */
@@ -24,7 +25,11 @@ export interface Rejection {
 }
 
 /** The API for the workspaces, under /workspaces. */
-export function createWorkspacesApi(db: Database, sessions: ReturnType<typeof querySessions>) {
+export function createWorkspacesApi(
+  db: Database,
+  sessions: ReturnType<typeof querySessions>,
+  terminals: ReturnType<typeof openTerminals>,
+) {
   const list = db.query<Workspace, []>(
     "SELECT name, directory FROM workspaces ORDER BY last_opened_at DESC, id DESC",
   );
@@ -103,10 +108,11 @@ export function createWorkspacesApi(db: Database, sessions: ReturnType<typeof qu
         return listBranches(workspace.directory);
       })
       // Its sessions go with it, but the directory itself is left alone.
-      .delete(
-        "/:name",
-        ({ params: { name }, status }) => remove.get({ name }) ?? status(404, { error: "Not found" }),
-      )
+      .delete("/:name", ({ params: { name }, status }) => {
+        const removed = remove.get({ name });
+        terminals.prune();
+        return removed ?? status(404, { error: "Not found" });
+      })
   );
 }
 

@@ -28,7 +28,7 @@ interface Manifest {
  */
 const WITHOUT_DEPENDENCIES = ["modern-monaco", "vscode-icons"];
 
-const LICENSE_FILE = /^(licen[sc]e|copying|notice)/i;
+const LICENSE_FILE = /^(licen[sc]e|copying|(third.party.)?notice)/i;
 
 /** The directory of the server's package, and that of the whole project. */
 const SERVER = join(import.meta.dir, "..");

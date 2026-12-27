@@ -1,30 +1,44 @@
 import type { FileNode } from "@develop/server/files";
 import { OPEN_DIRECTORIES } from "@develop/server/open-directories";
-import { Text, Tree, type TreeNodeData, useComputedColorScheme, useTree } from "@mantine/core";
-import { type KeyboardEvent, useMemo } from "react";
+import {
+  type RenderTreeNodePayload,
+  Text,
+  Tree,
+  type TreeNodeData,
+  useComputedColorScheme,
+  useTree,
+} from "@mantine/core";
+import { type KeyboardEvent, type SyntheticEvent, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { toFilePath } from "../files/file-views.ts";
+import { isInPlace, movePath, putInto, toName, toParent } from "../files/paths.ts";
 import { useTabAreas } from "../layout/useTabAreas.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { useSharedMap } from "../useSharedDocument.ts";
-import { type ColorScheme, findIcon } from "./icons.ts";
+import { DeleteFileModal } from "./DeleteFileModal.tsx";
+import { FileLabel } from "./FileLabel.tsx";
+import { FileMenu } from "./FileMenu.tsx";
+import { type FileProblem, FileProblemModal } from "./FileProblemModal.tsx";
+import { useFileActions } from "./useFileActions.ts";
+import { useFileDrag } from "./useFileDrag.ts";
 import "./WorktreeView.css";
 
 /** Comes after the path of a directory. No file can have this in its name. */
 const UNREADABLE = "\0";
 
-type OpenDirectories = Readonly<Record<string, boolean>>;
-
 /**
  * The files in the worktree of the session, as they are now. Which directories are open is in the document of the
  * session. It is the same in every browser, and tells the server what to send. A click on a file opens it in the main
- * section, and the one that shows there is the selected one here.
+ * section, and the one that shows there is the selected one here. Files and directories can be dragged to another
+ * directory, and have a context menu. What is dropped or pasted next to them goes to the top of the worktree.
  */
 export function WorktreeView() {
-  const { doc, files } = useCurrentSession();
+  const { doc } = useCurrentSession();
   const openMap = doc.getMap<boolean>(OPEN_DIRECTORIES);
   const open = useSharedMap(openMap);
   const scheme = useComputedColorScheme("light", { getInitialValueInEffect: false });
-  const data = useMemo(() => files?.map((node) => toTreeNode(node, open, scheme)), [files, open, scheme]);
+  const { files, clipboard, ...actions } = useFileActions();
+  const data = useMemo(() => files?.map(toTreeNode), [files]);
   const { active, openFile } = useTabAreas();
   const shownPath = active.main && toFilePath(active.main.id);
   const tree = useTree({
@@ -46,6 +60,106 @@ export function WorktreeView() {
     }
   };
 
+  const containerRef = useRef<HTMLDivElement>(null);
+  const findRows = () => [
+    ...(containerRef.current?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? []),
+  ];
+  /** Moves the focus to the first of these that shows. */
+  const focusRow = (...paths: (string | undefined)[]) => {
+    const rows = findRows();
+    const found = paths.flatMap((path) => rows.find((row) => row.dataset.value === path) ?? []);
+    found[0]?.focus();
+  };
+
+  // What these are about stays the same while they fade out.
+  const [menuPath, setMenuPath] = useState("");
+  const [menuOpened, setMenuOpened] = useState(false);
+  const [deletedPath, setDeletedPath] = useState("");
+  const [deleteOpened, setDeleteOpened] = useState(false);
+  const [failed, setFailed] = useState<FileProblem>();
+  const [problemOpened, setProblemOpened] = useState(false);
+  const [renamedPath, setRenamedPath] = useState<string>();
+
+  const pickMenu = ({ target }: SyntheticEvent) => {
+    if (target instanceof Element) setMenuPath(findPath(target));
+  };
+
+  const showProblem = (title: string, problem: string | undefined) => {
+    if (problem === undefined) return;
+    setFailed({ title, problem });
+    setProblemOpened(true);
+  };
+
+  const { dragProps, target: dropTarget } = useFileDrag(findPath, async (path, directory) => {
+    const problem = await actions.moveInto(path, directory);
+    showProblem(`Could not move ${toName(path)}`, problem);
+    // It is a new element, without the focus that the old one had. It does not show yet in a directory that was closed.
+    if (problem === undefined && document.activeElement === document.body) {
+      focusRow(putInto(path, directory), directory);
+    }
+  });
+
+  const paste = async () => {
+    if (!clipboard) return;
+    const title = `Could not ${clipboard.isCut ? "move" : "copy"} ${toName(clipboard.path)}`;
+    showProblem(title, await actions.paste(menuPath));
+  };
+
+  const rename = async (path: string, name: string) => {
+    if (name.includes("/")) return false;
+    const newPath = toParent(path) + name + (path.endsWith("/") ? "/" : "");
+    const problem = await actions.move(path, newPath);
+    if (problem !== undefined) return false;
+    // The menu can be open already, when that is what the field was left for.
+    setMenuPath((before) => movePath(before, path, newPath));
+    // The row is another one now, and the field went with the old one.
+    if (document.activeElement === document.body) focusRow(newPath);
+    return true;
+  };
+  const stopRenaming = (path: string) => {
+    // It can also stop because of a click somewhere else, which is where the focus stays then.
+    const isFocused = document.activeElement?.closest(".worktree-name") != null;
+    flushSync(() => setRenamedPath((before) => (before === path ? undefined : before)));
+    if (isFocused) focusRow(path);
+  };
+
+  const remove = async () => {
+    const rows = findRows().map((row) => row.dataset.value ?? "");
+    const index = rows.indexOf(deletedPath);
+    const stays = (path: string) => !isInPlace(path, deletedPath);
+    const neighbor = rows.slice(index).find(stays) ?? rows.slice(0, Math.max(index, 0)).findLast(stays);
+    const problem = await actions.remove(deletedPath);
+    if (problem !== undefined) return problem;
+    flushSync(() => setDeleteOpened(false));
+    // What had the focus is gone, the modal or the row, unless the user went on with something else.
+    const { activeElement } = document;
+    if (activeElement === document.body || activeElement?.closest('[role="dialog"]')) focusRow(neighbor);
+  };
+
+  const renderNode = ({ node: { value: path, label, nodeProps }, elementProps }: RenderTreeNodePayload) => {
+    const file: FileNode | undefined = nodeProps?.file;
+    if (!file) return <div {...elementProps}>{label}</div>;
+    const renaming = path === renamedPath;
+    return (
+      <div
+        {...elementProps}
+        draggable={!renaming}
+        data-cut={(clipboard?.isCut && isInPlace(path, clipboard.path)) || undefined}
+        data-drop={path === dropTarget || undefined}
+        data-menu={(menuOpened && path === menuPath) || undefined}
+      >
+        <FileLabel
+          file={file}
+          isOpen={open[path] === true}
+          scheme={scheme}
+          renaming={renaming}
+          onRename={(name) => rename(path, name)}
+          onStopRenaming={() => stopRenaming(path)}
+        />
+      </div>
+    );
+  };
+
   if (files === null) {
     return (
       <Text size="sm" c="red" role="alert">
@@ -55,46 +169,71 @@ export function WorktreeView() {
   }
   return (
     data && (
-      <Tree
-        aria-label="Files"
-        classNames={{ node: "worktree-node", label: "worktree-label" }}
-        levelOffset={16}
-        data={data}
-        tree={tree}
-        selectOnClick
-        onKeyDown={handleKeyDown}
-      />
+      <>
+        <FileMenu
+          path={menuPath}
+          canPaste={actions.canPaste(menuPath)}
+          onCut={() => actions.cut(menuPath)}
+          onCopy={() => actions.copy(menuPath)}
+          onPaste={paste}
+          onRename={() => setRenamedPath(menuPath)}
+          onDelete={() => {
+            setDeletedPath(menuPath);
+            setDeleteOpened(true);
+          }}
+          onChange={setMenuOpened}
+          onReturnFocus={() => focusRow(menuPath)}
+        >
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: the menu can do the same as dragging. */}
+          <div
+            ref={containerRef}
+            className="worktree"
+            data-drop={dropTarget === "" || undefined}
+            // The second one is for where a long touch opens the menu.
+            onContextMenu={pickMenu}
+            onTouchStart={pickMenu}
+            {...dragProps}
+          >
+            <Tree
+              aria-label="Files"
+              classNames={{ node: "worktree-node", label: "worktree-label" }}
+              levelOffset={16}
+              data={data}
+              tree={tree}
+              renderNode={renderNode}
+              selectOnClick
+              onKeyDown={handleKeyDown}
+            />
+          </div>
+        </FileMenu>
+        <DeleteFileModal
+          opened={deleteOpened}
+          path={deletedPath}
+          onCancel={() => setDeleteOpened(false)}
+          onConfirm={remove}
+        />
+        <FileProblemModal opened={problemOpened} failed={failed} onClose={() => setProblemOpened(false)} />
+      </>
     )
   );
 }
 
-function toTreeNode(node: FileNode, open: OpenDirectories, scheme: ColorScheme): TreeNodeData {
-  const { name, path, ignored, children } = node;
-  const isDirectory = path.endsWith("/");
-  const icon = findIcon(node, { isOpen: isDirectory && open[path] === true, scheme });
-  const label = (
-    <>
-      <img
-        className="worktree-icon"
-        src={icon}
-        alt=""
-        width={16}
-        height={16}
-        draggable={false}
-        data-ignored={ignored}
-      />
-      <Text span size="sm" truncate data-ignored={ignored}>
-        {name}
-      </Text>
-    </>
-  );
+function toTreeNode(file: FileNode): TreeNodeData {
+  const { name, path, children } = file;
   return {
     value: path,
-    label,
-    hasChildren: isDirectory,
-    children:
-      children === null ? [unreadable(path)] : children?.map((child) => toTreeNode(child, open, scheme)),
+    label: name,
+    nodeProps: { file },
+    hasChildren: path.endsWith("/"),
+    children: children === null ? [unreadable(path)] : children?.map(toTreeNode),
   };
+}
+
+/** Finds the path of the file or directory that an element is about, or "" for the worktree itself. */
+function findPath(element: Element) {
+  const { value = "" } = element.closest<HTMLElement>('[role="treeitem"]')?.dataset ?? {};
+  // What takes the place of the files in a directory counts as that.
+  return value.replace(UNREADABLE, "");
 }
 
 /** Whether a node is a file, and not a directory or what takes the place of one that the server cannot read. */

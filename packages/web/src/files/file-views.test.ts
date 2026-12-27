@@ -7,5 +7,5 @@ test("the id of a view has the path of its file, and no spaces", () => {
     expect(id).not.toMatch(/\s/);
     expect(toFilePath(id)).toBe(path);
   }
-  expect(toFilePath("main-1")).toBeUndefined();
+  expect(toFilePath("terminal-1")).toBeUndefined();
 });

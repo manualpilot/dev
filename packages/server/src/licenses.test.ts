@@ -40,6 +40,13 @@ test("the editor is there with its grammars and themes, without the TypeScript t
   expect(names).not.toContain("typescript");
 });
 
+test("the terminal is there with Ghostty, which is in it, and its fonts", () => {
+  expect(licenses.find(({ name }) => name === "restty")?.text).toContain(
+    "Mitchell Hashimoto, Ghostty contributors",
+  );
+  expect(names).toContainValues(["@expo-google-fonts/jetbrains-mono", "dejavu-fonts-ttf"]);
+});
+
 test("each is there once, with its license and the text of it", () => {
   expect(new Set(licenses.map(({ name, version }) => `${name}@${version}`)).size).toBe(licenses.length);
   expect(licenses.filter(({ license, text }) => !license || !text)).toEqual([]);

@@ -425,7 +425,7 @@ describe("while windows are open", () => {
       await cause();
       await until(() => messages.length > 0);
       await Bun.sleep(50);
-      expect(messages).toEqual(["changed"]);
+      expect(messages).toEqual(['{"sessions":"changed"}']);
     };
     const { provider } = await connect("b");
     await expectMessage(async () => provider.destroy());

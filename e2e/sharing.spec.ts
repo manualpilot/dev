@@ -117,14 +117,14 @@ test("other browsers show changes to the tabs and the bottom panel right away", 
 }) => {
   await workbench.openTabs();
   const [main, bottom] = [other.workbench.tabs("Main section"), other.workbench.tabs("Bottom panel")];
-  await expect(main).toHaveText(["Main view 1", "Main view 2", "Main view 3"]);
-  await expect(bottom).toHaveText(["Bottom view 1", "Bottom view 2", "Bottom view 3"]);
+  await expect(main).toHaveText(["file-1", "file-2", "file-3"]);
+  await expect(bottom).toHaveText(["Terminal 1", "Terminal 2", "Terminal 3"]);
 
   await workbench.dragTabOver("Main section", 1, 1);
   await page.mouse.up();
   await workbench.closeTabButton("Main section", 1).click();
-  await expect(main).toHaveText(["Main view 3"]);
-  await expect(bottom).toHaveText(["Bottom view 1", "Main view 2", "Bottom view 2", "Bottom view 3"]);
+  await expect(main).toHaveText(["file-3"]);
+  await expect(bottom).toHaveText(["Terminal 1", "file-2", "Terminal 2", "Terminal 3"]);
   await expect(bottom.nth(1)).toHaveAttribute("aria-selected", "true");
 
   await other.workbench.drag("Bottom panel", -40);
@@ -147,7 +147,7 @@ test("a tab that is closed in one browser while it is dragged in another stays c
   await page.mouse.up();
   await other.workbench.newTabButton("Bottom panel").click();
   await expect(workbench.tabs("Bottom panel")).toHaveCount(4);
-  await expect(workbench.tabs("Main section")).toHaveText(["Main view 1", "Main view 3"]);
+  await expect(workbench.tabs("Main section")).toHaveText(["file-1", "file-3"]);
 });
 
 test("the layout is not in the browser", async ({ page, workbench }) => {

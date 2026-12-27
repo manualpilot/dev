@@ -1,0 +1,220 @@
+import type { TerminalEvent, TerminalName, TerminalRequest } from "@develop/server/terminals";
+import type { GhosttyTheme, PtyCallbacks, PtyTransport, Restty } from "restty";
+import { FONTS } from "./fonts.ts";
+
+const SERVER_URL = `${window.location.origin.replace(/^http/, "ws")}/api/terminals`;
+
+/** In milliseconds. */
+const RETRY_DELAY = 500;
+const REPORT_DELAY = 50;
+
+/** What a program prints to put something on the clipboard, or to get what is there. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: These start with one.
+const CLIPBOARD = /\x1b\]52;[^\x07\x1b]*(\x07|\x1b\\)/g;
+
+/**
+ * Clears everything. The start is for a sequence that was cut in two. Restty keeps the modes for the mouse, the focus and
+ * what is pasted itself, and does not see that the last part resets them too.
+ */
+const RESET = "\x07\x1b\\\x1b[?1000;1002;1003;1005;1006;1015;1016;1004;1049;2004;2026l\x1bc";
+
+type ResttyModule = typeof import("restty");
+
+let restty: Promise<ResttyModule> | undefined;
+
+/** Loads what draws the terminals, the first time that it is needed. */
+export function loadRestty() {
+  restty ??= import("restty");
+  return restty;
+}
+
+interface TerminalOptions {
+  name: TerminalName;
+  /** Names the field that takes the input. */
+  label: string;
+  theme: GhosttyTheme;
+  /** Called when the shell has ended. */
+  onEnd: () => void;
+  onError: (error: string) => void;
+}
+
+/**
+ * Shows a terminal of the server in an element, which passes the focus on to it. The terminal has the size that the
+ * server gives it, which can be smaller than the element, as it is the same in all windows.
+ */
+export class OpenTerminal {
+  readonly #container: HTMLElement;
+  readonly #options: TerminalOptions;
+  readonly #root = document.createElement("div");
+  readonly #restty: Restty;
+  readonly #observer = new ResizeObserver(() => {
+    this.#layOut();
+    this.#sendSize();
+  });
+  /** These are there once Restty can print. */
+  #callbacks: PtyCallbacks | undefined;
+  #socket: WebSocket | undefined;
+  #retry: ReturnType<typeof setTimeout> | undefined;
+  /** How much output it has printed since it connected, in bytes. */
+  #printed = 0;
+  #report: ReturnType<typeof setTimeout> | undefined;
+  #decoder = new TextDecoder();
+  #size: { cols: number; rows: number } | undefined;
+  /** The size that the server knows this window has room for. */
+  #sentSize = "";
+  /** The size of a character, in pixels. */
+  #cell = { width: 0, height: 0 };
+  /** False while the server sends what was there already. */
+  #isLive = false;
+  #isPrinting = false;
+
+  constructor({ Restty }: ResttyModule, container: HTMLElement, options: TerminalOptions) {
+    this.#container = container;
+    this.#options = { ...options };
+    this.#root.className = "terminal-screen";
+    container.append(this.#root);
+    this.#restty = new Restty({
+      root: this.#root,
+      surface: {
+        createInitialPane: { focus: false },
+        // The shell gets all keys, and the page has no other menus like this.
+        shortcuts: false,
+        searchUi: false,
+        defaultContextMenu: false,
+        paneStyles: { paneBackground: "transparent", splitBackground: "transparent" },
+      },
+      terminal: {
+        fonts: FONTS,
+        fontSize: 14,
+        fontSizeMode: "em",
+        ligatures: false,
+        theme: options.theme,
+        autoResize: false,
+        showResizeOverlay: false,
+      },
+      services: { ptyTransport: this.#createTransport() },
+    });
+    this.setLabel(options.label);
+    container.onfocus = () => this.#restty.focus();
+    if (document.activeElement === container) this.#restty.focus();
+    // Once it is ready, it connects with the transport.
+    this.#restty.connectPty();
+  }
+
+  setLabel(label: string) {
+    this.#root.querySelector("textarea")?.setAttribute("aria-label", label);
+  }
+
+  setTheme(theme: GhosttyTheme) {
+    this.#options.theme = theme;
+    this.#restty.applyTheme(theme);
+  }
+
+  close() {
+    clearTimeout(this.#retry);
+    clearTimeout(this.#report);
+    this.#observer.disconnect();
+    if (this.#socket) this.#socket.onopen = this.#socket.onmessage = this.#socket.onclose = null;
+    this.#socket?.close();
+    this.#container.onfocus = null;
+    this.#restty.destroy();
+    this.#root.remove();
+  }
+
+  #createTransport(): PtyTransport {
+    return {
+      connect: ({ callbacks }) => {
+        this.#callbacks = callbacks;
+        // Restty calls resize now, so the size of a character is known after this.
+        callbacks.onConnect?.();
+        this.#observer.observe(this.#container);
+        this.#connect();
+      },
+      disconnect: () => {
+        this.#callbacks = undefined;
+      },
+      // Also while the server cannot be reached, as it would print what the user types otherwise.
+      isConnected: () => this.#callbacks !== undefined,
+      sendInput: (data) => {
+        // What it sends while it prints is not from the user, but the answer to a program. If that asked before, it has
+        // had one.
+        if (!this.#isPrinting) {
+          // No program gets to see the clipboard.
+          if (!data.startsWith("\x1b]52;")) this.#send({ type: "input", data });
+        } else if (this.#isLive) this.#send({ type: "reply", data });
+        return true;
+      },
+      resize: (_cols, _rows, { cellW = 0, cellH = 0 } = {}) => {
+        this.#cell = { width: cellW / window.devicePixelRatio, height: cellH / window.devicePixelRatio };
+        return true;
+      },
+    };
+  }
+
+  /** That happens again each time that the server cannot be reached for a while. */
+  #connect() {
+    const socket = new WebSocket(`${SERVER_URL}?name=${this.#options.name}`);
+    socket.binaryType = "arraybuffer";
+    socket.onopen = () => {
+      this.#printed = 0;
+      this.#sentSize = "";
+      this.#sendSize();
+    };
+    socket.onmessage = ({ data }) => {
+      if (!(data instanceof ArrayBuffer)) return this.#handle(JSON.parse(data));
+      this.#print(this.#decoder.decode(data, { stream: true }));
+      this.#printed += data.byteLength;
+      this.#report ??= setTimeout(() => {
+        this.#report = undefined;
+        this.#send({ type: "printed", length: this.#printed });
+      }, REPORT_DELAY);
+    };
+    socket.onclose = () => {
+      this.#retry = setTimeout(() => this.#connect(), RETRY_DELAY);
+    };
+    this.#socket = socket;
+  }
+
+  #handle(event: TerminalEvent) {
+    if (event.type === "start") {
+      this.#isLive = false;
+      this.#decoder = new TextDecoder();
+      this.#print(RESET);
+    } else if (event.type === "size") {
+      this.#size = event;
+      this.#layOut();
+    } else if (event.type === "live") this.#isLive = true;
+    else if (event.type === "end") this.#options.onEnd();
+    else if (event.type === "error") this.#options.onError(event.error);
+  }
+
+  #send(request: TerminalRequest) {
+    if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(request));
+  }
+
+  #print(output: string) {
+    this.#isPrinting = true;
+    // There can be something else on the clipboard by now.
+    this.#callbacks?.onData?.(this.#isLive ? output : output.replace(CLIPBOARD, ""));
+    this.#isPrinting = false;
+  }
+
+  #layOut() {
+    if (!this.#size) return;
+    const { cols, rows } = this.#size;
+    // This also finds the size of a character again, which is another one after the page was zoomed.
+    this.#restty.resize(cols, rows);
+    this.#root.style.width = `${cols * this.#cell.width}px`;
+    this.#root.style.height = `${rows * this.#cell.height}px`;
+  }
+
+  /** Tells the server how much room there is. While the panel is closed, there is none, and it stays as it was. */
+  #sendSize() {
+    const cols = Math.floor(this.#container.clientWidth / this.#cell.width);
+    const rows = Math.floor(this.#container.clientHeight / this.#cell.height);
+    const size = `${cols}x${rows}`;
+    if (cols < 1 || rows < 1 || size === this.#sentSize) return;
+    this.#sentSize = size;
+    this.#send({ type: "size", cols, rows });
+  }
+}
