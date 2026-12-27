@@ -159,10 +159,8 @@ async function fetchRelease(url: string): Promise<Release> {
   const response = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(CHECK_TIMEOUT) });
   if (!response.ok) throw new Error(`${url} answered with ${response.status}`);
   const { tag_name: tag, assets } = (await response.json()) as { tag_name: string; assets: Asset[] };
-  // The first releases have a prefix.
-  const [, version] = /^v?(\d+\.\d+\.\d+)$/.exec(tag) ?? [];
-  if (version === undefined) throw new Error(`${tag} is not a version`);
-  return { version, assets };
+  if (!/^\d+\.\d+$/.test(tag)) throw new Error(`${tag} is not a version`);
+  return { version: tag, assets };
 }
 
 /** Puts the executable of a release in the place of another, which can go on running. */

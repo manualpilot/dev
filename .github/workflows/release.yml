@@ -8,7 +8,7 @@ on:
         description: Part of the version to bump
         required: true
         type: choice
-        options: [patch, minor, major]
+        options: [minor, major]
 
 concurrency:
   group: release
@@ -37,24 +37,23 @@ jobs:
             echo "::error::Releases are only made from main"
             exit 1
           fi
-      # The highest released version is the one that is bumped. The first two releases have tags with a v prefix.
+      # The highest released version is the one that is bumped.
       - name: Bump the version
         id: version
         env:
           BUMP: ${{ inputs.bump }}
         run: |
-          tags=$(gh api --paginate "repos/$GH_REPO/git/matching-refs/tags/" --jq '.[].ref | ltrimstr("refs/tags/") | ltrimstr("v")')
-          latest=$(grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' <<< "$tags" | sort -V | tail -n 1)
+          tags=$(gh api --paginate "repos/$GH_REPO/git/matching-refs/tags/" --jq '.[].ref | ltrimstr("refs/tags/")')
+          latest=$(grep -E '^[0-9]+\.[0-9]+$' <<< "$tags" | sort -V | tail -n 1)
           if [[ -z "$latest" ]]; then
             echo "::error::There is no version tag to bump"
             exit 1
           fi
-          IFS=. read -r major minor patch <<< "$latest"
+          IFS=. read -r major minor <<< "$latest"
           case "$BUMP" in
-            major) tag="$((major + 1)).0.0" ;;
-            minor) tag="$major.$((minor + 1)).0" ;;
-            patch) tag="$major.$minor.$((patch + 1))" ;;
-            *) echo "::error::$BUMP is not patch, minor or major"; exit 1 ;;
+            major) tag="$((major + 1)).0" ;;
+            minor) tag="$major.$((minor + 1))" ;;
+            *) echo "::error::$BUMP is not minor or major"; exit 1 ;;
           esac
           echo "$latest -> $tag"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"

@@ -102,8 +102,8 @@ test("a server without workspaces has nothing", async () => {
 });
 
 test("only a release has a version", () => {
-  process.env.RELEASE_VERSION = "1.2.3";
-  expect(readBuild().version).toBe("1.2.3");
+  process.env.RELEASE_VERSION = "1.2";
+  expect(readBuild().version).toBe("1.2");
   if (RELEASE_VERSION === undefined) delete process.env.RELEASE_VERSION;
   else process.env.RELEASE_VERSION = RELEASE_VERSION;
 });

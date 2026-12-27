@@ -5,8 +5,8 @@ import { expect, test, type Workbench } from "./fixtures.ts";
 const TOOLTIP = "Auto update is only supported when running as a service";
 
 const UP_TO_DATE: Updates = {
-  version: "1.0.0",
-  latestVersion: "1.0.0",
+  version: "1.0",
+  latestVersion: "1.0",
   checkedAt: new Date(2026, 0, 2, 15, 4).getTime(),
   isCheckDue: false,
   isAvailable: false,
@@ -14,7 +14,7 @@ const UP_TO_DATE: Updates = {
   isInstalling: false,
   installError: null,
 };
-const OUTDATED: Updates = { ...UP_TO_DATE, latestVersion: "1.1.0", isAvailable: true };
+const OUTDATED: Updates = { ...UP_TO_DATE, latestVersion: "1.1", isAvailable: true };
 
 /** Answers in the place of the server, as the real one would ask GitHub, and is not a service. */
 async function fakeUpdates(page: Page, first: Updates) {
@@ -63,8 +63,8 @@ test("a server that is not a service checks, but cannot update itself", async ({
   await workbench.open();
   const { modal, rows, updateButton } = await openUpdates(page, workbench);
   await expect(rows).toHaveText([
-    "Installed version1.0.0",
-    "Latest version1.1.0",
+    "Installed version1.0",
+    "Latest version1.1",
     /^Last checkedJan 2, 2026, 3:04\sPM$/,
   ]);
   expect(checks).toBe(1);
@@ -93,7 +93,7 @@ test("the last check shows while the next one goes on", async ({ page, workbench
   await expect(refreshButton).toBeDisabled();
   await expect(updateButton).toBeDisabled();
   resolve();
-  await expect(rows.nth(1)).toHaveText("Latest version1.1.0");
+  await expect(rows.nth(1)).toHaveText("Latest version1.1");
   await expect(rows.nth(2)).toHaveText(/Jan 3, 2026, 9:30\sAM$/);
   await expect(refreshButton).toBeEnabled();
   await expect(updateButton).toBeEnabled();
@@ -112,11 +112,11 @@ test("within a day, only the button checks again", async ({ page, workbench }) =
 
   await refreshButton.click();
   await expect(problem).toHaveText("GitHub is down");
-  await expect(rows.nth(1)).toHaveText("Latest version1.0.0");
+  await expect(rows.nth(1)).toHaveText("Latest version1.0");
 
   server.found = OUTDATED;
   await refreshButton.click();
-  await expect(rows.nth(1)).toHaveText("Latest version1.1.0");
+  await expect(rows.nth(1)).toHaveText("Latest version1.1");
   await expect(problem).toHaveCount(0);
   await expect(updateButton).toBeEnabled();
   expect(server.checks).toBe(2);
@@ -139,7 +139,7 @@ test("after an update, the page loads again", async ({ page, workbench }) => {
   await page.route("**/api/updates", stop);
   await page.waitForRequest("**/api/updates");
   const loaded = page.waitForEvent("load");
-  server.updates = { ...UP_TO_DATE, version: "1.1.0", latestVersion: "1.1.0" };
+  server.updates = { ...UP_TO_DATE, version: "1.1", latestVersion: "1.1" };
   await page.unroute("**/api/updates", stop);
   await loaded;
   await expect(page.getByRole("main")).toBeVisible();
