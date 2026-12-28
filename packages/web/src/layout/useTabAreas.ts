@@ -1,3 +1,4 @@
+import type { TerminalStatus } from "@manualpilot/mp-dev-server/terminal-status";
 import { createContext, useContext } from "react";
 import type { Area, TabArea, View } from "./views.tsx";
 
@@ -5,6 +6,8 @@ import type { Area, TabArea, View } from "./views.tsx";
 export interface OpenView extends View {
   /** For a file with text that is not on the disk yet, and for every buffer. */
   isUnsaved?: boolean;
+  /** Only a terminal has one. */
+  status?: TerminalStatus;
 }
 
 export interface TabAreas {

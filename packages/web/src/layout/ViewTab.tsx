@@ -1,5 +1,6 @@
 import { CloseButton, Tabs } from "@mantine/core";
 import type { MouseEvent } from "react";
+import { StatusMark } from "../terminal/StatusMark.tsx";
 import { TabMenu } from "./TabMenu.tsx";
 import { TabNameInput } from "./TabNameInput.tsx";
 import type { OpenView } from "./useTabAreas.ts";
@@ -29,7 +30,7 @@ interface ViewTabProps {
 export function ViewTab(props: ViewTabProps) {
   const { tab, active, isOnly, naming, onFocusView, onStartNaming, onSaveName, onStopNaming } = props;
   const { onClose, onCloseAll, onCloseOthers } = props;
-  const { id, title, isUnsaved } = tab;
+  const { id, title, isUnsaved, status } = tab;
 
   const handleMouseDown = (event: MouseEvent) => {
     // The middle button would scroll the row. A click on the close button would leave the field, and save the name before
@@ -73,6 +74,7 @@ export function ViewTab(props: ViewTabProps) {
         onAuxClick={handleAuxClick}
       >
         {isUnsaved && <span className="view-tabs-unsaved" role="img" aria-label="Not saved" />}
+        {status && <StatusMark className="view-tabs-status" status={status} />}
         {naming ? (
           <div className="view-tabs-name" data-view-name={id}>
             <TabNameInput tab={tab} onSave={onSaveName} onClose={onStopNaming} />

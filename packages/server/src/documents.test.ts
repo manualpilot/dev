@@ -187,7 +187,7 @@ test("every browser with a session open gets the files in its worktree, now and 
     files: [src, a],
     unsaved: [],
     forwards: [],
-    programs: {},
+    terminals: {},
     shell: expect.any(String),
   });
 

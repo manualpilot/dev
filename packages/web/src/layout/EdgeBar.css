@@ -42,7 +42,8 @@
 }
 
 /* On top of the button, which has the click. */
-.edge-bar-unsaved {
+.edge-bar-unsaved,
+.edge-bar-status {
   position: absolute;
   top: 3px;
   right: 3px;

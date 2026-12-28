@@ -70,7 +70,7 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
   const sides = { left: useSharedMap(sideMaps.left), right: useSharedMap(sideMaps.right) };
 
   // Another window can close the tab of a file too.
-  const { name, unsaved, programs, shell } = useCurrentSession();
+  const { name, unsaved, terminals, shell } = useCurrentSession();
   useEffect(() => {
     keepFiles(
       name,
@@ -84,10 +84,11 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
     return { ...view, area: side, position };
   });
   const tabs = Object.entries(places).flatMap(([id, { area, position, name }]) => {
-    const view = findTabView(id, name ?? programs?.[id] ?? shell);
+    const view = findTabView(id, name ?? terminals?.[id]?.program ?? shell);
     const path = toFilePath(id);
     const isUnsaved = path === undefined ? isBufferId(id) : unsaved.includes(path);
-    return view ? [{ ...view, isUnsaved, area, position }] : [];
+    const status = view?.kind === "Terminal" ? (terminals?.[id]?.status ?? "idle") : undefined;
+    return view ? [{ ...view, isUnsaved, status, area, position }] : [];
   });
   const toOpen = (area: Area) =>
     [...icons, ...tabs]

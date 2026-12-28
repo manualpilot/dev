@@ -1,0 +1,15 @@
+.status-mark[data-status="idle"] {
+  background-color: var(--mantine-color-gray-5);
+}
+
+.status-mark[data-status="running"] {
+  background-color: light-dark(var(--mantine-color-yellow-6), var(--mantine-color-yellow-5));
+}
+
+.status-mark[data-status="succeeded"] {
+  background-color: light-dark(var(--mantine-color-green-7), var(--mantine-color-green-5));
+}
+
+.status-mark[data-status="failed"] {
+  background-color: light-dark(var(--mantine-color-red-7), var(--mantine-color-red-6));
+}

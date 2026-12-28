@@ -159,6 +159,12 @@ export class Workbench {
     return this.area(area).getByRole("img", { name: "Not saved" });
   }
 
+  /** The circle on the tab of a terminal, or on its icon in a side panel, by the id of its view. */
+  terminalStatus(id = "terminal-1") {
+    const name = /^(Idle|In progress|Succeeded|Failed)$/;
+    return this.page.locator(`[data-view="${id}"]`).getByRole("img", { name });
+  }
+
   /** The modal that asks whether to close a tab, by the title of that. */
   closeTabModal(title: string) {
     return this.page.getByRole("dialog", { name: `Close ${title}?` });
@@ -534,6 +540,11 @@ export async function controlConnection(page: Page) {
 }
 
 interface Fixtures {
+  /**
+   * The name of the file that starts the shell, which is bash in any case. If it is also called that, the shell has the
+   * hooks that tell how a command went.
+   */
+  shellName: string;
   /** A directory for the files of the test, which is deleted after it. */
   root: string;
   /** The Git repository of the workspace that is always there. */
@@ -579,6 +590,8 @@ async function startServer(databasePath: string, configHome: string, shell: stri
 }
 
 export const test = base.extend<Fixtures>({
+  shellName: ["shell", { option: true }],
+
   // biome-ignore lint/correctness/noEmptyPattern: Playwright needs it.
   root: async ({}, use) => {
     const root = createTemporaryDirectory();
@@ -590,10 +603,11 @@ export const test = base.extend<Fixtures>({
   otherRepository: async ({ root }, use) => use(initRepository(join(root, "other"))),
 
   // Every test has a server of its own, as all browsers that use the same one have the same layout.
-  server: async ({ root, repository }, use) => {
+  server: async ({ root, repository, shellName }, use) => {
     // The profile of the user that runs the tests could do anything.
-    const shell = join(root, "shell");
-    writeFileSync(shell, "#!/bin/sh\nexec bash --noprofile --norc\n", { mode: 0o755 });
+    const shell = join(root, shellName);
+    const command = `exec bash --noprofile --rcfile "\${ENV:-/dev/null}"`;
+    writeFileSync(shell, `#!/bin/sh\n${command}\n`, { mode: 0o755 });
     const server = await startServer(join(root, "test.sqlite"), join(root, "config"), shell);
     try {
       const login = await fetch(new URL("/api/login", server.url), {

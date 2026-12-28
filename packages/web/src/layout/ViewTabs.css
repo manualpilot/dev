@@ -83,6 +83,11 @@
   outline-offset: -2px;
 }
 
+/* Room for the status of a terminal, which is always there. */
+.view-tabs-status ~ [role="tab"] {
+  padding-left: 22px;
+}
+
 /* Stays on while the pointer is on the close button, which lies on top of the tab. */
 .view-tabs-tab:hover [role="tab"] {
   background-color: var(--tab-hover-color);
@@ -93,7 +98,8 @@
 }
 
 /* In the room to the left of the name, so that the tab stays as wide as it is. */
-.view-tabs-unsaved {
+.view-tabs-unsaved,
+.view-tabs-status {
   position: absolute;
   z-index: 1;
   top: calc(50% - 3px);
@@ -105,11 +111,20 @@
   pointer-events: none;
 }
 
+/* The tab of a terminal has more room for it. */
+.view-tabs-status {
+  left: 10px;
+}
+
 /* Takes the place of the tab while it is renamed, with the name where it was. */
 .view-tabs-name {
   display: flex;
   align-items: center;
   padding: 0 28px 0 12px;
+}
+
+.view-tabs-status ~ .view-tabs-name {
+  padding-left: 18px;
 }
 
 .view-tabs-close {

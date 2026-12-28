@@ -1,6 +1,7 @@
 import { ActionIcon, Popover, Tooltip } from "@mantine/core";
 import { useMergedRef } from "@mantine/hooks";
 import { useEffect, useRef, useState } from "react";
+import { StatusMark } from "../terminal/StatusMark.tsx";
 import { focusView } from "./focus.ts";
 import { TabMenu } from "./TabMenu.tsx";
 import { TabNameInput } from "./TabNameInput.tsx";
@@ -41,7 +42,7 @@ export function EdgeBar({ side, views, activeId, actions, onSelect }: EdgeBarPro
   }, [activeId]);
 
   const renderItem = (view: OpenView) => {
-    const { id, title, icon: Icon, kind, isUnsaved } = view;
+    const { id, title, icon: Icon, kind, isUnsaved, status } = view;
     const active = id === activeId;
     const naming = id === actions.renamedId;
     const label = kind ? `${title} (${kind})` : title;
@@ -88,6 +89,7 @@ export function EdgeBar({ side, views, activeId, actions, onSelect }: EdgeBarPro
               <div className="edge-bar-icon">
                 {button}
                 {isUnsaved && <span className="edge-bar-unsaved" role="img" aria-label="Not saved" />}
+                {status && <StatusMark className="edge-bar-status" status={status} />}
               </div>
             </Popover.Target>
             <Popover.Dropdown p={4} data-view-name={id}>

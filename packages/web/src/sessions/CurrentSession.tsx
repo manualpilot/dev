@@ -1,7 +1,7 @@
 import type { SessionDocumentName, SessionStatus } from "@manualpilot/mp-dev-server/documents";
 import type { Files } from "@manualpilot/mp-dev-server/files";
 import type { Forward } from "@manualpilot/mp-dev-server/forwards";
-import type { TerminalPrograms } from "@manualpilot/mp-dev-server/terminals";
+import type { TerminalStates } from "@manualpilot/mp-dev-server/terminals";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 import type { Doc } from "yjs";
 
@@ -19,8 +19,8 @@ interface CurrentSession {
   unsaved: readonly string[];
   /** The ports that it makes public. They are undefined until the server has sent them. */
   forwards: readonly Forward[] | undefined;
-  /** What runs in its terminals. It is undefined until the server has sent it. */
-  programs: TerminalPrograms | undefined;
+  /** Its terminals that have started. They are undefined until the server has sent them. */
+  terminals: TerminalStates | undefined;
   /** The name of the shell that a terminal starts with. It is undefined until the server has sent it. */
   shell: string | undefined;
 }
@@ -46,10 +46,10 @@ interface CurrentSessionProviderProps {
 
 export function CurrentSessionProvider(props: CurrentSessionProviderProps) {
   const { name, worktree, doc, status, children } = props;
-  const { files, unsaved = NONE, forwards, programs, shell } = status;
+  const { files, unsaved = NONE, forwards, terminals, shell } = status;
   const session = useMemo(
-    () => ({ name, worktree, doc, files, unsaved, forwards, programs, shell }),
-    [name, worktree, doc, files, unsaved, forwards, programs, shell],
+    () => ({ name, worktree, doc, files, unsaved, forwards, terminals, shell }),
+    [name, worktree, doc, files, unsaved, forwards, terminals, shell],
   );
   return <CurrentSessionContext value={session}>{children}</CurrentSessionContext>;
 }

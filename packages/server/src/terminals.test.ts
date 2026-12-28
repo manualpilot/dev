@@ -1,13 +1,14 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { treaty } from "@elysiajs/eden";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import type { Api } from "./api.ts";
 import { openDatabase } from "./database.ts";
 import type { SessionStatus } from "./documents.ts";
 import { TABS } from "./tabs.ts";
+import type { TerminalStatus } from "./terminal-status.ts";
 import { openTerminals, type TerminalEvent, type TerminalName, type TerminalRequest } from "./terminals.ts";
 import { createOpenApp } from "./test-app.ts";
 import { createTemporaryDirectory, initRepository } from "./test-repository.ts";
@@ -33,7 +34,7 @@ beforeEach(() => {
   db.query("INSERT INTO sessions (workspace_id, name, worktree) VALUES (1, 'main', $worktree)").run({
     worktree,
   });
-  app = createOpenApp(db, undefined, undefined, openTerminals(db, 100, join(root, "images")));
+  app = createOpenApp(db, undefined, undefined, openTerminals(db, 100, root));
   app.listen(0);
   sockets = [];
 });
@@ -61,8 +62,11 @@ async function show(name: TerminalName = "session-1/terminal-1", cols = 80, rows
   const print = () => request({ type: "printed", length });
   socket.addEventListener("message", ({ data }) => {
     if (typeof data === "string") return events.push(JSON.parse(data));
-    output += Buffer.from(data).toString();
+    const text = Buffer.from(data).toString();
+    output += text;
     length += data.byteLength;
+    // Fish asks what kind of terminal this is, and waits for the answer.
+    if (text.includes("\x1b[0c")) request({ type: "reply", data: "\x1b[?62;22c" });
     if (!isSlow) print();
   });
   const resize = (cols: number, rows: number) => request({ type: "size", cols, rows });
@@ -239,7 +243,8 @@ test("the server knows which program the shell waits for", async () => {
   while ((await findRunning()) !== "sleep") await Bun.sleep(5);
 });
 
-test("those that have the session open know which program is in the foreground", async () => {
+/** Opens the session as a window would, and returns what that gets to know about it. */
+function openSession() {
   let status: Partial<SessionStatus> = {};
   const provider = new HocuspocusProvider({
     url: `ws://${address()}/api/documents`,
@@ -248,10 +253,18 @@ test("those that have the session open know which program is in the foreground",
       status = { ...status, ...JSON.parse(payload) };
     },
   });
-  const runs = (programs: SessionStatus["programs"]) =>
-    until(() => Bun.deepEquals(status.programs, programs), `${JSON.stringify(programs)}`);
+  return { status: () => status, close: () => provider.destroy() };
+}
+
+test("those that have the session open know which program is in the foreground", async () => {
+  const session = openSession();
+  const list = () =>
+    Object.entries(session.status().terminals ?? {}).map(([id, { program }]) => [id, program]);
+  const runs = (programs: Record<string, string>) =>
+    until(() => Bun.deepEquals(Object.fromEntries(list()), programs), `${JSON.stringify(programs)}`);
+  await until(() => session.status().terminals !== undefined);
   await runs({});
-  expect(status.shell).toBe("bash");
+  expect(session.status().shell).toBe("bash");
 
   const terminal = await show();
   await show("session-1/terminal-2");
@@ -275,7 +288,102 @@ test("those that have the session open know which program is in the foreground",
   await runs({ "terminal-1": "cat", "terminal-2": "bash" });
   terminal.type("\x04");
   await runs({ "terminal-2": "bash" });
-  provider.destroy();
+  session.close();
+});
+
+/** Opens a terminal, and returns functions that type in it and that wait until it has a status. */
+async function followStatus() {
+  const session = openSession();
+  const terminal = await show();
+  const status = () => session.status().terminals?.["terminal-1"]?.status;
+  const has = (expected: TerminalStatus) => until(() => status() === expected, `"${expected}"`);
+  await has("idle");
+  const type = async (data: string) => {
+    // The status is there before the prompt, and until then the shell can lose what is typed.
+    await Bun.sleep(100);
+    terminal.type(data);
+  };
+  return { ...terminal, type, status, has, close: session.close };
+}
+
+const PROFILES = {
+  bash: { ".bash_profile": "PS1='$ '; PROMPT_COMMAND='true; false'; export FROM_PROFILE=yes\n" },
+  // This has the prompt itself, so that the files of the user are all there with it.
+  zsh: { ".zshenv": "FROM_ENV='$ '\n", ".zshrc": "PS1=$FROM_ENV; export FROM_PROFILE=yes\n" },
+  fish: { ".config/fish/config.fish": "set -x FROM_PROFILE yes; function fish_prompt; echo '$ '; end\n" },
+};
+
+for (const [name, files] of Object.entries(PROFILES)) {
+  const shell = Bun.which(name) ?? "";
+  test.skipIf(!shell)(
+    `those that have the session open know how the last command went in ${name}`,
+    async () => {
+      process.env.SHELL = shell;
+      for (const [file, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(root, "home", file)), { recursive: true });
+        writeFileSync(join(root, "home", file), text);
+      }
+      const terminal = await followStatus();
+      await terminal.type("sleep 0.5\r");
+      await terminal.has("running");
+      await terminal.has("succeeded");
+      // A line without a command, and one that is given up.
+      await terminal.type("\rfalse\x03");
+      await Bun.sleep(300);
+      expect(terminal.status()).toBe("succeeded");
+      await terminal.type("sh -c 'sleep 0.3; exit 3'\r");
+      await terminal.has("running");
+      await terminal.has("failed");
+      await terminal.type("sleep 60\r");
+      await terminal.has("running");
+      await terminal.type("\x03");
+      await terminal.has("failed");
+      // The hooks leave nothing behind for the programs. In fish, grep is a function that adds colors.
+      await terminal.type("env | command grep -E '^(ENV|ZDOTDIR|MP_DEV_.*|FROM_PROFILE)='; echo do''ne\r");
+      await terminal.prints("FROM_PROFILE=yes\r\n");
+      await terminal.prints("done\r\n");
+      await terminal.has("succeeded");
+      expect(terminal.output()).not.toMatch(/^(ENV|ZDOTDIR|MP_DEV_.*)=/m);
+      // The new one is without hooks.
+      await terminal.type(`exec ${shell}\r`);
+      await terminal.has("running");
+      await terminal.has("idle");
+      await terminal.type("sleep 0.5\r");
+      await terminal.has("running");
+      await terminal.has("idle");
+      terminal.close();
+    },
+    15_000,
+  );
+}
+
+test("a shell without hooks only shows whether a program runs", async () => {
+  process.env.SHELL = "/bin/sh";
+  writeFileSync(join(root, "home/.profile"), "PS1='$ '\n");
+  const terminal = await followStatus();
+  await terminal.type("false\r");
+  await Bun.sleep(300);
+  expect(terminal.status()).toBe("idle");
+  await terminal.type("sleep 60\r");
+  await terminal.has("running");
+  await terminal.type("\x03");
+  await terminal.has("idle");
+  terminal.close();
+});
+
+test("the shell has the variables that the hooks need for themselves", async () => {
+  Object.assign(process.env, { ENV: "/a b", ZDOTDIR: join(root, "z") });
+  mkdirSync(join(root, "z"));
+  writeFileSync(join(root, "z/.zshrc"), "PS1='$ '\n");
+  const bash = await show();
+  process.env.SHELL = Bun.which("zsh") ?? "/bin/bash";
+  const zsh = await show("session-1/terminal-2");
+  delete process.env.ENV;
+  delete process.env.ZDOTDIR;
+  for (const terminal of [bash, zsh]) {
+    terminal.type('echo "[$ENV]" "[$ZDOTDIR]"\r');
+    await terminal.prints(`[/a b] [${join(root, "z")}]\r\n`);
+  }
 });
 
 test("a program ends with its terminal, also if it would go on without one", async () => {
@@ -396,7 +504,7 @@ test("a program can read an image that is pasted, until the terminal closes", as
   const other = await show("session-1/terminal-2");
   const { data } = await paste("image/png");
   if (!data) throw new Error("the image was not saved");
-  expect(data.path).toMatch(/\/images\/[\w-]+\.png$/);
+  expect(data.path).toMatch(/\/pasted-images\/[\w-]+\.png$/);
   terminal.type(`echo [$(cat ${data.path})]\r`);
   await terminal.prints("[pixels]");
 
@@ -404,7 +512,7 @@ test("a program can read an image that is pasted, until the terminal closes", as
   expect((await paste("image/svg+xml", "session-1/terminal-2")).data?.path).toEndWith(".svg");
   expect((await paste("text/plain")).status).toBe(415);
   expect((await paste("image/../../x")).status).toBe(415);
-  const list = () => readdirSync(join(root, "images"));
+  const list = () => readdirSync(join(root, "pasted-images"));
   expect(list()).toHaveLength(3);
   terminal.type("exit\r");
   await until(() => list().length === 1);

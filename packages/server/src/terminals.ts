@@ -6,7 +6,9 @@ import type { ServerWebSocket } from "bun";
 import { Elysia, type Static, t } from "elysia";
 import { isSameOrigin, type SessionDocumentName } from "./documents.ts";
 import { getConfigDirectory } from "./preferences.ts";
+import { prepareHooks } from "./shell-hooks/index.ts";
 import { TerminalJournal, type TerminalSize } from "./terminal-journal.ts";
+import { StatusTracker, type TerminalStatus } from "./terminal-status.ts";
 
 /** A terminal of a session, by the id of the view that it has a tab for. */
 export type TerminalName = `${SessionDocumentName}/${TerminalId}`;
@@ -41,15 +43,18 @@ export type TerminalEvent =
   | { type: "end" }
   | { type: "error"; error: string };
 
-/**
- * The names of the programs in the foreground of the terminals of a session, by the ids of those. It is the shell while
- * that waits for the user. Only the terminals that have started are in it.
- */
-export type TerminalPrograms = Readonly<Record<string, string>>;
+export interface TerminalState {
+  /** The name of the program in the foreground. It is the shell while that waits for the user. */
+  program: string;
+  status: TerminalStatus;
+}
+
+/** The terminals of a session, by their ids. Only those that have started are in it. */
+export type TerminalStates = Readonly<Record<string, TerminalState>>;
 
 interface Watcher {
   sessionId: number;
-  onChange: (programs: TerminalPrograms) => void;
+  onChange: (terminals: TerminalStates) => void;
   /** The JSON of what it got last. */
   last: string;
 }
@@ -76,6 +81,9 @@ const MAX_BEHIND = 2 * 1024 * 1024;
 /** In milliseconds. The system does not tell when another program comes to the foreground. */
 const CHECK_INTERVAL = 1000;
 
+/** The flag of a terminal that gives a program whole lines. A shell has it off while the user types at its prompt. */
+const ICANON = process.platform === "darwin" ? 0x100 : 0x2;
+
 /** What is about the server, or about the terminal that it was started from, and not about the user. */
 const NOT_INHERITED =
   /^(NODE_ENV|PORT|DATABASE_PATH|TRUST_PROXY|NODE|npm_.*|BUN_INTERNAL_.*|COLUMNS|LINES|SHLVL|TERM_PROGRAM.*|TMUX.*)$/;
@@ -85,19 +93,19 @@ const FROM_SYSTEMD =
   /^(NOTIFY_SOCKET|INVOCATION_ID|JOURNAL_STREAM|SYSTEMD_EXEC_PID|MANAGERPID.*|MEMORY_PRESSURE_.*)$/;
 
 /** Where the images are that were pasted in a terminal. */
-export function getImageDirectory() {
-  return join(getConfigDirectory(), "pasted-images");
+export function getImageDirectory(directory = getConfigDirectory()) {
+  return join(directory, "pasted-images");
 }
 
 /**
  * Keeps the terminals of the sessions. One starts when the first window shows it, with the shell of the user in the
  * worktree of the session, and goes on until that ends or its tab closes, whether or not a window shows it. All windows
- * that do show the same.
+ * that do show the same. The directory is for the files that they need.
  */
 export function openTerminals(
   db: Database,
   checkInterval = CHECK_INTERVAL,
-  imageDirectory = getImageDirectory(),
+  directory = getConfigDirectory(),
 ) {
   const findSession = db.query<{ worktree: string }, [{ id: number }]>(
     "SELECT worktree FROM sessions WHERE id = $id",
@@ -106,26 +114,28 @@ export function openTerminals(
   const watchers = new Set<Watcher>();
   let timer: Timer | undefined;
 
-  const listPrograms = (sessionId: number): TerminalPrograms => {
+  const listStates = (sessionId: number): TerminalStates => {
     const prefix = `session-${sessionId}/`;
     const own = [...terminals].filter(([name]) => name.startsWith(prefix));
-    return Object.fromEntries(own.map(([name, { program }]) => [name.slice(prefix.length), program]));
+    return Object.fromEntries(
+      own.map(([name, { program, status }]) => [name.slice(prefix.length), { program, status }]),
+    );
   };
-  /** Tells the watchers which programs there are now, if they do not know that yet. */
+  /** Tells the watchers how the terminals are now, if they do not know that yet. */
   const tell = () => {
     for (const watcher of watchers) {
-      const programs = listPrograms(watcher.sessionId);
-      const json = JSON.stringify(programs);
+      const states = listStates(watcher.sessionId);
+      const json = JSON.stringify(states);
       if (json === watcher.last) continue;
       watcher.last = json;
-      watcher.onChange(programs);
+      watcher.onChange(states);
     }
   };
   const check = async () => {
     if (terminals.size === 0) return;
-    // If the system cannot tell, they keep the names that they have.
+    // If the system cannot tell, they stay as they are.
     const processes = await listProcessesLater().catch(() => []);
-    for (const terminal of terminals.values()) terminal.updateProgram(processes);
+    for (const terminal of terminals.values()) terminal.update(processes);
     tell();
   };
 
@@ -133,10 +143,13 @@ export function openTerminals(
     const id = parseTerminalName(name);
     const session = id === undefined ? undefined : findSession.get({ id });
     if (!session) return;
-    const terminal = new Terminal(session.worktree, size, () => {
-      // It may have made way for another one.
-      if (terminals.get(name) === terminal) terminals.delete(name);
-      tell();
+    const terminal = new Terminal(session.worktree, size, join(directory, "shell-hooks"), {
+      onStatus: tell,
+      onEnd: () => {
+        // It may have made way for another one.
+        if (terminals.get(name) === terminal) terminals.delete(name);
+        tell();
+      },
     });
     terminals.set(name, terminal);
     tell();
@@ -178,7 +191,7 @@ export function openTerminals(
     leave: (window: Window, name: string) => terminals.get(name)?.leave(window),
     /** Saves an image for the programs in a terminal, and returns its path, or undefined if there is no such terminal. */
     addImage: (name: string, image: Uint8Array, extension: string) =>
-      terminals.get(name)?.addImage(imageDirectory, image, extension),
+      terminals.get(name)?.addImage(getImageDirectory(directory), image, extension),
     /** The name of the program that the shell waits for, if there is one. */
     findProcess: (name: string) => terminals.get(name)?.findProcess(),
     /** Counts the terminals with a program that the shell waits for. */
@@ -190,16 +203,16 @@ export function openTerminals(
       ),
     /** The name of the shell that the next one starts with. */
     getShell: () => basename(findShell()),
-    /** Calls back with the programs of a session each time that they change. */
+    /** Calls back with the terminals of a session each time that something about them changes. */
     watch: (sessionId: number, onChange: Watcher["onChange"]) => {
-      const watcher: Watcher = { sessionId, onChange, last: JSON.stringify(listPrograms(sessionId)) };
+      const watcher: Watcher = { sessionId, onChange, last: JSON.stringify(listStates(sessionId)) };
       watchers.add(watcher);
       if (watchers.size === 1) {
         timer = setInterval(check, checkInterval);
         timer.unref();
       }
       return {
-        current: () => listPrograms(sessionId),
+        current: () => listStates(sessionId),
         stop: () => {
           watchers.delete(watcher);
           if (watchers.size === 0) clearInterval(timer);
@@ -217,19 +230,32 @@ class Terminal {
   /** The window that was used last. Only the replies of this one count, as all of them have the same to say. */
   #lastUsed: Window | undefined;
   #program: string;
+  readonly #tracker = new StatusTracker();
+  readonly #onStatus: () => void;
+  /** Whether the user has typed something. What runs before that is the profile. */
+  #hasInput = false;
   /** The paths of the images that were pasted in it. */
   readonly #images: string[] = [];
 
-  constructor(directory: string, size: TerminalSize, onEnd: () => void) {
+  constructor(
+    directory: string,
+    size: TerminalSize,
+    hooksDirectory: string,
+    { onStatus, onEnd }: { onStatus: () => void; onEnd: () => void },
+  ) {
     this.#size = size;
+    this.#onStatus = onStatus;
     this.#journal = new TerminalJournal(size);
     const shell = findShell();
     this.#program = basename(shell);
-    this.#process = Bun.spawn([shell], {
+    const env = getEnvironment(shell);
+    // It also works without the hooks, if there is no place for their files.
+    const hooks = attempt(() => prepareHooks(shell, hooksDirectory, env));
+    this.#process = Bun.spawn([shell, ...(hooks?.args ?? [])], {
       // The dash makes it a login shell, which loads the profile of the user.
       argv0: `-${basename(shell)}`,
       cwd: directory,
-      env: getEnvironment(shell),
+      env: { ...env, ...hooks?.env },
       terminal: { ...size, data: (_, output) => this.#print(output) },
       onExit: () => {
         this.#tell({ type: "end" });
@@ -249,8 +275,17 @@ class Terminal {
     return this.#program;
   }
 
-  updateProgram(processes: readonly Process[]) {
-    this.#program = findForeground(processes, this.shell)?.name ?? this.#program;
+  get status() {
+    return this.#tracker.status;
+  }
+
+  update(processes: readonly Process[]) {
+    const foreground = findForeground(processes, this.shell);
+    if (!foreground) return;
+    this.#program = foreground.name;
+    if (!this.#hasInput) return;
+    const isAtPrompt = ((this.#process.terminal?.localFlags ?? ICANON) & ICANON) === 0;
+    this.#tracker.check({ isBusy: foreground.isBusy, isAtPrompt });
   }
 
   show(window: Window, size: TerminalSize) {
@@ -283,7 +318,10 @@ class Terminal {
 
   receive(window: Window, data: string, type: "input" | "reply") {
     if (!this.#windows.has(window)) return;
-    if (type === "input") this.#lastUsed = window;
+    if (type === "input") {
+      this.#lastUsed = window;
+      this.#hasInput = true;
+    }
     if (this.#lastUsed === window) this.#process.terminal?.write(data);
   }
 
@@ -325,6 +363,9 @@ class Terminal {
 
   #print(output: Uint8Array) {
     this.#journal.add(output);
+    const { status } = this;
+    this.#tracker.read(output);
+    if (this.status !== status) this.#onStatus();
     for (const [window, viewer] of this.#windows) {
       if (viewer.isBehind) continue;
       window.sendBinary(output);

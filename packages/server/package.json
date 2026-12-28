@@ -19,6 +19,7 @@
     "./sessions": "./src/sessions.ts",
     "./shared-file": "./src/shared-file.ts",
     "./tabs": "./src/tabs.ts",
+    "./terminal-status": "./src/terminal-status.ts",
     "./terminals": "./src/terminals.ts",
     "./updates": "./src/updates.ts",
     "./workspaces": "./src/workspaces.ts",

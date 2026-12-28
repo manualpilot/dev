@@ -13,7 +13,7 @@ import { OPEN_DIRECTORIES } from "./open-directories.ts";
 import { createQueue } from "./queue.ts";
 import { type FileMessage, isWorktreePath, openFile, type StoredFile } from "./shared-file.ts";
 import { BUFFER_VIEW_PREFIX, TABS } from "./tabs.ts";
-import type { openTerminals, TerminalPrograms } from "./terminals.ts";
+import type { openTerminals, TerminalStates } from "./terminals.ts";
 
 /** The document of a session, with its id. */
 export type SessionDocumentName = `session-${number}`;
@@ -35,8 +35,7 @@ export interface SessionStatus {
   unsaved: readonly string[];
   /** The ports that it makes public. */
   forwards: readonly Forward[];
-  /** What runs in its terminals. */
-  programs: TerminalPrograms;
+  terminals: TerminalStates;
   /** The name of the shell that a terminal starts with. */
   shell: string;
 }
@@ -213,8 +212,8 @@ export function openDocuments(
         document.broadcastStateless(toMessage({ forwards })),
       );
       forwardWatchers.set(document, forwardWatcher);
-      const terminalWatcher = terminals.watch(id, (programs) =>
-        document.broadcastStateless(toMessage({ programs })),
+      const terminalWatcher = terminals.watch(id, (terminals) =>
+        document.broadcastStateless(toMessage({ terminals })),
       );
       terminalWatchers.set(document, terminalWatcher);
       document.getMap(TABS).observe(({ changes }) => {
@@ -257,7 +256,7 @@ export function openDocuments(
             files: watchers.get(document)?.current(),
             unsaved: listUnsaved(documentName),
             forwards: forwardWatchers.get(document)?.current(),
-            programs: terminalWatchers.get(document)?.current(),
+            terminals: terminalWatchers.get(document)?.current(),
             shell: terminals.getShell(),
           };
       // What is not there yet, it gets with the others.
