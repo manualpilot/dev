@@ -604,10 +604,11 @@ export const test = base.extend<Fixtures>({
 
   // Every test has a server of its own, as all browsers that use the same one have the same layout.
   server: async ({ root, repository, shellName }, use) => {
-    // The profile of the user that runs the tests could do anything.
+    // The profile of the user that runs the tests could do anything. So could that of the system, which some builds of
+    // bash load even with another file, unless they load none at all.
     const shell = join(root, shellName);
-    const command = `exec bash --noprofile --rcfile "\${ENV:-/dev/null}"`;
-    writeFileSync(shell, `#!/bin/sh\n${command}\n`, { mode: 0o755 });
+    const options = shellName === "bash" ? '--rcfile "$ENV"' : "--norc";
+    writeFileSync(shell, `#!/bin/sh\nexec bash --noprofile ${options}\n`, { mode: 0o755 });
     const server = await startServer(join(root, "test.sqlite"), join(root, "config"), shell);
     try {
       const login = await fetch(new URL("/api/login", server.url), {
