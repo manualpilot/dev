@@ -63,12 +63,14 @@ async function start({
 } = {}) {
   opened?.stop();
   shared = new Doc();
+  // A save can still end after its test, once the text is on the disk. What it stores is not for the next test.
+  const own = { stored, statuses, unsaved };
   opened = await openFile(path, {
     shared,
     stored: from ?? undefined,
-    store: (now) => stored.push(now),
-    onStatus: (status) => statuses.push(status),
-    onUnsaved: (isUnsaved) => unsaved.push(isUnsaved),
+    store: (now) => own.stored.push(now),
+    onStatus: (status) => own.statuses.push(status),
+    onUnsaved: (isUnsaved) => own.unsaved.push(isUnsaved),
   });
 }
 
