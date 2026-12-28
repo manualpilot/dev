@@ -26,6 +26,9 @@ export function sideViewTitle(name: SidePanelName) {
   return name === "Left panel" ? "Worktree" : "Port Forwarding";
 }
 
+/** What a new terminal has in the title of its tab, which is the name of its shell. */
+export const SHELL = "bash";
+
 /** The title of one of the tabs that `addTab` opens. */
 export function tabTitle(area: TabArea, view: number) {
   return area === "Main section" ? `file-${view}` : `Terminal ${view}`;
@@ -159,14 +162,39 @@ export class Workbench {
     await expect(this.viewInput("Main section", name)).toBeFocused();
   }
 
+  /** Opens a new terminal in the bottom panel, and waits until it shows its shell. */
+  async addTerminal() {
+    const count = await this.tabs("Bottom panel").count();
+    await this.newTabButton("Bottom panel").click();
+    await expect(this.tabs("Bottom panel").nth(count)).toHaveText(SHELL);
+    await expect(this.viewInput("Bottom panel", SHELL)).toBeFocused();
+  }
+
+  /** Renames the tab in a place in the row, counting from 0. */
+  async renameTab(area: TabArea, index: number, name: string) {
+    await this.tabs(area).nth(index).dblclick();
+    await this.tabNameInput(area).fill(name);
+    await this.page.keyboard.press("Enter");
+    await expect(this.tabNameInput(area)).toHaveCount(0);
+  }
+
   /**
-   * Opens a new tab and waits until it shows. In the main section it is for a new file with a number in its name, and a
-   * terminal takes the lowest number that is left.
+   * Opens a new tab and waits until it shows. In the main section it is for a new file with a number in its name. A
+   * terminal gets one too, as it would have the same name as the others otherwise.
    */
   async addTab(area: TabArea, view: number) {
-    if (area === "Main section") return this.addFile(tabTitle(area, view));
-    await this.newTabButton(area).click();
-    await expect(this.viewContent(area, tabTitle(area, view))).toBeVisible();
+    const title = tabTitle(area, view);
+    if (area === "Main section") return this.addFile(title);
+    await this.addTerminal();
+    await this.renameTab(area, (await this.tabs(area).count()) - 1, title);
+    await this.viewInput(area, title).focus();
+  }
+
+  /** The ids of the views that have a tab, from left to right. */
+  async viewIds(area: TabArea) {
+    return this.tabs(area).evaluateAll((tabs) =>
+      tabs.map((tab) => tab.closest("[data-view]")?.getAttribute("data-view")),
+    );
   }
 
   /** Opens three tabs in each area, and selects the first one. A new session has no tabs. */

@@ -22,7 +22,7 @@ export interface TabAreas {
   add: (area: TabArea) => void;
   /** Shows a file in the main section, in the tab that it has, or else in a new one. */
   openFile: (path: string) => void;
-  /** Gives the tab of a terminal another name. */
+  /** Gives the tab of a terminal a name. Without one, it has that of the program that runs. */
   rename: (id: string, name: string) => void;
   /** Puts a file in the place of a tab, which was for a new file or for the one that has another path now. */
   placeFile: (id: string, path: string) => void;

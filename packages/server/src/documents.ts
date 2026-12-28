@@ -11,6 +11,7 @@ import { OPEN_DIRECTORIES } from "./open-directories.ts";
 import { createQueue } from "./queue.ts";
 import { type FileStatus, isWorktreePath, openFile, type StoredFile } from "./shared-file.ts";
 import { TABS } from "./tabs.ts";
+import type { openTerminals, TerminalPrograms } from "./terminals.ts";
 
 /** The document of a session, with its id. */
 export type SessionDocumentName = `session-${number}`;
@@ -30,6 +31,10 @@ export interface SessionStatus {
   unsaved: readonly string[];
   /** The ports that it makes public. */
   forwards: readonly Forward[];
+  /** What runs in its terminals. */
+  programs: TerminalPrograms;
+  /** The name of the shell that a terminal starts with. */
+  shell: string;
 }
 
 /**
@@ -40,12 +45,12 @@ export interface SessionStatus {
  * The document of a file has its text, which is saved in the file too, and goes along with changes to that. Those that
  * have it open get the JSON of FileStatus. The message "save" from one of them saves the text right away.
  *
- * Calls back with the id of the view when a tab in a session closes. The files are given by the names of their documents.
+ * A terminal closes when its tab does. The files are given by the names of their documents.
  */
 export function openDocuments(
   db: Database,
   forwards: ReturnType<typeof openForwards>,
-  onTabClose: (session: SessionDocumentName, viewId: string) => void,
+  terminals: ReturnType<typeof openTerminals>,
 ) {
   const load = db.query<{ state: Uint8Array }, [{ name: string }]>(
     "SELECT state FROM documents WHERE name = $name",
@@ -91,6 +96,7 @@ export function openDocuments(
   /** For the documents of the sessions that are open. */
   const watchers = new WeakMap<Doc, ReturnType<typeof watchFiles>>();
   const forwardWatchers = new WeakMap<Doc, ReturnType<typeof forwards.watch>>();
+  const terminalWatchers = new WeakMap<Doc, ReturnType<typeof terminals.watch>>();
   /** For the documents of the files that are open. */
   const openFiles = new WeakMap<Doc, Awaited<ReturnType<typeof openFile>>>();
   const toMessage = (content: Partial<SessionStatus> | FileStatus) => JSON.stringify(content);
@@ -161,14 +167,19 @@ export function openDocuments(
         document.broadcastStateless(toMessage({ forwards })),
       );
       forwardWatchers.set(document, forwardWatcher);
+      const terminalWatcher = terminals.watch(id, (programs) =>
+        document.broadcastStateless(toMessage({ programs })),
+      );
+      terminalWatchers.set(document, terminalWatcher);
       document.getMap(TABS).observe(({ changes }) => {
         for (const [viewId, { action }] of changes.keys) {
-          if (action === "delete") onTabClose(`session-${id}`, viewId);
+          if (action === "delete") terminals.close(`session-${id}/${viewId}`);
         }
       });
       // That is once no window has it open anymore.
       document.on("destroy", watcher.stop);
       document.on("destroy", forwardWatcher.stop);
+      document.on("destroy", terminalWatcher.stop);
     },
     onStateless: async ({ document, payload }) => {
       if (payload === "save") await openFiles.get(document)?.save();
@@ -194,6 +205,8 @@ export function openDocuments(
             files: watchers.get(document)?.current(),
             unsaved: listUnsaved(documentName),
             forwards: forwardWatchers.get(document)?.current(),
+            programs: terminalWatchers.get(document)?.current(),
+            shell: terminals.getShell(),
           };
       // What is not there yet, it gets with the others.
       if (content !== undefined) connection.sendStateless(toMessage(content));

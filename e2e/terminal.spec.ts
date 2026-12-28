@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import type { Page, WebSocketRoute } from "@playwright/test";
-import { expect, test, Workbench } from "./fixtures.ts";
+import { expect, SHELL, test, Workbench } from "./fixtures.ts";
 
 const AREA = "Bottom panel";
 
@@ -10,10 +10,9 @@ test.beforeEach(async ({ context, workbench }) => {
   await workbench.open();
 });
 
-/** Opens a new tab with a terminal, which has the focus then, and waits for its prompt. */
+/** Opens a new tab with a terminal, which has a number and the focus then, and waits for its prompt. */
 async function openTerminal(page: Page, workbench: Workbench, number = 1) {
-  await workbench.newTabButton(AREA).click();
-  await expect(workbench.viewInput(AREA, `Terminal ${number}`)).toBeFocused();
+  await workbench.addTab(AREA, number);
   await expect.poll(() => readScreen(page)).toBe("$");
 }
 
@@ -117,6 +116,67 @@ test("the tab closes when the shell ends, and the next terminal gets the focus",
 
   // It is a new one, not the one from before.
   await openTerminal(page, workbench);
+});
+
+test("a tab has the name of the program that runs, in all windows", async ({ page, workbench }) => {
+  await workbench.addTerminal();
+  const other = await openOther(page, 720);
+  await page.bringToFront();
+  const [tabs, otherTabs] = [workbench.tabs(AREA), other.workbench.tabs(AREA)];
+  await expect(otherTabs).toHaveText([SHELL]);
+  await expect.poll(() => readScreen(page)).toBe("$");
+  await run(page, "sleep 1000");
+  await expect(tabs).toHaveText(["sleep"]);
+  await expect(otherTabs).toHaveText(["sleep"]);
+  await expect(workbench.viewInput(AREA, "sleep")).toBeFocused();
+
+  await page.reload();
+  await expect(tabs).toHaveText(["sleep"]);
+  // The keys go nowhere before it is connected.
+  await expect.poll(() => readScreen(page)).toContain("sleep 1000");
+  await workbench.viewInput(AREA, "sleep").focus();
+  await page.keyboard.press("Control+c");
+  await expect(tabs).toHaveText([SHELL]);
+  await expect(otherTabs).toHaveText([SHELL]);
+  await other.page.close();
+});
+
+test("a tab keeps the name that it gets, until that is empty", async ({ page, workbench }) => {
+  await workbench.addTerminal();
+  const tabs = workbench.tabs(AREA);
+  await workbench.renameTab(AREA, 0, "server");
+  await expect(tabs).toHaveText(["server"]);
+  await workbench.viewInput(AREA, "server").focus();
+  await run(page, "sleep 1000");
+  // Longer than it takes the server to see it.
+  await page.waitForTimeout(2500);
+  await expect(tabs).toHaveText(["server"]);
+  await page.reload();
+  await expect(tabs).toHaveText(["server"]);
+
+  await workbench.renameTab(AREA, 0, "  ");
+  await expect(tabs).toHaveText(["sleep"]);
+  await expect(tabs.nth(0)).toBeFocused();
+  await workbench.viewInput(AREA, "sleep").focus();
+  await page.keyboard.press("Control+c");
+  await expect(tabs).toHaveText([SHELL]);
+});
+
+test("a tab does not keep the name of a program that ends while it is in the field", async ({
+  page,
+  workbench,
+}) => {
+  await workbench.addTerminal();
+  const [tabs, input] = [workbench.tabs(AREA), workbench.tabNameInput(AREA)];
+  await run(page, "sleep 4");
+  await expect(tabs).toHaveText(["sleep"]);
+  await tabs.nth(0).dblclick();
+  await expect(input).toHaveValue("sleep");
+  // The close button has the new name.
+  await expect(workbench.panel(AREA).getByRole("button", { name: `Close ${SHELL}` })).toBeVisible();
+  await expect(input).toHaveValue("sleep");
+  await page.keyboard.press("Enter");
+  await expect(tabs).toHaveText([SHELL]);
 });
 
 test("the shell ends when its tab closes", async ({ page, workbench, repository }) => {
@@ -303,8 +363,7 @@ test("a terminal does not show before it has a size", async ({ page, workbench }
     const server = route.connectToServer();
     server.onMessage((message) => void isReleased.then(() => route.send(message)));
   });
-  await workbench.newTabButton(AREA).click();
-  await expect(workbench.viewInput(AREA, "Terminal 1")).toBeFocused();
+  await workbench.addTerminal();
   const canvas = page.locator(".terminal-screen canvas");
   await expect(canvas).toHaveCSS("opacity", "0");
   release();

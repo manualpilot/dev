@@ -1,6 +1,7 @@
 import type { SessionDocumentName, SessionStatus } from "@manualpilot/develop-server/documents";
 import type { Files } from "@manualpilot/develop-server/files";
 import type { Forward } from "@manualpilot/develop-server/forwards";
+import type { TerminalPrograms } from "@manualpilot/develop-server/terminals";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 import type { Doc } from "yjs";
 
@@ -16,6 +17,10 @@ interface CurrentSession {
   unsaved: readonly string[];
   /** The ports that it makes public. They are undefined until the server has sent them. */
   forwards: readonly Forward[] | undefined;
+  /** What runs in its terminals. It is undefined until the server has sent it. */
+  programs: TerminalPrograms | undefined;
+  /** The name of the shell that a terminal starts with. It is undefined until the server has sent it. */
+  shell: string | undefined;
 }
 
 const NONE: readonly string[] = [];
@@ -37,10 +42,10 @@ interface CurrentSessionProviderProps {
 }
 
 export function CurrentSessionProvider({ name, doc, status, children }: CurrentSessionProviderProps) {
-  const { files, unsaved = NONE, forwards } = status;
+  const { files, unsaved = NONE, forwards, programs, shell } = status;
   const session = useMemo(
-    () => ({ name, doc, files, unsaved, forwards }),
-    [name, doc, files, unsaved, forwards],
+    () => ({ name, doc, files, unsaved, forwards, programs, shell }),
+    [name, doc, files, unsaved, forwards, programs, shell],
   );
   return <CurrentSessionContext value={session}>{children}</CurrentSessionContext>;
 }

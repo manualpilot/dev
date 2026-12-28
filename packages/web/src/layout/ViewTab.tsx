@@ -31,6 +31,7 @@ export function ViewTab(props: ViewTabProps) {
   const { tab, active, isOnly, naming, onStartNaming, onSaveName, onStopNaming } = props;
   const { onClose, onCloseAll, onCloseOthers, onReturnFocus } = props;
   const { id, title, isNew, isUnsaved } = tab;
+  const isFile = toFilePath(id) !== undefined;
 
   const handleMouseDown = (event: MouseEvent) => {
     // The middle button would scroll the row. A click on the close button would leave the field, and save the name before
@@ -77,7 +78,8 @@ export function ViewTab(props: ViewTabProps) {
               className="view-tabs-name-input"
               name={title}
               isNew={isNew}
-              isFile={toFilePath(id) !== undefined}
+              isFile={isFile}
+              isOptional={!isFile && !isNew}
               onSave={onSaveName}
               onClose={onStopNaming}
             />

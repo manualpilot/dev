@@ -39,6 +39,19 @@ export type TerminalEvent =
   | { type: "end" }
   | { type: "error"; error: string };
 
+/**
+ * The names of the programs in the foreground of the terminals of a session, by the ids of those. It is the shell while
+ * that waits for the user. Only the terminals that have started are in it.
+ */
+export type TerminalPrograms = Readonly<Record<string, string>>;
+
+interface Watcher {
+  sessionId: number;
+  onChange: (programs: TerminalPrograms) => void;
+  /** The JSON of what it got last. */
+  last: string;
+}
+
 type Window = Pick<ServerWebSocket, "sendText" | "sendBinary" | "close">;
 
 /** What a terminal knows about a window that shows it. */
@@ -58,6 +71,9 @@ interface Viewer {
  */
 const MAX_BEHIND = 2 * 1024 * 1024;
 
+/** In milliseconds. The system does not tell when another program comes to the foreground. */
+const CHECK_INTERVAL = 1000;
+
 /** What is about the server, or about the terminal that it was started from, and not about the user. */
 const NOT_INHERITED =
   /^(NODE_ENV|PORT|DATABASE_PATH|TRUST_PROXY|NODE|npm_.*|BUN_INTERNAL_.*|COLUMNS|LINES|SHLVL|TERM_PROGRAM.*|TMUX.*)$/;
@@ -71,11 +87,36 @@ const FROM_SYSTEMD =
  * worktree of the session, and goes on until that ends or its tab closes, whether or not a window shows it. All windows
  * that do show the same.
  */
-export function openTerminals(db: Database) {
+export function openTerminals(db: Database, checkInterval = CHECK_INTERVAL) {
   const findSession = db.query<{ worktree: string }, [{ id: number }]>(
     "SELECT worktree FROM sessions WHERE id = $id",
   );
   const terminals = new Map<string, Terminal>();
+  const watchers = new Set<Watcher>();
+  let timer: Timer | undefined;
+
+  const listPrograms = (sessionId: number): TerminalPrograms => {
+    const prefix = `session-${sessionId}/`;
+    const own = [...terminals].filter(([name]) => name.startsWith(prefix));
+    return Object.fromEntries(own.map(([name, { program }]) => [name.slice(prefix.length), program]));
+  };
+  /** Tells the watchers which programs there are now, if they do not know that yet. */
+  const tell = () => {
+    for (const watcher of watchers) {
+      const programs = listPrograms(watcher.sessionId);
+      const json = JSON.stringify(programs);
+      if (json === watcher.last) continue;
+      watcher.last = json;
+      watcher.onChange(programs);
+    }
+  };
+  const check = async () => {
+    if (terminals.size === 0) return;
+    // If the system cannot tell, they keep the names that they have.
+    const processes = await listProcessesLater().catch(() => []);
+    for (const terminal of terminals.values()) terminal.updateProgram(processes);
+    tell();
+  };
 
   const start = (name: string, size: TerminalSize) => {
     const id = parseTerminalName(name);
@@ -84,13 +125,16 @@ export function openTerminals(db: Database) {
     const terminal = new Terminal(session.worktree, size, () => {
       // It may have made way for another one.
       if (terminals.get(name) === terminal) terminals.delete(name);
+      tell();
     });
     terminals.set(name, terminal);
+    tell();
     return terminal;
   };
   const close = (name: string) => {
     terminals.get(name)?.close();
     terminals.delete(name);
+    tell();
   };
 
   return {
@@ -102,7 +146,10 @@ export function openTerminals(db: Database) {
         if (id === undefined || !findSession.get({ id })) close(name);
       }
     },
+    /** For when the server stops. */
     closeAll: () => {
+      clearInterval(timer);
+      watchers.clear();
       for (const name of terminals.keys()) close(name);
     },
     receive: (window: Window, name: string, request: TerminalRequest) => {
@@ -121,7 +168,29 @@ export function openTerminals(db: Database) {
     /** The name of the program that the shell waits for, if there is one. */
     findProcess: (name: string) => terminals.get(name)?.findProcess(),
     /** Counts the terminals with a program that the shell waits for. */
-    countBusy: () => findForegroundGroups([...terminals.values()].map(({ shell }) => shell)).length,
+    countBusy: () => {
+      if (terminals.size === 0) return 0;
+      const processes = listProcesses();
+      return [...terminals.values()].filter(({ shell }) => findForeground(processes, shell)?.isBusy).length;
+    },
+    /** The name of the shell that the next one starts with. */
+    getShell: () => basename(findShell()),
+    /** Calls back with the programs of a session each time that they change. */
+    watch: (sessionId: number, onChange: Watcher["onChange"]) => {
+      const watcher: Watcher = { sessionId, onChange, last: JSON.stringify(listPrograms(sessionId)) };
+      watchers.add(watcher);
+      if (watchers.size === 1) {
+        timer = setInterval(check, checkInterval);
+        timer.unref();
+      }
+      return {
+        current: () => listPrograms(sessionId),
+        stop: () => {
+          watchers.delete(watcher);
+          if (watchers.size === 0) clearInterval(timer);
+        },
+      };
+    },
   };
 }
 
@@ -132,11 +201,13 @@ class Terminal {
   readonly #windows = new Map<Window, Viewer>();
   /** The window that was used last. Only the replies of this one count, as all of them have the same to say. */
   #lastUsed: Window | undefined;
+  #program: string;
 
   constructor(directory: string, size: TerminalSize, onEnd: () => void) {
     this.#size = size;
     this.#journal = new TerminalJournal(size);
-    const shell = process.env.SHELL || userInfo().shell || "/bin/sh";
+    const shell = findShell();
+    this.#program = basename(shell);
     this.#process = Bun.spawn([shell], {
       // The dash makes it a login shell, which loads the profile of the user.
       argv0: `-${basename(shell)}`,
@@ -154,6 +225,15 @@ class Terminal {
   /** The id of its process. */
   get shell() {
     return this.#process.pid;
+  }
+
+  /** The name of the program in the foreground, as of the last update. */
+  get program() {
+    return this.#program;
+  }
+
+  updateProgram(processes: readonly Process[]) {
+    this.#program = findForeground(processes, this.shell)?.name ?? this.#program;
   }
 
   show(window: Window, size: TerminalSize) {
@@ -191,19 +271,18 @@ class Terminal {
   }
 
   findProcess() {
-    const [group] = findForegroundGroups([this.shell]);
-    // The first one of a group can be gone before the others.
-    return group && (basename(readProcesses([group], "comm")) || "A process");
+    const foreground = findForeground(listProcesses(), this.shell);
+    return foreground?.isBusy ? foreground.name : undefined;
   }
 
   /** The system tells the shell, which ends with all that runs in it. */
   close() {
     const windows = [...this.#windows.keys()];
     this.#windows.clear();
-    const [group] = attempt(() => findForegroundGroups([this.shell])) ?? [];
+    const foreground = attempt(() => findForeground(listProcesses(), this.shell));
     this.#process.terminal?.close();
     // A program can go on without its terminal, unless it is also told to end. Most have ended already.
-    if (group) attempt(() => process.kill(-group, "SIGTERM"));
+    if (foreground?.isBusy) attempt(() => process.kill(-foreground.group, "SIGTERM"));
     for (const window of windows) window.close();
   }
 
@@ -269,22 +348,58 @@ function send(window: Window, event: TerminalEvent) {
   window.sendText(JSON.stringify(event));
 }
 
-/** Finds the groups of processes that shells wait for, by their ids. There is none for a shell that waits for the user. */
-function findForegroundGroups(shells: readonly number[]) {
-  if (shells.length === 0) return [];
-  const lines = readProcesses(shells, "pgid", "tpgid").split("\n");
-  return lines.flatMap((line) => {
-    const [own, foreground] = line.trim().split(/\s+/).map(Number);
-    return foreground && foreground > 0 && foreground !== own ? [foreground] : [];
-  });
+/** A process of the system. */
+interface Process {
+  id: number;
+  group: number;
+  /** The group in the foreground of its terminal, if it has one. */
+  foreground: number;
+  name: string;
 }
 
-/** Reads what the system knows about processes, with a line for each. There is none for one that is gone. */
-function readProcesses(ids: readonly number[], ...fields: string[]) {
-  const options = fields.flatMap((field) => ["-o", `${field}=`]);
-  return Bun.spawnSync(["ps", ...options, "-p", ids.join(",")])
-    .stdout.toString()
-    .trim();
+/** Prints a line for each process. */
+const LIST_COMMAND = ["ps", "-A", "-o", "pid=", "-o", "pgid=", "-o", "tpgid=", "-o", "comm="];
+
+function listProcesses() {
+  return parseProcesses(Bun.spawnSync(LIST_COMMAND).stdout.toString());
+}
+
+/** The same, but the server goes on with other things until it is there. */
+async function listProcessesLater() {
+  return parseProcesses(await new Response(Bun.spawn(LIST_COMMAND, { stderr: "ignore" }).stdout).text());
+}
+
+function parseProcesses(list: string): Process[] {
+  return [...list.matchAll(/^\s*(\d+)\s+(\d+)\s+(-?\d+)\s+(.+?)\s*$/gm)].map(
+    ([, id, group, foreground, command = ""]) => ({
+      id: Number(id),
+      group: Number(group),
+      foreground: Number(foreground),
+      name: toProgramName(command),
+    }),
+  );
+}
+
+function toProgramName(command: string) {
+  // Node gives its main thread a name, which the system then has for the whole process.
+  if (/^(node-)?MainThread$/.test(command)) return "node";
+  // On macOS it can have the whole path, and a login shell starts with a dash. A program can also pick a name itself,
+  // such as "npm exec a/b".
+  return command.replace(/^(-|\S*\/)(?=.)/, "");
+}
+
+/** Finds what is in the foreground of a terminal, by the id of its shell. It is busy if the shell waits for that. */
+function findForeground(processes: readonly Process[], shell: number) {
+  const own = processes.find(({ id }) => id === shell);
+  if (!own || own.foreground <= 0) return;
+  const members = processes.filter(({ group }) => group === own.foreground);
+  // The first one of a group can be gone before the others.
+  const first = members.find(({ id }) => id === own.foreground) ?? members[0];
+  return first && { group: own.foreground, name: first.name, isBusy: own.foreground !== own.group };
+}
+
+function findShell() {
+  return process.env.SHELL || userInfo().shell || "/bin/sh";
 }
 
 function attempt<T>(task: () => T) {

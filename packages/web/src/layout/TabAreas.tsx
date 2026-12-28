@@ -39,7 +39,7 @@ export function TabAreasProvider({ session, children }: { session: Doc; children
   const activeIds = useSharedMap(activeMap);
 
   // Another window can close the tab of a file too.
-  const { name, unsaved } = useCurrentSession();
+  const { name, unsaved, programs, shell } = useCurrentSession();
   useEffect(() => {
     const paths = Object.keys(places).flatMap((id) => toFilePath(id) ?? []);
     keepFiles(
@@ -52,7 +52,7 @@ export function TabAreasProvider({ session, children }: { session: Doc; children
     Object.entries(places)
       .flatMap(([id, place]) => {
         // A saved view may be gone after an update.
-        const view = place.area === area && findTabView(id, place.name);
+        const view = place.area === area && findTabView(id, place.name ?? programs?.[id] ?? shell);
         const path = toFilePath(id);
         const isUnsaved = path !== undefined && unsaved.includes(path);
         return view ? [{ ...view, isUnsaved, position: place.position }] : [];
@@ -147,7 +147,9 @@ export function TabAreasProvider({ session, children }: { session: Doc; children
     },
     rename: (id, name) => {
       const place = places[id];
-      if (place) placeMap.set(id, { ...place, name });
+      if (!place) return;
+      const { name: _, ...unnamed } = place;
+      placeMap.set(id, name ? { ...unnamed, name } : unnamed);
     },
     placeFile: (id, path) => {
       session.transact(() => {

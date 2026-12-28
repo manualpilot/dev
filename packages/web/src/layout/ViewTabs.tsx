@@ -60,10 +60,11 @@ export function ViewTabs({ area, label, action }: ViewTabsProps) {
   });
   const mergedListRef = useMergedRef(listRef, dragRef);
 
-  // With more tabs than fit, the active one may be out of sight.
+  // With more tabs than fit, the active one may be out of sight, also after it gets a longer name.
+  // biome-ignore lint/correctness/useExhaustiveDependencies(active?.title): The tab has another width with it.
   useEffect(() => {
     if (activeId !== undefined) showTab(listRef.current, activeId);
-  }, [activeId]);
+  }, [activeId, active?.title]);
 
   const findArea = () => listRef.current?.closest("[data-view-area]");
   const hasFocus = (id: string) => findTab(listRef.current, id)?.contains(document.activeElement) ?? false;

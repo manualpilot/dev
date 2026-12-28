@@ -15,11 +15,13 @@ import { createWorkspacesApi } from "./workspaces.ts";
 const LICENSES = collectLicenses();
 const ICONS = new Map(Object.entries(collectIcons()));
 
-export function createApi(db: Database, forwards = openForwards(db), updates = openUpdates(db)) {
-  const terminals = openTerminals(db);
-  const { documents, files } = openDocuments(db, forwards, (session, viewId) =>
-    terminals.close(`${session}/${viewId}`),
-  );
+export function createApi(
+  db: Database,
+  forwards = openForwards(db),
+  updates = openUpdates(db),
+  terminals = openTerminals(db),
+) {
+  const { documents, files } = openDocuments(db, forwards, terminals);
   const preferences = openPreferences(db);
   const sessions = querySessions(db, documents, preferences);
   return (

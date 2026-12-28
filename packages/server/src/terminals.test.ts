@@ -6,8 +6,9 @@ import { treaty } from "@elysiajs/eden";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import type { Api } from "./api.ts";
 import { openDatabase } from "./database.ts";
+import type { SessionStatus } from "./documents.ts";
 import { TABS } from "./tabs.ts";
-import type { TerminalEvent, TerminalName, TerminalRequest } from "./terminals.ts";
+import { openTerminals, type TerminalEvent, type TerminalName, type TerminalRequest } from "./terminals.ts";
 import { createOpenApp } from "./test-app.ts";
 import { createTemporaryDirectory, initRepository } from "./test-repository.ts";
 
@@ -32,7 +33,7 @@ beforeEach(() => {
   db.query("INSERT INTO sessions (workspace_id, name, worktree) VALUES (1, 'main', $worktree)").run({
     worktree,
   });
-  app = createOpenApp(db);
+  app = createOpenApp(db, undefined, undefined, openTerminals(db, 100));
   app.listen(0);
   sockets = [];
 });
@@ -235,7 +236,46 @@ test("the server knows which program the shell waits for", async () => {
   while ((await findRunning()) !== null) await Bun.sleep(5);
   // The first program of the group is gone.
   terminal.type("true | sleep 60\r");
-  while ((await findRunning()) !== "A process") await Bun.sleep(5);
+  while ((await findRunning()) !== "sleep") await Bun.sleep(5);
+});
+
+test("those that have the session open know which program is in the foreground", async () => {
+  let status: Partial<SessionStatus> = {};
+  const provider = new HocuspocusProvider({
+    url: `ws://${address()}/api/documents`,
+    name: "session-1",
+    onStateless: ({ payload }) => {
+      status = { ...status, ...JSON.parse(payload) };
+    },
+  });
+  const runs = (programs: SessionStatus["programs"]) =>
+    until(() => Bun.deepEquals(status.programs, programs), `${JSON.stringify(programs)}`);
+  await runs({});
+  expect(status.shell).toBe("bash");
+
+  const terminal = await show();
+  await show("session-1/terminal-2");
+  await runs({ "terminal-1": "bash", "terminal-2": "bash" });
+  terminal.type("sleep 60\r");
+  await runs({ "terminal-1": "sleep", "terminal-2": "bash" });
+  terminal.type("\x03");
+  await runs({ "terminal-1": "bash", "terminal-2": "bash" });
+  // The first program of the group is gone.
+  terminal.type("true | sleep 60\r");
+  await runs({ "terminal-1": "sleep", "terminal-2": "bash" });
+  terminal.type("\x03");
+  // Node has this name for its main thread.
+  const node = join(root, "node-MainThread");
+  writeFileSync(node, "#!/bin/sh\nsleep 60\n:\n", { mode: 0o755 });
+  terminal.type(`${node}\r`);
+  await runs({ "terminal-1": "node", "terminal-2": "bash" });
+  terminal.type("\x03");
+  // Another program can take the place of the shell.
+  terminal.type("exec cat\r");
+  await runs({ "terminal-1": "cat", "terminal-2": "bash" });
+  terminal.type("\x04");
+  await runs({ "terminal-2": "bash" });
+  provider.destroy();
 });
 
 test("a program ends with its terminal, also if it would go on without one", async () => {

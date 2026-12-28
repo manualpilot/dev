@@ -11,7 +11,7 @@ import {
 import { dirname, join } from "node:path";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { git } from "../packages/server/src/test-repository.ts";
-import { controlConnection, expect, test, Workbench } from "./fixtures.ts";
+import { controlConnection, expect, SHELL, test, Workbench } from "./fixtures.ts";
 
 const LONG = Array.from({ length: 300 }, (_, index) => `line ${index + 1}`).join("\n");
 
@@ -460,7 +460,7 @@ test("a tab with a file can move to the bottom panel, and a click on the file br
   await workbench.dragTabOver("Main section", 0, 0);
   await page.mouse.up();
   await expect(main).toHaveCount(0);
-  await expect(bottom).toHaveText(["README.md", "Terminal 1"]);
+  await expect(bottom).toHaveText(["README.md", SHELL]);
   await expect(text(page, "README.md")).toHaveText("Read me");
 
   await workbench.closeButton("Bottom panel").click();
@@ -468,7 +468,7 @@ test("a tab with a file can move to the bottom panel, and a click on the file br
   await expect(main).toHaveText(["README.md"]);
   await expect(text(page, "README.md")).toHaveText("Read me");
   await workbench.openButton("Bottom panel").click();
-  await expect(bottom).toHaveText(["Terminal 1"]);
+  await expect(bottom).toHaveText([SHELL]);
 });
 
 test("open files are still there after a reload, and every session has those of its own worktree", async ({

@@ -1,4 +1,4 @@
-import { expect, tabTitle, test } from "./fixtures.ts";
+import { expect, SHELL, tabTitle, test } from "./fixtures.ts";
 
 const AREAS = ["Main section", "Bottom panel"] as const;
 
@@ -385,15 +385,15 @@ test("a new terminal is not one that moved to the main section", async ({ page, 
   await workbench.dragTabOver("Bottom panel", 1, 0);
   await page.mouse.up();
   await expect(workbench.tabs("Main section")).toHaveCount(4);
-  await workbench.addTab("Bottom panel", 4);
-  await expect(workbench.tabs("Bottom panel")).toHaveText(["Terminal 1", "Terminal 3", "Terminal 4"]);
+  await workbench.addTerminal();
+  expect(await workbench.viewIds("Bottom panel")).toEqual(["terminal-1", "terminal-3", "terminal-4"]);
 });
 
 test("a new terminal gets the lowest number that is left", async ({ workbench }) => {
   await workbench.closeTabButton("Bottom panel", 2).click();
   await expect(workbench.tabs("Bottom panel")).toHaveCount(2);
-  await workbench.addTab("Bottom panel", 2);
-  await expect(workbench.tabs("Bottom panel")).toHaveText(["Terminal 1", "Terminal 3", "Terminal 2"]);
+  await workbench.addTerminal();
+  expect(await workbench.viewIds("Bottom panel")).toEqual(["terminal-1", "terminal-3", "terminal-2"]);
 });
 
 for (const area of AREAS) {
@@ -421,8 +421,9 @@ for (const area of AREAS) {
     await workbench.tabSpace(area).dblclick({ position: { x: 200, y: 18 } });
     if (area === "Main section") await expect(workbench.tabNameInput(area)).toBeFocused();
     else {
-      await expect(workbench.tabs(area)).toHaveText([1, 2, 3, 4].map((view) => tabTitle(area, view)));
-      await expect(workbench.viewInput(area, tabTitle(area, 4))).toBeFocused();
+      const names = [1, 2, 3].map((view) => tabTitle(area, view));
+      await expect(workbench.tabs(area)).toHaveText([...names, SHELL]);
+      await expect(workbench.viewInput(area, SHELL)).toBeFocused();
     }
   });
 
@@ -456,16 +457,17 @@ for (const area of AREAS) {
     await expect(workbench.viewContent(area, "mine")).toBeVisible();
   });
 
-  test(`Escape or an empty name keeps the name of a tab in the ${area.toLowerCase()}`, async ({
+  test(`Escape keeps the name of a tab in the ${area.toLowerCase()}, as does an empty one for a file`, async ({
     page,
     workbench,
   }) => {
     const tabs = workbench.tabs(area);
     const names = [1, 2, 3].map((view) => tabTitle(area, view));
-    for (const [text, key] of [
+    const attempts = [
       ["other", "Escape"],
       ["  ", "Enter"],
-    ] as const) {
+    ] as const;
+    for (const [text, key] of area === "Main section" ? attempts : attempts.slice(0, 1)) {
       await tabs.nth(0).dblclick();
       await workbench.tabNameInput(area).fill(text);
       await page.keyboard.press(key);
@@ -548,7 +550,7 @@ test("closing all tabs also closes the one for a new file", async ({ workbench }
   await expect(workbench.tabNameInput("Main section")).toHaveCount(0);
 });
 
-test("a renamed terminal has its number again after it is closed", async ({ page, workbench }) => {
+test("a new terminal does not have the name of one that was closed", async ({ page, workbench }) => {
   await workbench.tabs("Bottom panel").nth(0).dblclick();
   await page.keyboard.type("server");
   // The one with the field does not count.
@@ -557,5 +559,6 @@ test("a renamed terminal has its number again after it is closed", async ({ page
   await expect(workbench.tabs("Bottom panel").nth(1)).toBeFocused();
   await workbench.panel("Bottom panel").getByRole("button", { name: "Close server" }).click();
   await expect(workbench.tabs("Bottom panel")).toHaveCount(2);
-  await workbench.addTab("Bottom panel", 1);
+  await workbench.addTerminal();
+  expect(await workbench.viewIds("Bottom panel")).toEqual(["terminal-2", "terminal-3", "terminal-1"]);
 });
