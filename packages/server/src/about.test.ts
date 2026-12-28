@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { treaty } from "@elysiajs/eden";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import { Doc, encodeStateAsUpdate } from "yjs";
@@ -22,6 +23,7 @@ let closers: (() => void)[];
 
 beforeEach(() => {
   root = createTemporaryDirectory();
+  writeFileSync(join(root, ".profile"), "PS1='$ '\n");
   Object.assign(process.env, { SHELL: "/bin/sh", HOME: root });
   db = openDatabase(":memory:");
   app = createOpenApp(db);
@@ -82,8 +84,12 @@ async function show(name: TerminalName) {
   const request = (message: TerminalRequest) => socket.send(JSON.stringify(message));
   const { promise, resolve } = Promise.withResolvers<void>();
   socket.addEventListener("open", () => request({ type: "size", cols: 80, rows: 24 }));
-  // The first output is the prompt.
-  socket.addEventListener("message", ({ data }) => typeof data !== "string" && resolve());
+  let output = "";
+  // The programs of the profile are in the foreground too, until the shell has its prompt.
+  socket.addEventListener("message", ({ data }) => {
+    if (typeof data !== "string") output += Buffer.from(data).toString();
+    if (output.includes("$ ")) resolve();
+  });
   await promise;
   return (data: string) => request({ type: "input", data });
 }

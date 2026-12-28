@@ -27,15 +27,20 @@ function findScreen(page: Page) {
   return page.locator('.terminal-screen[style*="height:"] canvas').filter({ visible: true });
 }
 
-/** Selects and copies all text in the terminal that shows, which leaves the focus there. It is "" if there is none. */
-async function readScreen(page: Page) {
+/**
+ * Selects and copies all text in the terminal that shows, which leaves the focus there. It is "" if there is none. With
+ * Shift, this also works while a program has the mouse.
+ */
+async function readScreen(page: Page, { withShift = false } = {}) {
   const box = await findScreen(page).boundingBox();
   if (!box) throw new Error("the terminal is not visible");
   await page.evaluate(() => navigator.clipboard.writeText(""));
+  if (withShift) await page.keyboard.down("Shift");
   await page.mouse.move(box.x + 1, box.y + 1);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width - 1, box.y + box.height - 1, { steps: 3 });
   await page.mouse.up();
+  if (withShift) await page.keyboard.up("Shift");
   await page.keyboard.press("Control+c");
   const copied = await page.evaluate(async () => {
     const end = performance.now() + 300;
@@ -44,7 +49,9 @@ async function readScreen(page: Page) {
     return text;
   });
   // A click takes the selection away, so that the next Ctrl+C is for the shell again.
+  if (withShift) await page.keyboard.down("Shift");
   await page.mouse.click(box.x + 1, box.y + 1);
+  if (withShift) await page.keyboard.up("Shift");
   return copied.trimEnd();
 }
 
@@ -339,6 +346,31 @@ test("text can be pasted, and programs can only write to the clipboard", async (
   await workbench.viewInput(AREA, "Terminal 1").focus();
   await run(page, "clear; printf '\\e]52;c;?\\a'; read -t 1 -s answer; echo [$answer]");
   await expect.poll(() => readScreen(page), { timeout: 10_000 }).toBe("[]\n$");
+});
+
+test("a program can select text with the mouse itself, and Shift selects it in the terminal", async ({
+  page,
+  workbench,
+  repository,
+}) => {
+  await openTerminal(page, workbench);
+  const file = join(repository, "input");
+  // It is told about the mouse and the focus.
+  await run(page, "clear; printf 'text\\e[?1002;1004;1006h'; cat > input");
+  await expect.poll(() => readScreen(page, { withShift: true })).toBe("text");
+
+  const box = await findScreen(page).boundingBox();
+  if (!box) throw new Error("the terminal is not visible");
+  await page.mouse.move(box.x + 1, box.y + 1);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 100, box.y + 1);
+  await page.mouse.up();
+  await workbench.menuButton("File").focus();
+  await workbench.viewInput(AREA, "Terminal 1").focus();
+  await page.keyboard.press("Enter");
+  // Without the places. If it lost the focus while the button is down, it would stop to select.
+  const read = () => readFileSync(file, "utf8").trim().replace(/;\d+/g, "").split("\x1b[").slice(1);
+  await expect.poll(read).toEqual(["<0M", "<32M", "<0m", "O", "I"]);
 });
 
 test("a program gets one answer when it asks for something, also with two windows", async ({

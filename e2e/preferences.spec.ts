@@ -1,6 +1,9 @@
 import { join } from "node:path";
 import { expect, test } from "./fixtures.ts";
 
+/** How long a cursor that blinks shows, and is away, in milliseconds. */
+const BLINK_TIME = 600;
+
 test.beforeEach(async ({ workbench }) => {
   await workbench.open();
 });
@@ -98,7 +101,7 @@ test("the cursor in the terminal looks as in the preferences", async ({ page, wo
   await categories.filter({ hasText: "Terminal" }).click();
   await expect(cursorStyleInput).toHaveValue("Bar");
   await expect(cursorBlinkSwitch).toBeChecked();
-  await cursorBlinkSwitch.click({ force: true });
+  await cursorBlinkSwitch.click();
   await expect(cursorBlinkSwitch).not.toBeChecked();
   await close();
   const looks = [await settle()];
@@ -120,12 +123,18 @@ test("the cursor in the terminal looks as in the preferences", async ({ page, wo
 
   await show();
   await expect(cursorStyleInput).toHaveValue("Underline");
-  await cursorBlinkSwitch.click({ force: true });
+  await cursorBlinkSwitch.click();
   await expect(cursorBlinkSwitch).toBeChecked();
   await close();
-  // It goes away and comes back.
-  await expect.poll(look).not.toBe(looks[2]);
-  await expect.poll(look).toBe(looks[2]);
+  // It goes away and comes back. The time stands still during a look, as slow ones could all be while it is away.
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  const lookLater = async () => {
+    await page.clock.runFor(BLINK_TIME);
+    return look();
+  };
+  await expect.poll(lookLater).not.toBe(looks[2]);
+  await expect.poll(lookLater).toBe(looks[2]);
 });
 
 test("the cursor in a terminal without the focus looks as in the preferences", async ({
@@ -139,7 +148,7 @@ test("the cursor in a terminal without the focus looks as in the preferences", a
   const { modal, categories, cursorBlinkSwitch, unfocusedCursorStyleInput } =
     await workbench.openPreferences();
   await categories.filter({ hasText: "Terminal" }).click();
-  await cursorBlinkSwitch.click({ force: true });
+  await cursorBlinkSwitch.click();
   await expect(cursorBlinkSwitch).not.toBeChecked();
   await expect(unfocusedCursorStyleInput).toHaveValue("Bar");
   await page.keyboard.press("Escape");
@@ -178,7 +187,7 @@ test("the modal says so when the server does not save the cursor", async ({ page
   const { modal, categories, cursorBlinkSwitch } = await workbench.openPreferences();
   await categories.filter({ hasText: "Terminal" }).click();
   await page.route("**/api/preferences/**", (route) => route.abort());
-  await cursorBlinkSwitch.click({ force: true });
+  await cursorBlinkSwitch.click();
   await expect(modal.getByRole("alert")).toHaveText("The server could not save this");
   await expect(cursorBlinkSwitch).toBeChecked();
 });

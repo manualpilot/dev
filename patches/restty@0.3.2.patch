@@ -1,8 +1,50 @@
 diff --git a/dist/chunk-nf84cd60.js b/dist/chunk-nf84cd60.js
-index 24fea184ebe5c0700814c1149e4092cb527a11e6..83a5557a9cc1ed5f4f1c16779f5e9963f99d7322 100644
+index 24fea184ebe5c0700814c1149e4092cb527a11e6..a7612e88cf53480e0ce13c020a371f82386ba5e3 100644
 --- a/dist/chunk-nf84cd60.js
 +++ b/dist/chunk-nf84cd60.js
-@@ -54022,6 +54022,9 @@ function createRuntimeReporting(options) {
+@@ -38704,17 +38704,21 @@ function createLifecycleCanvasHandlers(deps) {
+       return;
+     const canvas = deps.getCanvas();
+     canvas.tabIndex = 0;
+-    const handleFocus = () => {
++    const imeInput = deps.imeInput;
++    // The canvas passes the focus on to the input. The terminal has it all the while, so no program is told about that.
++    const isOwn = (target) => target === canvas || Boolean(imeInput) && target === imeInput;
++    const handleFocus = (event) => {
+       deps.setIsFocused(true);
+-      focusTypingInput();
++      if (event.target === canvas)
++        focusTypingInput();
+       deps.markNeedsRender();
+       deps.resetLastRenderTime();
+-      if (deps.getInputHandler()?.isFocusReporting?.()) {
++      if (!isOwn(event.relatedTarget) && deps.getInputHandler()?.isFocusReporting?.()) {
+         deps.sendKeyInput("\x1B[I", "program");
+       }
+     };
+-    const handleBlur = () => {
+-      const stillFocused = typeof document !== "undefined" && deps.imeInput ? document.activeElement === deps.imeInput : false;
++    const handleBlur = (event) => {
++      const stillFocused = isOwn(event.relatedTarget);
+       deps.setIsFocused(stillFocused);
+       deps.markNeedsRender();
+       deps.resetLastRenderTime();
+@@ -38728,10 +38732,14 @@ function createLifecycleCanvasHandlers(deps) {
+     canvas.addEventListener("pointerdown", handlePointerFocus);
+     canvas.addEventListener("focus", handleFocus);
+     canvas.addEventListener("blur", handleBlur);
++    imeInput?.addEventListener("focus", handleFocus);
++    imeInput?.addEventListener("blur", handleBlur);
+     deps.cleanupCanvasFns.push(() => {
+       canvas.removeEventListener("pointerdown", handlePointerFocus);
+       canvas.removeEventListener("focus", handleFocus);
+       canvas.removeEventListener("blur", handleBlur);
++      imeInput?.removeEventListener("focus", handleFocus);
++      imeInput?.removeEventListener("blur", handleBlur);
+     });
+   }
+   function bindAutoResizeEvents() {
+@@ -54022,6 +54030,9 @@ function createRuntimeReporting(options) {
      const visible = cursor.visible !== 0;
      if (!visible || opts.preedit)
        return null;
@@ -12,7 +54,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..83a5557a9cc1ed5f4f1c16779f5e9963
      if (!opts.focused)
        return 3;
      if (cursor.blinking && !opts.blinkVisible)
-@@ -54803,6 +54806,7 @@ function createRuntimePublicApi(deps) {
+@@ -54803,6 +54814,7 @@ function createRuntimePublicApi(deps) {
  
  // src/runtime/create-runtime/runtime-controller.render-loop.ts
  function createRuntimeControllerRenderLoop(options) {
@@ -20,7 +62,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..83a5557a9cc1ed5f4f1c16779f5e9963
    function canRenderFrame(shared) {
      return Boolean(shared.wasmReady && shared.wasm && shared.wasmHandle);
    }
-@@ -54813,6 +54817,11 @@ function createRuntimeControllerRenderLoop(options) {
+@@ -54813,6 +54825,11 @@ function createRuntimeControllerRenderLoop(options) {
          options.internalState.nextBlinkTime = now + options.CURSOR_BLINK_MS;
          options.writeState({ needsRender: true });
        }
@@ -32,7 +74,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..83a5557a9cc1ed5f4f1c16779f5e9963
        const resizeActive = now - options.resizeState.lastAt <= options.RESIZE_ACTIVE_MS;
        if (resizeActive) {
          options.writeState({ needsRender: true });
-@@ -54860,6 +54869,7 @@ function createRuntimeController(options) {
+@@ -54860,6 +54877,7 @@ function createRuntimeController(options) {
      writeState: state.writeState,
      resizeState: state.resizeState,
      CURSOR_BLINK_MS: render.CURSOR_BLINK_MS,
@@ -40,7 +82,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..83a5557a9cc1ed5f4f1c16779f5e9963
      RESIZE_ACTIVE_MS: render.RESIZE_ACTIVE_MS,
      BACKGROUND_RENDER_FPS: render.BACKGROUND_RENDER_FPS,
      isSynchronizedOutput: () => runtime.inputHandler.isSynchronizedOutput?.() ?? false,
-@@ -55251,6 +55261,7 @@ function createResttyRuntime2(options) {
+@@ -55251,6 +55269,7 @@ function createResttyRuntime2(options) {
      reportTermSize,
      reportCursor
    } = createRuntimeReporting({
@@ -48,7 +90,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..83a5557a9cc1ed5f4f1c16779f5e9963
      selectionState,
      getLastRenderState: () => lastRenderState,
      getWasmReady: () => wasmReady,
-@@ -55914,6 +55925,7 @@ function createResttyRuntime2(options) {
+@@ -55914,6 +55933,7 @@ function createResttyRuntime2(options) {
      },
      render: {
        initialPreferredRenderer: terminal.renderer ?? "auto",
