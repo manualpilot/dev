@@ -5,7 +5,7 @@
 
 .terminal-view-content {
   height: 100%;
-  overflow: hidden;
+  overflow: auto hidden;
   outline: none;
 }
 

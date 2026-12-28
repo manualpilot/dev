@@ -149,14 +149,14 @@ test("the shell goes on while no window shows it", async () => {
   await (await show()).prints("later\r\n");
 });
 
-test("it is as large as all windows have room for", async () => {
+test("it is as wide as the widest window, and as high as all windows have room for", async () => {
   const one = await show(undefined, 100, 30);
   const two = await show(undefined, 120, 20);
   await until(() => one.events.length === 4);
-  expect(one.events.at(-1)).toEqual({ type: "size", cols: 100, rows: 20 });
+  expect(one.events.at(-1)).toEqual({ type: "size", cols: 120, rows: 20 });
   expect(two.events.map(({ type }) => type)).toEqual(["start", "size", "live", "size"]);
   one.type("stty size\r");
-  await one.prints("20 100\r\n");
+  await one.prints("20 120\r\n");
 
   two.socket.close();
   await until(() => one.events.length === 5);

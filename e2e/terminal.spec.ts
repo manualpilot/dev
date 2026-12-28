@@ -66,9 +66,9 @@ async function drag(page: Page) {
 }
 
 /** Opens the workspace in another window, which can have another size. */
-async function openOther(page: Page, height: number) {
+async function openOther(page: Page, { width = 1280, height = 720 } = {}) {
   const other = await page.context().newPage();
-  await other.setViewportSize({ width: 1280, height });
+  await other.setViewportSize({ width, height });
   const workbench = new Workbench(other);
   await workbench.open();
   await expect(findScreen(other)).toBeVisible();
@@ -152,7 +152,7 @@ test("the tab closes when the shell ends, and the next terminal gets the focus",
 
 test("a tab has the name of the program that runs, in all windows", async ({ page, workbench }) => {
   await workbench.focusFirstTerminal();
-  const other = await openOther(page, 720);
+  const other = await openOther(page);
   await page.bringToFront();
   const [tabs, otherTabs] = [workbench.tabs(AREA), other.workbench.tabs(AREA)];
   await expect(otherTabs).toHaveText([SHELL]);
@@ -296,14 +296,17 @@ test("the question whether to close a terminal goes away when its shell ends", a
   await expect(workbench.closeTabModal("Terminal 1")).toHaveCount(0);
 });
 
-test("two windows show the same terminal, at a size that both have room for", async ({ page, workbench }) => {
+test("two windows show the same terminal, at a height that both have room for", async ({
+  page,
+  workbench,
+}) => {
   await openTerminal(page, workbench);
   await run(page, "clear; stty size");
   await expect.poll(() => readScreen(page)).toMatch(/^\d+ \d+\n\$$/);
   const larger = await readScreen(page);
 
   // The panel has a size in pixels, but at most a part of the height of the window.
-  const other = await openOther(page, 250);
+  const other = await openOther(page, { height: 250 });
   await other.workbench.viewInput(AREA, "Terminal 1").focus();
   await run(other.page, "clear; stty size");
   await expect.poll(() => readScreen(other.page)).toMatch(/^\d+ \d+\n\$$/);
@@ -316,6 +319,42 @@ test("two windows show the same terminal, at a size that both have room for", as
   await workbench.viewInput(AREA, "Terminal 1").focus();
   await run(page, "clear; stty size");
   await expect.poll(() => readScreen(page)).toBe(larger);
+});
+
+test("a narrow window does not change how the text flows, and scrolls to the cursor", async ({
+  page,
+  workbench,
+}) => {
+  await openTerminal(page, workbench);
+  const line = "x".repeat(80);
+  await run(page, `clear; tput cols; echo ${line}`);
+  await expect.poll(() => readScreen(page)).toMatch(/^\d+\nx{80}\n\$$/);
+  const before = await readScreen(page);
+  expect(Number.parseInt(before, 10)).toBeGreaterThan(line.length);
+
+  const other = await openOther(page, { width: 700 });
+  await other.workbench.viewInput(AREA, "Terminal 1").focus();
+  const view = other.page.locator(".terminal-view-content");
+  const scrolled = () => view.evaluate(({ scrollLeft }) => scrollLeft);
+  expect(await scrolled()).toBe(0);
+  await other.page.keyboard.type(`clear; tput cols; echo ${line}`);
+  await expect.poll(scrolled).toBeGreaterThan(0);
+  await other.page.keyboard.press("Enter");
+  await expect.poll(scrolled).toBe(0);
+
+  await view.hover();
+  await other.page.mouse.wheel(100, 0);
+  await expect.poll(scrolled).toBe(100);
+  // It stays there until the cursor moves to another column.
+  await other.page.waitForTimeout(500);
+  expect(await scrolled()).toBe(100);
+  await other.page.keyboard.type("x");
+  await expect.poll(scrolled).toBe(0);
+  await other.page.keyboard.press("Backspace");
+
+  await page.bringToFront();
+  await expect.poll(() => readScreen(page)).toBe(before);
+  await other.page.close();
 });
 
 test("the terminal is back after the connection was lost", async ({ page, workbench }) => {
@@ -489,7 +528,7 @@ test("a program gets one answer when it asks for something, also with two window
   workbench,
 }) => {
   await openTerminal(page, workbench);
-  const other = await openOther(page, 720);
+  const other = await openOther(page);
   await page.bringToFront();
   // Where the cursor is. More than one answer would still be there for the second time.
   const ask = `IFS= read -s -d R -t 1 answer; echo "[\${answer#*[}]"`;

@@ -337,11 +337,14 @@ class Terminal {
     for (const window of this.#windows.keys()) send(window, event);
   }
 
-  /** Makes it as large as all windows that show it have room for. */
+  /**
+   * Makes it as wide as the widest window that shows it, so that the others do not change how its text flows. A window
+   * with less room shows a part of the width. All of them have room for the height.
+   */
   #fit() {
     const sizes = [...this.#windows.values()].map(({ size }) => size);
     if (sizes.length === 0) return;
-    const cols = Math.min(...sizes.map((size) => size.cols));
+    const cols = Math.max(...sizes.map((size) => size.cols));
     const rows = Math.min(...sizes.map((size) => size.rows));
     if (cols === this.#size.cols && rows === this.#size.rows) return;
     this.#size = { cols, rows };

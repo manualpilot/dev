@@ -56,7 +56,8 @@ interface TerminalOptions {
 
 /**
  * Shows a terminal of the server in an element, which passes the focus on to it. The terminal has the size that the
- * server gives it, which can be smaller than the element, as it is the same in all windows.
+ * server gives it, as it is the same in all windows. It can be lower than the element, and also wider, which then scrolls
+ * to where the cursor is.
  */
 export class OpenTerminal {
   readonly #container: HTMLElement;
@@ -81,6 +82,7 @@ export class OpenTerminal {
   #sentSize = "";
   /** The size of a character, in pixels. */
   #cell = { width: 0, height: 0 };
+  #cursorColumn = 0;
   /** False while the server sends what was there already. */
   #isLive = false;
   #isPrinting = false;
@@ -127,6 +129,10 @@ export class OpenTerminal {
             if (images.length > 0) this.#pasteImages(images, paste);
             return images.length > 0;
           },
+          onCursorColumnChange: (column) => {
+            this.#cursorColumn = column;
+            this.#scrollToCursor();
+          },
         },
       },
     });
@@ -134,6 +140,11 @@ export class OpenTerminal {
     this.#root.addEventListener("pointerup", (event) => this.#handleRelease(event));
     // Before Restty, which has the keys from the window.
     this.#root.addEventListener("keydown", (event) => this.#handleKey(event), { capture: true });
+    // Also before Restty, which only scrolls up and down.
+    this.#root.addEventListener("wheel", (event) => this.#handleWheel(event), {
+      capture: true,
+      passive: false,
+    });
     this.setLabel(options.label);
     container.onfocus = () => this.#restty.focus();
     if (document.activeElement === container) this.#restty.focus();
@@ -217,6 +228,14 @@ export class OpenTerminal {
     event.preventDefault();
     event.stopPropagation();
     copySelection();
+  }
+
+  #handleWheel(event: WheelEvent) {
+    const { scrollWidth, clientWidth } = this.#container;
+    if (scrollWidth <= clientWidth || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.#container.scrollLeft += event.deltaX;
   }
 
   #createTransport(): PtyTransport {
@@ -309,6 +328,16 @@ export class OpenTerminal {
     this.#root.style.width = `${cols * this.#cell.width}px`;
     this.#root.style.height = `${rows * this.#cell.height}px`;
     this.#root.classList.add("has-size");
+    this.#scrollToCursor();
+  }
+
+  /** Does nothing if it shows already. Otherwise, it goes to the start of the lines, unless that is too far away. */
+  #scrollToCursor() {
+    const { scrollLeft, clientWidth } = this.#container;
+    const start = this.#cursorColumn * this.#cell.width;
+    const end = start + this.#cell.width;
+    if (start >= scrollLeft && end <= scrollLeft + clientWidth) return;
+    this.#container.scrollLeft = end <= clientWidth ? 0 : end - clientWidth / 2;
   }
 
   /** Tells the server how much room there is. While the panel is closed, there is none, and it stays as it was. */
