@@ -1,7 +1,14 @@
 import { TABS } from "@manualpilot/mp-dev-server/tabs";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect } from "react";
 import type { Doc } from "yjs";
-import { toFilePath, toFileViewId } from "../files/file-views.ts";
+import {
+  createBufferId,
+  isBufferId,
+  nameBuffer,
+  toFilePath,
+  toFileViewId,
+  toTextName,
+} from "../files/file-views.ts";
 import { keepFiles } from "../files/open-files.ts";
 import { isInPlace, movePath } from "../files/paths.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
@@ -14,21 +21,13 @@ import { findTabView, nextTerminalId, type TabArea } from "./views.tsx";
 interface TabPlace {
   area: TabArea;
   position: number;
-  /** For a terminal that was renamed. */
+  /** For a buffer, and for a terminal that was renamed. The server uses this too. */
   name?: string;
-}
-
-/** A tab for a new file, at the end of the main section. */
-interface Draft {
-  id: string;
-  /** The name that the file gets, unless the user picks another one. */
-  name: string;
 }
 
 /**
  * Keeps the tabs of the main section and the bottom panel, which can move from one to the other. They are in the
- * document of the session, so that they are the same wherever it is open. At first there are none. A tab for a new file
- * is only in this window until the file is there.
+ * document of the session, so that they are the same wherever it is open. The server puts the first one there.
  */
 export function TabAreasProvider({ session, children }: { session: Doc; children: ReactNode }) {
   // The keys are the ids of the views that have a tab.
@@ -41,10 +40,9 @@ export function TabAreasProvider({ session, children }: { session: Doc; children
   // Another window can close the tab of a file too.
   const { name, unsaved, programs, shell } = useCurrentSession();
   useEffect(() => {
-    const paths = Object.keys(places).flatMap((id) => toFilePath(id) ?? []);
     keepFiles(
       name,
-      paths.map((path) => `${name}/${path}` as const),
+      Object.keys(places).flatMap((id) => toTextName(name, id) ?? []),
     );
   }, [places, name]);
 
@@ -54,7 +52,7 @@ export function TabAreasProvider({ session, children }: { session: Doc; children
         // A saved view may be gone after an update.
         const view = place.area === area && findTabView(id, place.name ?? programs?.[id] ?? shell);
         const path = toFilePath(id);
-        const isUnsaved = path !== undefined && unsaved.includes(path);
+        const isUnsaved = path === undefined ? isBufferId(id) : unsaved.includes(path);
         return view ? [{ ...view, isUnsaved, position: place.position }] : [];
       })
       // Two browsers can open a tab in the same place. Those have to end up in the same order in both.
@@ -65,24 +63,25 @@ export function TabAreasProvider({ session, children }: { session: Doc; children
     bottom: open.bottom.find(({ id }) => id === activeIds.bottom) ?? open.bottom[0],
   };
 
-  const [drafts, setDrafts] = useState<readonly Draft[]>([]);
-  const [activeDraftId, setActiveDraftId] = useState<string>();
-  const newFiles = drafts.map(
-    (draft): TabView => ({ id: draft.id, title: draft.name, content: null, isNew: true, isUnsaved: true }),
-  );
-  const activeNewFile = newFiles.find(({ id }) => id === activeDraftId);
+  const activate = (area: TabArea, id: string) => void activeMap.set(area, id);
 
-  const activate = (area: TabArea, id: string) => {
-    activeMap.set(area, id);
-    if (area === "main") setActiveDraftId(undefined);
-  };
-
-  const put = (id: string, area: TabArea, index: number) => {
+  const put = (
+    id: string,
+    area: TabArea,
+    index: number,
+    place: Partial<TabPlace> | undefined = places[id],
+  ) => {
     const others = open[area].filter((tab) => tab.id !== id);
     for (const { id: movedId, position } of findPositions(others, id, index)) {
-      placeMap.set(movedId, { ...places[movedId], area, position });
+      placeMap.set(movedId, { ...(movedId === id ? place : places[movedId]), area, position });
     }
   };
+
+  const add = (id: string, area: TabArea, place?: Pick<TabPlace, "name">) =>
+    session.transact(() => {
+      put(id, area, open[area].length, place);
+      activate(area, id);
+    });
 
   /** For tabs that leave their area: if one of them was the active one, the nearest one that stays takes over. */
   const passOn = (ids: readonly string[], area: TabArea) => {
@@ -111,33 +110,22 @@ export function TabAreasProvider({ session, children }: { session: Doc; children
   const replaceTab = (id: string, path: string) => {
     const place = places[id];
     if (!place) return;
+    const { area, position } = place;
     const newId = toFileViewId(path);
     placeMap.delete(id);
-    placeMap.set(newId, place);
-    if (active[place.area]?.id === id) activeMap.set(place.area, newId);
+    placeMap.set(newId, { area, position });
+    if (active[area]?.id === id) activate(area, newId);
   };
 
   const value: TabAreas = {
-    open: { ...open, main: [...open.main, ...newFiles] },
-    active: { ...active, main: activeNewFile ?? active.main },
+    open,
+    active,
     select: activate,
-    add: (area) => {
-      if (area === "main") {
-        const name = `untitled-${randomCharacters(4)}`;
-        const draft = { id: `new-${name}`, name };
-        setDrafts((before) => [...before, draft]);
-        setActiveDraftId(draft.id);
-        return;
-      }
-      const id = nextTerminalId([...open.main, ...open.bottom].map((tab) => tab.id));
-      session.transact(() => {
-        put(id, area, open[area].length);
-        activate(area, id);
-      });
-    },
+    addTerminal: (area) => add(nextTerminalId([...open.main, ...open.bottom].map(({ id }) => id)), area),
+    addBuffer: () => add(createBufferId(), "main", { name: nameBuffer(new Date()) }),
     openFile: (path) => {
       const id = toFileViewId(path);
-      if (id === active.main?.id) return setActiveDraftId(undefined);
+      if (id === active.main?.id) return;
       const from = places[id]?.area;
       session.transact(() => {
         if (from !== "main") put(id, "main", open.main.length);
@@ -151,26 +139,12 @@ export function TabAreasProvider({ session, children }: { session: Doc; children
       const { name: _, ...unnamed } = place;
       placeMap.set(id, name ? { ...unnamed, name } : unnamed);
     },
-    placeFile: (id, path) => {
-      session.transact(() => {
-        if (places[id]) return replaceTab(id, path);
-        if (drafts.some((draft) => draft.id === id)) {
-          const newId = toFileViewId(path);
-          put(newId, "main", open.main.length);
-          // The user can have gone on to another tab.
-          if (activeDraftId === id) activate("main", newId);
-        }
-      });
-      setDrafts((before) => before.filter((draft) => draft.id !== id));
-    },
+    placeFile: (id, path) => session.transact(() => replaceTab(id, path)),
     moveFiles: (from, to) =>
       session.transact(() => {
         for (const id of findFileTabs(from)) replaceTab(id, movePath(toFilePath(id) ?? "", from, to));
       }),
-    close: (...ids) => {
-      setDrafts((before) => before.filter((draft) => !ids.includes(draft.id)));
-      closeTabs(ids);
-    },
+    close: (...ids) => closeTabs(ids),
     closeFiles: (place) => closeTabs(findFileTabs(place)),
     move: (id, area, index) => {
       const from = places[id]?.area;
@@ -186,11 +160,4 @@ export function TabAreasProvider({ session, children }: { session: Doc; children
   };
 
   return <TabAreasContext value={value}>{children}</TabAreasContext>;
-}
-
-function randomCharacters(count: number) {
-  const characters = "abcdefghijklmnopqrstuvwxyz0123456789";
-  return Array.from({ length: count }, () => characters[Math.floor(Math.random() * characters.length)]).join(
-    "",
-  );
 }

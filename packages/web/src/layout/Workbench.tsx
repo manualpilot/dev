@@ -72,6 +72,8 @@ export function Workbench({ children }: { children: ReactNode }) {
       <CurrentSessionProvider
         key={session.doc.guid}
         name={session.name}
+        // While it switches, this can still be the session before.
+        worktree={sessions.list.find(({ id }) => session.name === `session-${id}`)?.worktree}
         doc={session.doc}
         status={session.status}
       >

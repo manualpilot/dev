@@ -1,18 +1,11 @@
-/** Moves the focus into the view that an area with tabs shows. Returns false if the view does not take it. */
+/**
+ * Moves the focus into the view that an area with tabs shows. If the view does not take it, it goes to the active tab,
+ * and without any tabs to the button for a new one.
+ */
 export function focusView(area: Element | null | undefined) {
-  const view = area?.querySelector<HTMLElement>("[data-autofocus]");
-  view?.focus({ preventScroll: true });
-  return Boolean(view);
-}
-
-/** Moves the focus to a tab of an area by its id, or else to the active one, or else to the button for a new one. */
-export function focusTab(area: Element | null | undefined, id?: string) {
-  const wanted = id === undefined ? undefined : area?.querySelector(`[data-view="${CSS.escape(id)}"]`);
-  const tabs = [...(area?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
   const target =
-    wanted?.querySelector<HTMLElement>('[role="tab"]') ??
-    tabs.find((tab) => tab.ariaSelected === "true") ??
-    tabs[0] ??
+    area?.querySelector<HTMLElement>("[data-autofocus]") ??
+    area?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
     area?.querySelector<HTMLElement>(".view-tabs-rest button");
   target?.focus({ preventScroll: true });
 }

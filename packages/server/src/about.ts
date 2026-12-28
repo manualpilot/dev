@@ -1,9 +1,8 @@
 import type { Database } from "bun:sqlite";
 import type { Hocuspocus } from "@hocuspocus/server";
 import { Elysia } from "elysia";
-import { applyUpdate, Doc } from "yjs";
 import { type Build, readBuild } from "./build.ts" with { type: "macro" };
-import { countWindows, type SessionDocumentName } from "./documents.ts";
+import { countWindows, readDocument } from "./documents.ts";
 import { FILE_VIEW_PREFIX, TABS } from "./tabs.ts";
 import type { openTerminals } from "./terminals.ts";
 
@@ -37,14 +36,9 @@ export function createAboutApi(
   );
 
   /** The ids of the views that have a tab in a session. */
-  const listTabs = ({ id, state }: { id: number; state: Uint8Array | null }) => {
-    // While a window has the session open, the database can be behind.
-    const open = documents.documents.get(`session-${id}` satisfies SessionDocumentName);
-    if (open) return [...open.getMap(TABS).keys()];
-    const doc = new Doc();
-    if (state) applyUpdate(doc, state);
-    return [...doc.getMap(TABS).keys()];
-  };
+  const listTabs = ({ id, state }: { id: number; state: Uint8Array | null }) => [
+    ...readDocument(documents, `session-${id}`, state).getMap(TABS).keys(),
+  ];
 
   return new Elysia().get("/about", (): About => {
     const { workspaces, worktrees } = count.get() ?? { workspaces: 0, worktrees: 0 };

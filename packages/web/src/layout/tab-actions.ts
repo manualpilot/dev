@@ -1,18 +1,15 @@
 import type { SessionDocumentName } from "@manualpilot/mp-dev-server/documents";
 import { api } from "../api.ts";
-import { toFilePath } from "../files/file-views.ts";
-import { createFile, moveFile, saveFile } from "../files/open-files.ts";
+import { isBufferId, toFilePath } from "../files/file-views.ts";
+import { isBufferEmpty, moveFile, saveFile } from "../files/open-files.ts";
 import { toParent } from "../files/paths.ts";
-import type { TabView } from "./useTabAreas.ts";
 
 /**
- * Has the server give the file of a tab another name, in the directory that it is in. A new file is made at the top of
- * the worktree. Returns the path that it has now, or undefined if it cannot have this name.
+ * Has the server give a file another name, in the directory that it is in. Returns the path that it has now, or
+ * undefined if it cannot have this name.
  */
-export async function saveFileName(session: SessionDocumentName, { id }: TabView, name: string) {
+export async function saveFileName(session: SessionDocumentName, path: string, name: string) {
   if (name.includes("/")) return;
-  const path = toFilePath(id);
-  if (path === undefined) return (await createFile(`${session}/${name}`)) ? name : undefined;
   const newPath = toParent(path) + name;
   const problem = await moveFile(`${session}/${path}`, `${session}/${newPath}`);
   return problem === undefined ? newPath : undefined;
@@ -20,6 +17,9 @@ export async function saveFileName(session: SessionDocumentName, { id }: TabView
 
 /** Finds out what would be lost if a tab closes, if anything. If it is for a file, that is saved. */
 export async function findCloseProblem(session: SessionDocumentName, id: string) {
+  if (isBufferId(id)) {
+    return (await isBufferEmpty(`${session}:${id}`)) ? undefined : "This buffer is not saved";
+  }
   const path = toFilePath(id);
   if (path !== undefined) {
     return (await saveFile(`${session}/${path}`)) ? undefined : "The server could not save this file";

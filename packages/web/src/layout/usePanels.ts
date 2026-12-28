@@ -26,7 +26,7 @@ const DEFAULT_ICONS = (["left", "right"] as const).flatMap((side) =>
 
 const DEFAULT_PANELS: Record<PanelName, PanelState> = {
   left: { open: true, size: 260, activeId: SIDE_VIEWS.left[0]?.id },
-  right: { open: true, size: 300, activeId: SIDE_VIEWS.right[0]?.id },
+  right: { open: false, size: 300, activeId: SIDE_VIEWS.right[0]?.id },
   bottom: { open: true, size: 220 },
 };
 

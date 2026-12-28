@@ -21,7 +21,7 @@ test("the Help menu opens what there is to know about the server, which can be c
     "Worktrees1",
     "Connected sessions1",
     "Open files0",
-    "Open terminals0",
+    "Open terminals1",
     "Busy terminals0",
   ]);
   await expect(modal.getByRole("link", { name: "Repository" })).toHaveAttribute(

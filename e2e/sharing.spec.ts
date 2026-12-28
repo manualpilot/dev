@@ -20,6 +20,7 @@ const test = base.extend<{ other: Viewer }>({
 
 test.beforeEach(async ({ workbench }) => {
   await workbench.open();
+  await workbench.openRightPanel();
 });
 
 function names(workbench: Workbench, side: "left" | "right") {

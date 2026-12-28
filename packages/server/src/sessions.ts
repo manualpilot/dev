@@ -2,11 +2,13 @@ import type { Database } from "bun:sqlite";
 import { resolve } from "node:path";
 import type { Hocuspocus } from "@hocuspocus/server";
 import { Elysia, t } from "elysia";
+import { Doc, encodeStateAsUpdate } from "yjs";
 import { expandHome, findPathError } from "./directories.ts";
-import { announceChange, countWindows } from "./documents.ts";
+import { announceChange, countWindows, type openDocuments, type SessionLosses } from "./documents.ts";
 import type { openForwards } from "./forwards.ts";
 import { type BranchRejection, openRepository, openWorktree } from "./git.ts";
 import type { openPreferences } from "./preferences.ts";
+import { TABS } from "./tabs.ts";
 import type { openTerminals } from "./terminals.ts";
 import { getWorktreePath } from "./worktree-path.ts";
 
@@ -32,6 +34,12 @@ export interface NewSession {
 
 type SessionRow = Omit<Session, "connected">;
 
+/** What stands in the way of closing a session, unless that is forced. */
+export interface CloseObstacles extends SessionLosses {
+  /** How many other windows have it open. */
+  others: number;
+}
+
 /** The sessions of a workspace that has been opened, which has at least one. */
 export type Sessions = readonly [Session, ...Session[]];
 
@@ -48,9 +56,12 @@ export function querySessions(
     `SELECT sessions.id, sessions.name, worktree FROM sessions JOIN workspaces ON workspaces.id = workspace_id
      WHERE workspaces.name = $workspace ORDER BY sessions.id`,
   );
-  const insert = db.query<SessionRow, [{ workspace: string; name: string; worktree: string }]>(
-    `INSERT INTO sessions (workspace_id, name, worktree)
-     SELECT id, $name, $worktree FROM workspaces WHERE name = $workspace
+  const insert = db.query<
+    SessionRow,
+    [{ workspace: string; name: string; worktree: string; state: Uint8Array }]
+  >(
+    `INSERT INTO sessions (workspace_id, name, worktree, state)
+     SELECT id, $name, $worktree, $state FROM workspaces WHERE name = $workspace
      RETURNING id, name, worktree`,
   );
   const rename = db.query<SessionRow, [{ workspace: string; id: number; name: string }]>(
@@ -77,7 +88,7 @@ export function querySessions(
     const path = resolve(worktree ?? getWorktreePath(parent, workspace, branch));
     const opened = await openWorktree(directory, { branch, path, taken });
     if (typeof opened !== "string") return opened;
-    const row = insert.get({ workspace, name: branch, worktree: opened });
+    const row = insert.get({ workspace, name: branch, worktree: opened, state: createState() });
     return row ? toSession(row) : undefined;
   };
   /** Adds the session that a workspace starts with, for its main branch. If there is still another, that closes. */
@@ -119,8 +130,8 @@ export function querySessions(
       return row && toSession(row);
     },
     /**
-     * Its tabs and panels go with it, but its worktree is left alone. Returns the ones that are left. The last one
-     * makes way for a new one, and stays if that cannot be added.
+     * Its tabs, panels and buffers go with it, but its worktree is left alone. Returns the ones that are left. The last
+     * one makes way for a new one, and stays if that cannot be added.
      */
     remove: (workspace: string, id: number) =>
       inTurn(workspace, async () => {
@@ -138,6 +149,7 @@ export function querySessions(
 export function createSessionsApi(
   sessions: ReturnType<typeof querySessions>,
   documents: Hocuspocus,
+  findLosses: ReturnType<typeof openDocuments>["findLosses"],
   terminals: ReturnType<typeof openTerminals>,
   forwards: ReturnType<typeof openForwards>,
 ) {
@@ -177,12 +189,17 @@ export function createSessionsApi(
         },
       )
       // Returns the ones that are left, or a new one after the last. It does not matter if another window was first.
-      // While windows other than the given one have the session open, it only closes with "force".
+      // While windows other than the given one have the session open, or something would be lost, it only closes with
+      // "force".
       .delete(
         "/:id",
         async ({ params, query, status }) => {
-          const others = countWindows(documents, params.id, query.window);
-          if (others > 0 && !query.force) return status(409, { others });
+          const obstacles: CloseObstacles = {
+            others: countWindows(documents, params.id, query.window),
+            ...findLosses(params.id),
+          };
+          const count = obstacles.others + obstacles.terminals.length + obstacles.buffers.length;
+          if (count > 0 && !query.force) return status(409, obstacles);
           const left = await sessions.remove(params.name, params.id);
           if (!left) return status(404, { error: "Not found" });
           if ("error" in left) return status(409, { error: left.error });
@@ -197,6 +214,13 @@ export function createSessionsApi(
         },
       )
   );
+}
+
+/** The document that a session starts with, which has a terminal in the bottom panel. */
+function createState() {
+  const document = new Doc();
+  document.getMap(TABS).set("terminal-1", { area: "bottom", position: 0 });
+  return encodeStateAsUpdate(document);
 }
 
 function reject(field: BranchRejection["field"], error: string): BranchRejection {

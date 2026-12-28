@@ -2,7 +2,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { git } from "../packages/server/src/test-repository.ts";
-import { expect, test, WORKSPACE, Workbench } from "./fixtures.ts";
+import { expect, SHELL, test, WORKSPACE, Workbench } from "./fixtures.ts";
 
 const MAIN = "Main section";
 const BOTTOM = "Bottom panel";
@@ -36,13 +36,14 @@ async function expectCounts(workbench: Workbench, counts: string[]) {
 
 async function expectNewSession(workbench: Workbench) {
   await expect(workbench.tabs(MAIN)).toHaveCount(0);
-  await expect(workbench.tabs(BOTTOM)).toHaveCount(0);
+  await expect(workbench.tabs(BOTTOM)).toHaveText([SHELL]);
+  await expect(workbench.viewContent(BOTTOM, SHELL)).toBeVisible();
   await expect.poll(() => workbench.size("Left panel")).toBe(260);
-  await expect.poll(() => workbench.size("Right panel")).toBe(300);
+  await expect(workbench.panel("Right panel")).toHaveCount(0);
   await expect.poll(() => workbench.size("Bottom panel")).toBe(220);
 }
 
-test("a workspace opens with one session, without tabs and with panels of the default size", async ({
+test("a workspace opens with one session, with a terminal in the bottom panel and panels of the default size", async ({
   page,
   workbench,
 }) => {
@@ -83,6 +84,7 @@ test("every session has its own tabs and panel sizes, and a new one starts afres
   await workbench.openTabs();
   await workbench.mainTab(2).click();
   await workbench.drag("Left panel", 40);
+  await workbench.openRightPanel();
   await workbench.drag("Right panel", -40);
   await workbench.drag(BOTTOM, -40);
   await expect.poll(() => workbench.size(BOTTOM)).toBe(260);
@@ -215,7 +217,7 @@ test.describe("renaming", () => {
     await page.keyboard.type("mine");
     await workbench.mainTab(1).click();
     await expect(workbench.sessions()).toHaveText(["mine"]);
-    await expect(workbench.mainTab(1)).toBeFocused();
+    await expect(workbench.viewInput(MAIN, "file-1")).toBeFocused();
   });
 
   test("to nothing keeps the old name", async ({ page, workbench }) => {
@@ -349,7 +351,8 @@ test.describe("the context menu", () => {
     await expect(menu).toHaveCount(0);
     await expect(workbench.sessions().nth(0)).toBeFocused();
     await workbench.openSessionMenu(0);
-    await workbench.newTabButton(MAIN).click();
+    // In the main section, this has a menu of its own.
+    await workbench.newTabButton("Bottom panel").click();
     await expect(menu).toHaveCount(0);
   });
 

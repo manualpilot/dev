@@ -10,6 +10,7 @@ const PANELS = [
 
 test.beforeEach(async ({ workbench }) => {
   await workbench.open();
+  await workbench.openRightPanel();
 });
 
 for (const { name, size, outward, growKey } of PANELS) {

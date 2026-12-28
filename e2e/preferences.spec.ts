@@ -186,7 +186,7 @@ test("the modal says so when the server does not save the cursor", async ({ page
 test("the fonts are those of the preferences, and come from the server", async ({ page, workbench }) => {
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
-  await page.reload();
+  await workbench.open();
   await workbench.addTab("Bottom panel", 1);
   await workbench.addTab("Main section", 1);
   const lines = workbench.view("Main section").locator(".view-lines");

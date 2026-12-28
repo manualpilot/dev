@@ -1,5 +1,6 @@
 import { Button, Group, Modal, Text } from "@mantine/core";
 import { useRef } from "react";
+import { isBufferId } from "../files/file-views.ts";
 
 /** A tab that did not close. */
 export interface StoppedClose {
@@ -15,11 +16,17 @@ interface CloseTabModalProps {
   stopped: StoppedClose | undefined;
   onCancel: () => void;
   onConfirm: () => void;
+  /** For when a buffer is to be saved first. */
+  onSave: () => void;
 }
 
-/** Asks whether to close a tab with a terminal where a program runs, or with a file that cannot be saved. */
-export function CloseTabModal({ opened, stopped, onCancel, onConfirm }: CloseTabModalProps) {
+/**
+ * Asks whether to close a tab with a terminal where a program runs, with a file that cannot be saved, or with a buffer,
+ * which can be saved then.
+ */
+export function CloseTabModal({ opened, stopped, onCancel, onConfirm, onSave }: CloseTabModalProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const isBuffer = stopped !== undefined && isBufferId(stopped.id);
   return (
     <Modal
       title={`Close ${stopped?.title}?`}
@@ -45,8 +52,9 @@ export function CloseTabModal({ opened, stopped, onCancel, onConfirm }: CloseTab
             onConfirm();
           }}
         >
-          Close tab
+          {isBuffer ? "Delete" : "Close tab"}
         </Button>
+        {isBuffer && <Button onClick={onSave}>Save</Button>}
       </Group>
     </Modal>
   );

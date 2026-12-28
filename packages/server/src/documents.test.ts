@@ -17,12 +17,14 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { treaty } from "@elysiajs/eden";
 import { HocuspocusProvider } from "@hocuspocus/provider";
+import { Doc } from "yjs";
 import type { Api } from "./api.ts";
 import { openDatabase } from "./database.ts";
 import type { FileDocumentName, SessionStatus } from "./documents.ts";
 import { FILE_TEXT } from "./file-text.ts";
 import { OPEN_DIRECTORIES } from "./open-directories.ts";
 import type { FileStatus } from "./shared-file.ts";
+import { TABS } from "./tabs.ts";
 import { createOpenApp } from "./test-app.ts";
 import { createTemporaryDirectory } from "./test-repository.ts";
 
@@ -313,30 +315,6 @@ describe("a file in the worktree of a session", () => {
 
   const files = () => treaty<Api>(`localhost:${app.server?.port}`).api.files;
 
-  test("can be new, but not in the place of another, or outside of the worktree", async () => {
-    expect((await files().post({ name: "session-1/new, b?" })).status).toBe(200);
-    expect(readFileSync(join(worktree, "new, b?"), "utf8")).toBe("");
-    for (const name of ["src", "src/a, b?.ts", "nope/a", "../a", ".git", "", "a\0"]) {
-      expect((await files().post({ name: `session-1/${name}` })).status).toBe(409);
-    }
-    for (const name of ["session-2/a", "session-1", "layout"]) {
-      expect((await files().post({ name })).status).toBe(409);
-    }
-    expect(readFileSync(file, "utf8")).toBe("one\n");
-  });
-
-  test("starts empty when there was another one with its name before", async () => {
-    const { provider, text } = await openFile();
-    text.insert(0, "zero\n");
-    await hasDisk("zero\none\n");
-    provider.destroy();
-    await until(() => db.query("SELECT * FROM files WHERE disk_state IS NULL").all().length === 1);
-    rmSync(file);
-    expect((await files().post({ name: "session-1/src/a, b?.ts" })).status).toBe(200);
-    expect(db.query("SELECT * FROM files").all()).toEqual([]);
-    expect((await openFile()).text.toString()).toBe("");
-  });
-
   test("moves with its document, and with what was just typed", async () => {
     const { provider, text, statuses } = await openFile();
     text.insert(0, "zero\n");
@@ -524,7 +502,7 @@ describe("a file in the worktree of a session", () => {
     expect(db.query("SELECT * FROM files").all()).toEqual([]);
 
     // Another one with its name has nothing to do with it.
-    expect((await files().post({ name: "session-1/src/a, b?.ts" })).status).toBe(200);
+    writeFileSync(file, "");
     expect((await openFile()).text.toString()).toBe("");
   });
 
@@ -618,6 +596,229 @@ describe("a file in the worktree of a session", () => {
   });
 });
 
+describe("a buffer of a session", () => {
+  const NAME = "session-1:buffer-a1";
+  let worktree: string;
+
+  beforeEach(() => {
+    worktree = createTemporaryDirectory();
+    db.run("INSERT INTO workspaces (id, name, directory, last_opened_at) VALUES (1, 'one', '/', 0)");
+    const add = db.query("INSERT INTO sessions (workspace_id, name, worktree) VALUES (1, 'main', $worktree)");
+    for (let i = 0; i < 2; i++) add.run({ worktree });
+  });
+
+  afterEach(() => rmSync(worktree, { recursive: true }));
+
+  /** Opens a buffer or file in another browser, which can have the document already. */
+  async function openText(name: string = NAME, token = "", document = new Doc()) {
+    const statuses: FileStatus[] = [];
+    const provider = new HocuspocusProvider({
+      url: url(),
+      name,
+      token,
+      document,
+      onStateless: ({ payload }) => statuses.push(JSON.parse(payload)),
+    });
+    providers.push(provider);
+    await until(() => provider.isSynced && statuses.length > 0);
+    return { provider, statuses, document, text: document.getText(FILE_TEXT) };
+  }
+
+  /** Gives it a tab, as the browser that adds it does. */
+  async function addTab(title = "Buffer") {
+    const { provider } = await open("session-1");
+    const tabs = provider.document.getMap(TABS);
+    tabs.set("buffer-a1", { area: "main", position: 0, name: title });
+    await until(() => !provider.hasUnsyncedChanges);
+    return tabs;
+  }
+
+  const api = () => treaty<Api>(`localhost:${app.server?.port}`).api;
+  const save = (path: string, name: string = NAME) =>
+    api().buffers.save.post({ name, to: `session-1/${path}` });
+  const stored = () => db.query("SELECT session_id, id FROM buffers").values();
+
+  test("has the same text in every browser, also after a restart, and is not in the worktree", async () => {
+    const [one, two] = [await openText(), await openText()];
+    expect(one.statuses).toEqual([{ id: "buffer-a1" }]);
+    one.text.insert(0, "text");
+    await until(() => two.text.toString() === "text");
+    for (const { provider } of [one, two]) provider.destroy();
+    await until(() => db.query("SELECT 1 FROM buffers WHERE state IS NOT NULL").all().length === 1);
+
+    await app.stop(true);
+    app = createOpenApp(db);
+    app.listen(0);
+    expect((await openText()).text.toString()).toBe("text");
+    // Another session has nothing to do with it.
+    expect((await openText("session-2:buffer-a1")).text.toString()).toBe("");
+    expect(readdirSync(worktree)).toEqual([]);
+    expect(savedCount()).toBe(0);
+  });
+
+  test("is deleted when its tab closes, but not when that moves, and nothing brings it back", async () => {
+    const tabs = await addTab();
+    const { provider, text, document } = await openText();
+    text.insert(0, "text");
+    tabs.set("buffer-a1", { area: "bottom", position: 3, name: "mine" });
+    await Bun.sleep(300);
+    expect(stored()).toEqual([[1, "buffer-a1"]]);
+    tabs.delete("buffer-a1");
+    await until(() => stored().length === 0);
+    text.insert(0, "late");
+    await until(() => !provider.hasUnsyncedChanges);
+    provider.destroy();
+    await Bun.sleep(300);
+
+    const late = new HocuspocusProvider({ url: url(), name: NAME, token: "buffer-a1", document });
+    providers.push(late);
+    let isRefused = false;
+    late.on("authenticationFailed", () => {
+      isRefused = true;
+    });
+    await until(() => isRefused);
+    expect(stored()).toEqual([]);
+  });
+
+  test("is deleted with its session, also while it is open", async () => {
+    const { provider, text } = await openText();
+    db.run("DELETE FROM sessions WHERE id = 1");
+    text.insert(0, "text");
+    await until(() => !provider.hasUnsyncedChanges);
+    await Bun.sleep(300);
+    expect(stored()).toEqual([]);
+  });
+
+  test("is saved to a new file, which goes on with its document", async () => {
+    const { provider, text, document } = await openText();
+    text.insert(0, "text\n");
+    await until(() => !provider.hasUnsyncedChanges);
+    // Right away, before it is in the database.
+    expect((await save("new/deep/a, b?.ts")).status).toBe(200);
+    const file = join(worktree, "new/deep/a, b?.ts");
+    expect(readFileSync(file, "utf8")).toBe("text\n");
+    // It only goes with its tab.
+    expect(stored()).toEqual([[1, "buffer-a1"]]);
+    provider.destroy();
+
+    const saved = await openText("session-1/new/deep/a, b?.ts", "buffer-a1", document);
+    saved.text.insert(0, "more ");
+    await until(() => readFileSync(file, "utf8") === "more text\n");
+    expect((await openText("session-1/new/deep/a, b?.ts")).text.toString()).toBe("more text\n");
+  });
+
+  test("can be saved while no browser has it open, and without any text", async () => {
+    const { provider, text } = await openText();
+    expect((await save("empty")).status).toBe(200);
+    expect(readFileSync(join(worktree, "empty"), "utf8")).toBe("");
+    text.insert(0, "text");
+    await until(() => !provider.hasUnsyncedChanges);
+    provider.destroy();
+    await until(() => db.query("SELECT 1 FROM buffers WHERE state IS NOT NULL").all().length === 1);
+    expect((await save("full")).status).toBe(200);
+    expect(readFileSync(join(worktree, "full"), "utf8")).toBe("text");
+  });
+
+  test("is not saved in the place of something else, or out of the worktree", async () => {
+    const { provider, text } = await openText();
+    text.insert(0, "text");
+    await until(() => !provider.hasUnsyncedChanges);
+    mkdirSync(join(worktree, "src"));
+    writeFileSync(join(worktree, "src/a"), "one");
+    symlinkSync("nowhere", join(worktree, "link"));
+    for (const [path, name] of [
+      ["src", "src"],
+      ["src/a", "a"],
+      ["link", "link"],
+    ] as const) {
+      const { error } = await save(path);
+      expect(error?.value).toEqual({ error: `There is already something with the name '${name}'` });
+    }
+    for (const path of ["", "../a", "/a", "src/", ".git/a", "src/./b"]) {
+      const { error } = await save(path);
+      expect(error?.value).toEqual({ error: `'${path}' is not the path of a file in the worktree` });
+    }
+    for (const [path, name] of [
+      ["src/a/b", NAME],
+      ["a\0", NAME],
+      ["new", "session-1:buffer-nope"],
+      ["new", "session-1"],
+    ]) {
+      const { error } = await save(path ?? "", name);
+      expect(error?.value).toEqual({ error: "The server could not save this buffer" });
+    }
+    // Nor in the worktree of another session.
+    expect((await api().buffers.save.post({ name: NAME, to: "session-2/new" })).status).toBe(409);
+    expect(readdirSync(worktree).sort()).toEqual(["link", "src"]);
+    expect(readFileSync(join(worktree, "src/a"), "utf8")).toBe("one");
+  });
+
+  test("has nothing of a file that had its new name before", async () => {
+    const file = join(worktree, "a");
+    writeFileSync(file, "one");
+    const before = await openText("session-1/a");
+    before.text.insert(0, "zero ");
+    await until(() => readFileSync(file, "utf8") === "zero one");
+    before.provider.destroy();
+    await until(() => db.query("SELECT 1 FROM files WHERE disk_state IS NULL").all().length === 1);
+    rmSync(file);
+
+    const { provider, text } = await openText();
+    text.insert(0, "text");
+    await until(() => !provider.hasUnsyncedChanges);
+    expect((await save("a")).status).toBe(200);
+    expect((await openText("session-1/a")).text.toString()).toBe("text");
+    expect(readFileSync(file, "utf8")).toBe("text");
+  });
+
+  test("is empty until it has a text, and again without that, whether or not a browser has it open", async () => {
+    const isEmpty = async (name: string = NAME) =>
+      (await api().buffers.empty.get({ query: { name } })).data?.isEmpty;
+    expect(await isEmpty()).toBe(true);
+    const { provider, text } = await openText();
+    expect(await isEmpty()).toBe(true);
+    text.insert(0, "\n");
+    await until(() => !provider.hasUnsyncedChanges);
+    expect(await isEmpty()).toBe(false);
+    text.delete(0, 1);
+    await until(() => !provider.hasUnsyncedChanges);
+    expect(await isEmpty()).toBe(true);
+    text.insert(0, "text");
+    await until(() => !provider.hasUnsyncedChanges);
+    provider.destroy();
+    await Bun.sleep(300);
+    expect(await isEmpty()).toBe(false);
+    // These are not buffers.
+    for (const name of ["session-1", "session-1/a", "layout"]) expect(await isEmpty(name)).toBe(false);
+  });
+
+  test("keeps its session from closing without force if it has a text, by the name of its tab", async () => {
+    const tabs = await addTab("mine");
+    tabs.set("buffer-b2", { area: "bottom", position: 0, name: "Buffer 2" });
+    tabs.set("buffer-c3", { area: "bottom", position: 1, name: "empty" });
+    await openText("session-1:buffer-c3");
+    for (const name of [NAME, "session-1:buffer-b2"]) {
+      const { provider, text } = await openText(name);
+      text.insert(0, "text");
+      await until(() => !provider.hasUnsyncedChanges);
+    }
+    await until(() => db.query("SELECT 1 FROM sessions WHERE state IS NOT NULL").all().length === 1);
+    const close = (force?: boolean) =>
+      api()
+        .workspaces({ name: "one" })
+        .sessions({ id: 1 })
+        .delete(null, { query: { window: "me", force } });
+    const obstacles = { others: 1, terminals: [], buffers: ["Buffer 2", "mine"] };
+    expect((await close()).error?.value).toEqual(obstacles);
+    // Also when no window has the session open.
+    for (const provider of providers) provider.destroy();
+    await Bun.sleep(300);
+    expect((await close()).error?.value).toEqual({ ...obstacles, others: 0 });
+    expect((await close(true)).status).toBe(200);
+    expect(stored()).toEqual([]);
+  });
+});
+
 test("the document of a session that is deleted while it is open does not come back", async () => {
   addSessions(1);
   const { map, provider } = await open("session-1");
@@ -643,6 +844,10 @@ test.each([
   "session-1/a/../../b",
   "session-1/./a",
   "session-1/.git/config",
+  "session-1:",
+  "session-1:a",
+  "session-1:buffer-",
+  "session-2:buffer-a",
 ])("there is no document %j", async (name) => {
   addSessions(1);
   const provider = connect(name);

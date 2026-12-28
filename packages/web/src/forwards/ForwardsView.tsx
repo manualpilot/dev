@@ -1,6 +1,6 @@
-import { Anchor, CloseButton, Stack, Switch, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Anchor, CloseButton, Stack, Switch, Text, Tooltip } from "@mantine/core";
 import type { Forward } from "@manualpilot/mp-dev-server/forwards";
-import { IconArrowRight } from "@tabler/icons-react";
+import { IconArrowRight, IconExternalLink } from "@tabler/icons-react";
 import { useState } from "react";
 import { api } from "../api.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
@@ -50,6 +50,7 @@ function ForwardItem({ forward }: { forward: Forward }) {
 
   const status = isLocalUp ? "Up" : "Down";
   const error = problem ?? forward.error;
+  const url = enabled && !forward.error ? toPublicUrl(forward) : undefined;
   return (
     <li aria-label={`Port ${localPort}`}>
       <div className="forward">
@@ -59,8 +60,8 @@ function ForwardItem({ forward }: { forward: Forward }) {
         <div className="forward-ports">
           <Text size="sm">{localPort}</Text>
           <IconArrowRight size={14} aria-hidden />
-          {enabled && !forward.error ? (
-            <Anchor size="sm" href={toPublicUrl(forward)} target="_blank" rel="noreferrer">
+          {url ? (
+            <Anchor size="sm" href={url} target="_blank" rel="noreferrer">
               {publicPort}
             </Anchor>
           ) : (
@@ -70,6 +71,20 @@ function ForwardItem({ forward }: { forward: Forward }) {
           )}
         </div>
         <div className="forward-controls">
+          {url && (
+            <ActionIcon
+              component="a"
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+              variant="subtle"
+              color="gray"
+              size="sm"
+              aria-label={`Open port ${localPort}`}
+            >
+              <IconExternalLink size={14} />
+            </ActionIcon>
+          )}
           <Switch
             size="xs"
             aria-label={`Forward port ${localPort}`}

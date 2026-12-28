@@ -1,13 +1,13 @@
 import { useLocalStorage, useSessionStorage } from "@mantine/hooks";
 import type { BranchRejection } from "@manualpilot/mp-dev-server/git";
-import type { NewSession, Session, Sessions } from "@manualpilot/mp-dev-server/sessions";
+import type { CloseObstacles, NewSession, Session, Sessions } from "@manualpilot/mp-dev-server/sessions";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, WINDOW_ID } from "../api.ts";
 import { useWorkspaces } from "../workspaces/WorkspacesProvider.tsx";
 
-/** Why a session did not close: this many others have it open, or something went wrong. */
-export type CloseProblem = { others: number } | { error: string };
+/** Why a session did not close: something stands in the way, or something went wrong. */
+export type CloseProblem = CloseObstacles | { error: string };
 
 /** Keeps the sessions of the workspace, and which of them this window shows. */
 export function useSessions() {
@@ -67,8 +67,8 @@ export function useSessions() {
   };
 
   /**
-   * Closes a session for good. After the last one there is a new one. While others have it open, that takes `force`.
-   * Returns what went wrong, if anything.
+   * Closes a session for good. After the last one there is a new one. While others have it open, or something would be
+   * lost, that takes `force`. Returns what went wrong, if anything.
    */
   const close = async (id: number, force: boolean): Promise<CloseProblem | undefined> => {
     const { data, error } = await sessionsApi({ id }).delete(null, { query: { window: WINDOW_ID, force } });

@@ -2,7 +2,7 @@ import { Text, useComputedColorScheme } from "@mantine/core";
 import type { TerminalId } from "@manualpilot/mp-dev-server/terminals";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { focusTab, focusView } from "../layout/focus.ts";
+import { focusView } from "../layout/focus.ts";
 import { useTabAreas } from "../layout/useTabAreas.ts";
 import { usePreferences } from "../preferences/PreferencesProvider.tsx";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
@@ -31,7 +31,7 @@ export function TerminalView({ id, title }: { id: TerminalId; title: string }) {
     const area = container.closest("[data-view-area]");
     const isFocused = container.contains(document.activeElement);
     flushSync(() => tabs.close(id));
-    if (isFocused && !focusView(area)) focusTab(area);
+    if (isFocused) focusView(area);
   });
   const open = useEffectEvent((module: Awaited<ReturnType<typeof loadRestty>>, container: HTMLElement) => {
     return new OpenTerminal(module, container, {

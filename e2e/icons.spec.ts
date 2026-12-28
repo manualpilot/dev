@@ -15,6 +15,7 @@ const expectIcons = async (workbench: Workbench, side: "left" | "right", names: 
 
 test.beforeEach(async ({ workbench }) => {
   await workbench.open();
+  await workbench.openRightPanel();
 });
 
 /** Drags the first icon in a bar to the other one, also if that has no icons. */

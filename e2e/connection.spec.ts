@@ -51,7 +51,7 @@ test("a change from just before the warning reaches the server later", async ({ 
   connection.restore();
   await expect(warning(page)).toHaveCount(0);
   await page.reload();
-  await expect(workbench.tabs("Bottom panel")).toHaveCount(1);
+  await expect(workbench.tabs("Bottom panel")).toHaveCount(2);
 });
 
 test("a short interruption does not show", async ({ page, workbench }) => {

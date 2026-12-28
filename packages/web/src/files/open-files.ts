@@ -1,5 +1,9 @@
 import type { HocuspocusProvider } from "@hocuspocus/provider";
-import type { FileDocumentName, SessionDocumentName } from "@manualpilot/mp-dev-server/documents";
+import type {
+  BufferDocumentName,
+  FileDocumentName,
+  SessionDocumentName,
+} from "@manualpilot/mp-dev-server/documents";
 import { FILE_TEXT } from "@manualpilot/mp-dev-server/file-text";
 import type { FileStatus } from "@manualpilot/mp-dev-server/shared-file";
 import type { editor } from "modern-monaco/editor-core";
@@ -14,30 +18,28 @@ import { findLanguage, type Monaco } from "./monaco.ts";
 export type FileState =
   { model: editor.ITextModel; readOnly: boolean; saveError?: string } | { error: string };
 
-/** The files that have a tab, once they have shown in this window. */
-const files = new Map<FileDocumentName, OpenFile>();
+/** The document of something that the editor can show. */
+export type TextDocumentName = FileDocumentName | BufferDocumentName;
+
+/** The files and buffers that have a tab, once they have shown in this window. */
+const files = new Map<TextDocumentName, OpenFile>();
 let modelCount = 0;
 
-/** Finds a file that has shown before, with the changes that can be undone and where it was scrolled to. */
-export function findFile(monaco: Monaco, name: FileDocumentName) {
+/** Finds a file or buffer that has shown before, with what can be undone and where it was scrolled to. */
+export function findFile(monaco: Monaco, name: TextDocumentName) {
   const file = files.get(name) ?? new OpenFile(monaco, name);
   files.set(name, file);
   return file;
 }
 
-/** Forgets the files of a session other than these, as their tabs are closed. */
-export function keepFiles(session: SessionDocumentName, names: readonly FileDocumentName[]) {
+/** Forgets the files and buffers of a session other than these, as their tabs are closed. */
+export function keepFiles(session: SessionDocumentName, names: readonly TextDocumentName[]) {
   for (const [name, file] of files) {
-    if (!name.startsWith(`${session}/`) || names.includes(name)) continue;
+    const isInSession = name.startsWith(`${session}/`) || name.startsWith(`${session}:`);
+    if (!isInSession || names.includes(name)) continue;
     files.delete(name);
     file.forget();
   }
-}
-
-/** Makes an empty file, and returns whether that worked. */
-export async function createFile(name: FileDocumentName) {
-  const { error } = await api.files.post({ name });
-  return !error;
 }
 
 /** Saves a file with all that was typed in this window, and returns whether that worked. */
@@ -45,6 +47,33 @@ export async function saveFile(name: FileDocumentName) {
   await files.get(name)?.flush();
   const { error } = await api.files.save.post({ name });
   return !error;
+}
+
+/**
+ * Saves a buffer to a new file, with all that was typed in this window. The file goes on with its document. Returns what
+ * went wrong, if anything.
+ */
+export async function saveBuffer(name: BufferDocumentName, to: FileDocumentName) {
+  const file = files.get(name);
+  await file?.flush();
+  const { error } = await api.buffers.save.post({ name, to });
+  if (error) return error.status === 409 ? error.value.error : "The server could not save this buffer";
+  if (file) relocate(file, name, to);
+}
+
+/** Finds out whether a buffer has no text, also from other windows. It does not count as empty if that is not known. */
+export async function isBufferEmpty(name: BufferDocumentName) {
+  await files.get(name)?.flush();
+  const { data } = await api.buffers.empty.get({ query: { name } });
+  return data?.isEmpty ?? false;
+}
+
+/** Puts a file or buffer in the place of what this window has there, which can be from before. */
+function relocate(file: OpenFile, name: TextDocumentName, to: FileDocumentName) {
+  files.delete(name);
+  files.get(to)?.forget();
+  files.set(to, file);
+  file.move(to);
 }
 
 /** The files that have shown in this window, from a place that is that of a file or a directory. */
@@ -62,12 +91,7 @@ export async function moveFile(name: FileDocumentName, to: FileDocumentName) {
   const { error } = await api.files.move.post({ name, to });
   if (error) return error.status === 409 ? error.value.error : "The server could not move this";
   for (const [oldName, file] of findFiles(name)) {
-    const newName = `${to}${oldName.slice(name.length)}` as const;
-    files.delete(oldName);
-    // There can be one from when there was another file in that place.
-    files.get(newName)?.forget();
-    files.set(newName, file);
-    file.move(newName);
+    relocate(file, oldName, `${to}${oldName.slice(name.length)}`);
   }
 }
 
@@ -88,12 +112,12 @@ export async function deleteFile(name: FileDocumentName) {
 }
 
 /**
- * A file that this window has open, with the document that all windows share. It is only connected while it shows, but
- * the document stays, and gets what is new when the file shows again.
+ * A file or buffer that this window has open, with the document that all windows share. It is only connected while it
+ * shows, but the document stays, and gets what is new when the file shows again.
  */
 export class OpenFile {
   readonly #monaco: Monaco;
-  #name: FileDocumentName;
+  #name: TextDocumentName;
   #doc = new Doc();
   #provider: HocuspocusProvider | undefined;
   #status: FileStatus | undefined;
@@ -105,7 +129,7 @@ export class OpenFile {
   #onChange: ((state: FileState) => void) | undefined;
   #isForgotten = false;
 
-  constructor(monaco: Monaco, name: FileDocumentName) {
+  constructor(monaco: Monaco, name: TextDocumentName) {
     this.#monaco = monaco;
     this.#name = name;
   }
@@ -145,7 +169,10 @@ export class OpenFile {
     });
   }
 
-  /** For when the file has another path now. It goes on with the same document there, the next time that it shows. */
+  /**
+   * For when the file has another path now, or the buffer is a file. It goes on with the same document there, the next
+   * time that it shows.
+   */
   move(name: FileDocumentName) {
     this.#name = name;
     this.#provider?.destroy();

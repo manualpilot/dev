@@ -5,25 +5,31 @@ import { api } from "../api.ts";
 interface DirectoryInputProps extends AutocompleteProps {
   ref?: Ref<HTMLInputElement>;
   value: string;
+  /** The directory that the path starts from, as an absolute path. Without one, the path is a full one. */
+  root?: string;
 }
 
 /**
  * A field for a directory on the server, which suggests the ones that exist while its path is typed. Picking
  * one goes on with the directories in it.
  */
-export function DirectoryInput({ value, onBlur, ...props }: DirectoryInputProps) {
+export function DirectoryInput({ value, root, onBlur, ...props }: DirectoryInputProps) {
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [opened, setOpened] = useState(false);
 
   useEffect(() => {
     let outdated = false;
-    api.directories.get({ query: { path: value } }).then(({ data }) => {
-      if (!outdated) setSuggestions(data ?? []);
+    const start = root === undefined ? "" : `${root}/`;
+    api.directories.get({ query: { path: start + value } }).then(({ data }) => {
+      if (outdated) return;
+      // With a .. they can be outside of the root.
+      const inRoot = data?.filter((path) => path.startsWith(start)) ?? [];
+      setSuggestions(inRoot.map((path) => path.slice(start.length)));
     });
     return () => {
       outdated = true;
     };
-  }, [value]);
+  }, [value, root]);
 
   return (
     <Autocomplete

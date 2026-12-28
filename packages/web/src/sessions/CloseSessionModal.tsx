@@ -1,5 +1,6 @@
-import { Button, Group, Modal, Text } from "@mantine/core";
-import type { Session } from "@manualpilot/mp-dev-server/sessions";
+import { Button, Group, List, Modal, Stack, Text } from "@mantine/core";
+import type { CloseObstacles, Session } from "@manualpilot/mp-dev-server/sessions";
+import { useId } from "react";
 import type { CloseProblem } from "./useSessions.ts";
 
 /** A session that did not close. */
@@ -16,7 +17,7 @@ interface CloseSessionModalProps {
   onConfirm: () => void;
 }
 
-/** Asks whether to close a session that others have open, or to try again if something went wrong. */
+/** Asks whether to close a session if something stands in the way, or to try again if something went wrong. */
 export function CloseSessionModal({ opened, stopped, onCancel, onConfirm }: CloseSessionModalProps) {
   const problem = stopped?.problem;
   return (
@@ -34,7 +35,7 @@ export function CloseSessionModal({ opened, stopped, onCancel, onConfirm }: Clos
           {problem.error}
         </Text>
       ) : (
-        <Text size="sm">{problem && describeOthers(problem.others)}</Text>
+        problem && <Obstacles {...problem} />
       )}
       <Group justify="flex-end" gap={8} mt="md">
         <Button variant="default" data-autofocus onClick={onCancel}>
@@ -48,6 +49,38 @@ export function CloseSessionModal({ opened, stopped, onCancel, onConfirm }: Clos
   );
 }
 
-function describeOthers(count: number) {
-  return count === 1 ? "1 other is connected" : `${count} others are connected`;
+function Obstacles({ others, terminals, buffers }: CloseObstacles) {
+  return (
+    <Stack gap="xs">
+      {others > 0 && (
+        <Text size="sm">{others === 1 ? "1 other is connected" : `${others} others are connected`}</Text>
+      )}
+      <Losses label="Terminals" names={terminals.map(describeTerminal)} />
+      <Losses label="Buffers" names={buffers} />
+    </Stack>
+  );
+}
+
+/** A list of what would be lost, if there is something. */
+function Losses({ label, names }: { label: string; names: readonly string[] }) {
+  const labelId = useId();
+  if (names.length === 0) return;
+  return (
+    <div>
+      <Text id={labelId} size="sm" fw={500}>
+        {label}
+      </Text>
+      <List size="sm" aria-labelledby={labelId} style={{ overflowWrap: "anywhere" }}>
+        {names.map((name, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: Two can be the same, and they do not change.
+          <List.Item key={index}>{name}</List.Item>
+        ))}
+      </List>
+    </div>
+  );
+}
+
+/** Without a name of its own, the tab of a terminal has that of the program. */
+function describeTerminal({ name = "", program }: CloseObstacles["terminals"][number]) {
+  return name && name !== program ? `${name} (${program})` : program;
 }

@@ -7,8 +7,6 @@ interface NameInputProps {
   /** The class of the field itself. */
   className: string;
   name: string;
-  /** Whether nothing has this name yet, so that it is also saved as it is. */
-  isNew?: boolean;
   /** Whether what follows the last dot is an extension, which is not selected at first. */
   isFile?: boolean;
   /** Whether an empty name is saved too. Otherwise that keeps the name as it is. */
@@ -20,7 +18,7 @@ interface NameInputProps {
 
 /** Takes the place of something while it is renamed. Enter and leaving the field save the name, and Escape does not. */
 export function NameInput(props: NameInputProps) {
-  const { ref, label, className, name, isNew = false, isFile = false, isOptional = false } = props;
+  const { ref, label, className, name, isFile = false, isOptional = false } = props;
   const { onSave, onClose } = props;
   // The name can change in the meantime, which is not what the user typed.
   const [oldName] = useState(name);
@@ -30,7 +28,7 @@ export function NameInput(props: NameInputProps) {
   const save = async () => {
     if (step === "saving") return;
     const newName = value.trim() || (isOptional ? "" : oldName);
-    if (newName === oldName && !isNew) return onClose();
+    if (newName === oldName) return onClose();
     setStep("saving");
     if (await onSave(newName)) onClose();
     else setStep("failed");

@@ -1,7 +1,8 @@
 import { type Icon, IconListTree, IconWorldShare } from "@tabler/icons-react";
 import type { ReactNode } from "react";
+import { BufferView } from "../files/BufferView.tsx";
 import { FileView } from "../files/FileView.tsx";
-import { toFilePath } from "../files/file-views.ts";
+import { isBufferId, toFilePath } from "../files/file-views.ts";
 import { ForwardsView } from "../forwards/ForwardsView.tsx";
 import { TerminalView } from "../terminal/TerminalView.tsx";
 import { WorktreeView } from "../worktree/WorktreeView.tsx";
@@ -21,15 +22,20 @@ export interface IconView extends View {
 /** The parts of the page that have tabs. */
 export type TabArea = "main" | "bottom";
 
-/** Finds a view that can have a tab, whichever area it is in. The name is for a terminal. */
-export function findTabView(id: string, name = "Terminal"): View | undefined {
+/** Finds a view that can have a tab, whichever area it is in. The name is for a terminal or a buffer. */
+export function findTabView(id: string, name?: string): View | undefined {
   const path = toFilePath(id);
   if (path !== undefined) {
     return { id, title: path.replace(/.*\//s, ""), content: <FileView path={path} /> };
   }
+  if (isBufferId(id)) {
+    const title = name ?? "Buffer";
+    return { id, title, content: <BufferView id={id} title={title} /> };
+  }
   const number = Number(/^terminal-([1-9]\d*)$/.exec(id)?.[1]);
   if (!number) return;
-  return { id, title: name, content: <TerminalView id={`terminal-${number}`} title={name} /> };
+  const title = name ?? "Terminal";
+  return { id, title, content: <TerminalView id={`terminal-${number}`} title={title} /> };
 }
 
 /** Picks the terminal for a new tab, which is the first one that has no tab yet in any area. */

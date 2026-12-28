@@ -9,6 +9,8 @@ import type { Doc } from "yjs";
 interface CurrentSession {
   /** The name of its document. Those of the files in its worktree start with it. */
   name: SessionDocumentName;
+  /** The absolute path of its worktree. It is undefined once the session is closed. */
+  worktree: string | undefined;
   /** What every browser that has the session open shares. */
   doc: Doc;
   /** The files in its worktree, as they are now. They are undefined until the server has sent them. */
@@ -35,17 +37,19 @@ export function useCurrentSession() {
 
 interface CurrentSessionProviderProps {
   name: SessionDocumentName;
+  worktree: string | undefined;
   doc: Doc;
   /** What the server has sent about the session. */
   status: Partial<SessionStatus>;
   children: ReactNode;
 }
 
-export function CurrentSessionProvider({ name, doc, status, children }: CurrentSessionProviderProps) {
+export function CurrentSessionProvider(props: CurrentSessionProviderProps) {
+  const { name, worktree, doc, status, children } = props;
   const { files, unsaved = NONE, forwards, programs, shell } = status;
   const session = useMemo(
-    () => ({ name, doc, files, unsaved, forwards, programs, shell }),
-    [name, doc, files, unsaved, forwards, programs, shell],
+    () => ({ name, worktree, doc, files, unsaved, forwards, programs, shell }),
+    [name, worktree, doc, files, unsaved, forwards, programs, shell],
   );
   return <CurrentSessionContext value={session}>{children}</CurrentSessionContext>;
 }

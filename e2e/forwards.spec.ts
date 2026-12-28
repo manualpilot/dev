@@ -22,19 +22,24 @@ test("a port can be forwarded, disabled, enabled and removed", async ({ page, wo
   const [localPort, publicPort] = [portOf(local), portOf(free)];
   await close(free);
   await workbench.open();
+  await workbench.openRightPanel();
   const panel = workbench.panel("Right panel");
   await panel.getByLabel("Local port").fill(String(localPort));
   await panel.getByLabel("Remote port").fill(String(publicPort));
   await page.keyboard.press("Enter");
 
   const item = panel.getByRole("listitem", { name: `Port ${localPort}` });
-  const link = item.getByRole("link", { name: String(publicPort) });
+  const link = item.getByRole("link", { name: String(publicPort), exact: true });
+  const icon = item.getByRole("link", { name: `Open port ${localPort}` });
   await expect(link).toHaveAttribute("href", `http://localhost:${publicPort}`);
   await expect(item.getByRole("img", { name: "Up" })).toBeVisible();
   await expect(panel.getByLabel("Local port")).toHaveValue("");
   const opened = page.waitForEvent("popup");
   await link.click();
   await expect((await opened).locator("body")).toHaveText("hello from the session");
+  const openedByIcon = page.waitForEvent("popup");
+  await icon.click();
+  await expect((await openedByIcon).locator("body")).toHaveText("hello from the session");
   expect((await fetch(`http://localhost:${publicPort}`)).status).toBe(401);
 
   await close(local);
@@ -44,6 +49,7 @@ test("a port can be forwarded, disabled, enabled and removed", async ({ page, wo
   await toggle.click({ force: true });
   await expect(toggle).not.toBeChecked();
   await expect(link).toHaveCount(0);
+  await expect(icon).toHaveCount(0);
   await expect(toggle).toBeEnabled();
   // Something else takes it in the meantime.
   const taker = await listen(publicPort);
@@ -65,6 +71,7 @@ test("the public port can be the same as the local one", async ({ page, workbenc
   const local = await listen(0, "127.0.0.1");
   const port = String(portOf(local));
   await workbench.open();
+  await workbench.openRightPanel();
   const panel = workbench.panel("Right panel");
   await panel.getByLabel("Local port").fill(port);
   await panel.getByLabel("Remote port").fill(port);
@@ -72,7 +79,7 @@ test("the public port can be the same as the local one", async ({ page, workbenc
   const item = panel.getByRole("listitem", { name: `Port ${port}` });
   await expect(item.getByRole("img", { name: "Up" })).toBeVisible();
   const opened = page.waitForEvent("popup");
-  await item.getByRole("link", { name: port }).click();
+  await item.getByRole("link", { name: port, exact: true }).click();
   await expect((await opened).locator("body")).toHaveText("hello from the session");
   await close(local);
   await expect(item.getByRole("img", { name: "Down" })).toBeVisible();
@@ -83,6 +90,7 @@ test("a port of another session is refused", async ({ page, workbench }) => {
   const publicPort = portOf(free);
   await close(free);
   await workbench.open();
+  await workbench.openRightPanel();
   const panel = workbench.panel("Right panel");
   const localInput = panel.getByLabel("Local port");
   await localInput.fill("1001");
@@ -91,6 +99,7 @@ test("a port of another session is refused", async ({ page, workbench }) => {
   await expect(panel.getByRole("listitem")).toHaveCount(1);
 
   await workbench.addSession("other");
+  await workbench.openRightPanel();
   await expect(panel.getByRole("listitem")).toHaveCount(0);
   await localInput.fill("1001");
   await panel.getByLabel("Remote port").fill("1002");

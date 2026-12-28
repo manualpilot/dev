@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { Elysia, t } from "elysia";
 import { createAboutApi } from "./about.ts";
 import { expandHome, findWorktreePathError, suggestDirectories } from "./directories.ts";
-import { createDocumentsApi, createFilesApi, openDocuments } from "./documents.ts";
+import { createBuffersApi, createDocumentsApi, createFilesApi, openDocuments } from "./documents.ts";
 import { createForwardsApi, openForwards } from "./forwards.ts";
 import { collectIcons } from "./icons.ts" with { type: "macro" };
 import { collectLicenses } from "./licenses.ts" with { type: "macro" };
@@ -21,7 +21,7 @@ export function createApi(
   updates = openUpdates(db),
   terminals = openTerminals(db),
 ) {
-  const { documents, files } = openDocuments(db, forwards, terminals);
+  const { documents, files, buffers, findLosses } = openDocuments(db, forwards, terminals);
   const preferences = openPreferences(db);
   const sessions = querySessions(db, documents, preferences);
   return (
@@ -38,9 +38,10 @@ export function createApi(
         return icon;
       })
       .use(createWorkspacesApi(db, sessions, terminals, forwards))
-      .use(createSessionsApi(sessions, documents, terminals, forwards))
+      .use(createSessionsApi(sessions, documents, findLosses, terminals, forwards))
       .use(createDocumentsApi(documents))
       .use(createFilesApi(files))
+      .use(createBuffersApi(buffers))
       .use(createTerminalsApi(terminals))
       .use(createForwardsApi(forwards))
       .use(createPreferencesApi(preferences))

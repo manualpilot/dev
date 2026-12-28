@@ -4,6 +4,7 @@ const AREAS = ["Main section", "Bottom panel"] as const;
 
 test.beforeEach(async ({ workbench }) => {
   await workbench.open();
+  await workbench.openRightPanel();
   await workbench.openTabs();
 });
 
@@ -34,12 +35,49 @@ for (const area of AREAS) {
       await expect(button).not.toHaveAttribute("title");
     });
 
+    test("a click on a tab puts the focus in its view, where the arrow keys stay", async ({
+      page,
+      workbench,
+    }) => {
+      const tabs = workbench.tabs(area);
+      const input = (view: number) => workbench.viewInput(area, tabTitle(area, view));
+      await tabs.nth(1).click();
+      await expect(input(2)).toBeFocused();
+      for (const key of ["ArrowRight", "ArrowLeft", "ArrowLeft"]) await page.keyboard.press(key);
+      await expect(input(2)).toBeFocused();
+      await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+
+      // Also on the one that shows already, and the tab does not have it in between.
+      await workbench.newTabButton(area).focus();
+      await tabs.nth(1).hover();
+      await page.mouse.down();
+      await expect(workbench.newTabButton(area)).toBeFocused();
+      await page.mouse.up();
+      await expect(input(2)).toBeFocused();
+    });
+
+    test("the arrow keys go through the tabs from one that has the focus, and Enter goes to the view", async ({
+      page,
+      workbench,
+    }) => {
+      const tabs = workbench.tabs(area);
+      await tabs.nth(0).focus();
+      for (const index of [1, 2]) {
+        await page.keyboard.press("ArrowRight");
+        await expect(tabs.nth(index)).toHaveAttribute("aria-selected", "true");
+        await expect(workbench.viewContent(area, tabTitle(area, index + 1))).toBeVisible();
+        await expect(tabs.nth(index)).toBeFocused();
+      }
+      await page.keyboard.press("Enter");
+      await expect(workbench.viewInput(area, tabTitle(area, 3))).toBeFocused();
+    });
+
     test("closing an inactive tab leaves the active one as it is", async ({ page, workbench }) => {
       const tabs = workbench.tabs(area);
       await workbench.closeTabButton(area, 2).click();
       await expect(tabs).toHaveText(titles(1, 3));
       await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
-      await expect(tabs.nth(0)).toBeFocused();
+      await expect(workbench.viewInput(area, tabTitle(area, 1))).toBeFocused();
 
       await page.reload();
       await expect(tabs).toHaveText(titles(1, 3));
@@ -51,14 +89,15 @@ for (const area of AREAS) {
     }) => {
       const tabs = workbench.tabs(area);
       await tabs.nth(1).click();
-      // With the keyboard, to check that the focus goes on to the tab that takes over.
+      // With the keyboard, to check that the focus goes on to the view that takes over.
+      await tabs.nth(1).focus();
       await page.keyboard.press("Tab");
       await expect(workbench.closeTabButton(area, 2)).toBeFocused();
       await page.keyboard.press("Enter");
       await expect(tabs).toHaveText(titles(1, 3));
       await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
-      await expect(tabs.nth(1)).toBeFocused();
       await expect(workbench.viewContent(area, tabTitle(area, 3))).toBeVisible();
+      await expect(workbench.viewInput(area, tabTitle(area, 3))).toBeFocused();
 
       await workbench.closeTabButton(area, 3).click();
       await expect(tabs).toHaveText(titles(1));
@@ -224,7 +263,7 @@ test("a tab dragged from the main section to the bottom panel shows there, also 
   await workbench.dragTabOver("Main section", 1, 1);
   await page.mouse.up();
   await expectMoved();
-  await expect(bottom.nth(1)).toBeFocused();
+  await expect(workbench.viewInput("Bottom panel", "file-2")).toBeFocused();
 
   await page.reload();
   await expectMoved();
@@ -246,7 +285,7 @@ test("a tab dragged from the bottom panel to the main section shows there, also 
   await workbench.dragTabOver("Bottom panel", 0, 0);
   await page.mouse.up();
   await expectMoved();
-  await expect(main.nth(0)).toBeFocused();
+  await expect(workbench.viewInput("Main section", "Terminal 1")).toBeFocused();
 
   await page.reload();
   await expectMoved();
@@ -360,7 +399,7 @@ for (const area of AREAS) {
     await workbench.dragTabOver(area, 0, 1);
     await page.mouse.up();
     await expectMoved();
-    await expect(workbench.tabs(other).nth(1)).toBeFocused();
+    await expect(workbench.viewInput(other, tabTitle(area, 1))).toBeFocused();
 
     await page.reload();
     await expectMoved();
@@ -411,7 +450,7 @@ for (const area of AREAS) {
     await tabs.nth(1).click({ button: "right" });
     await tabs.nth(0).click({ button: "middle" });
     await expect(tabs).toHaveText([tabTitle(area, 3)]);
-    await expect(tabs.nth(0)).toBeFocused();
+    await expect(workbench.viewInput(area, tabTitle(area, 3))).toBeFocused();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
@@ -419,12 +458,10 @@ for (const area of AREAS) {
     workbench,
   }) => {
     await workbench.tabSpace(area).dblclick({ position: { x: 200, y: 18 } });
-    if (area === "Main section") await expect(workbench.tabNameInput(area)).toBeFocused();
-    else {
-      const names = [1, 2, 3].map((view) => tabTitle(area, view));
-      await expect(workbench.tabs(area)).toHaveText([...names, SHELL]);
-      await expect(workbench.viewInput(area, SHELL)).toBeFocused();
-    }
+    if (area === "Main section") await workbench.newTabItems().filter({ hasText: "Terminal" }).click();
+    const names = [1, 2, 3].map((view) => tabTitle(area, view));
+    await expect(workbench.tabs(area)).toHaveText([...names, SHELL]);
+    await expect(workbench.viewInput(area, SHELL)).toBeFocused();
   });
 
   test(`a double click renames a tab in the ${area.toLowerCase()}, also after a reload`, async ({
@@ -446,9 +483,9 @@ for (const area of AREAS) {
     await page.keyboard.press("Enter");
     const names = [tabTitle(area, 1), "mine", tabTitle(area, 3)];
     await expect(tabs).toHaveText(names);
-    await expect(tabs.nth(1)).toBeFocused();
     await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
     await expect(workbench.viewContent(area, "mine")).toBeVisible();
+    await expect(workbench.viewInput(area, "mine")).toBeFocused();
 
     await workbench.dragTab(area, 1, 0);
     await page.mouse.up();
@@ -472,7 +509,7 @@ for (const area of AREAS) {
       await workbench.tabNameInput(area).fill(text);
       await page.keyboard.press(key);
       await expect(tabs).toHaveText(names);
-      await expect(tabs.nth(0)).toBeFocused();
+      await expect(workbench.viewInput(area, tabTitle(area, 1))).toBeFocused();
     }
   });
 
@@ -482,7 +519,7 @@ for (const area of AREAS) {
     await workbench.tabNameInput(area).fill("mine");
     await workbench.closeTabButton(area, 2).click();
     await expect(tabs).toHaveText([tabTitle(area, 1), tabTitle(area, 3)]);
-    await expect(tabs.nth(1)).toBeFocused();
+    await expect(workbench.viewInput(area, tabTitle(area, 3))).toBeFocused();
   });
 }
 
@@ -500,8 +537,8 @@ for (const area of AREAS) {
       await page.keyboard.type("mine");
       await page.keyboard.press("Enter");
       await expect(tabs).toHaveText([tabTitle(area, 1), "mine", tabTitle(area, 3)]);
-      await expect(tabs.nth(1)).toBeFocused();
       await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
+      await expect(workbench.viewInput(area, tabTitle(area, 1))).toBeFocused();
     });
 
     test("closes it", async ({ workbench }) => {
@@ -509,7 +546,7 @@ for (const area of AREAS) {
       const { close } = await workbench.openTabMenu(area, 1);
       await close.click();
       await expect(tabs).toHaveText(titles(1, 3));
-      await expect(tabs.nth(0)).toBeFocused();
+      await expect(workbench.viewInput(area, tabTitle(area, 1))).toBeFocused();
     });
 
     test("closes all tabs of the area", async ({ page, workbench }) => {
@@ -529,26 +566,17 @@ for (const area of AREAS) {
       await closeOthers.click();
       await expect(tabs).toHaveText(titles(2));
       await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
-      await expect(tabs.nth(0)).toBeFocused();
       await expect(workbench.viewContent(area, tabTitle(area, 2))).toBeVisible();
+      await expect(workbench.viewInput(area, tabTitle(area, 2))).toBeFocused();
 
       await expect(page.getByRole("menu")).toHaveCount(0);
       await expect((await workbench.openTabMenu(area, 0)).closeOthers).toBeDisabled();
       await page.keyboard.press("Escape");
       await expect(page.getByRole("menu")).toHaveCount(0);
-      await expect(tabs.nth(0)).toBeFocused();
+      await expect(workbench.viewInput(area, tabTitle(area, 2))).toBeFocused();
     });
   });
 }
-
-test("closing all tabs also closes the one for a new file", async ({ workbench }) => {
-  await workbench.newTabButton("Main section").click();
-  await expect(workbench.tabNameInput("Main section")).toBeFocused();
-  const { closeAll } = await workbench.openTabMenu("Main section", 0);
-  await closeAll.click();
-  await expect(workbench.tabs("Main section")).toHaveCount(0);
-  await expect(workbench.tabNameInput("Main section")).toHaveCount(0);
-});
 
 test("a new terminal does not have the name of one that was closed", async ({ page, workbench }) => {
   await workbench.tabs("Bottom panel").nth(0).dblclick();
@@ -556,7 +584,7 @@ test("a new terminal does not have the name of one that was closed", async ({ pa
   // The one with the field does not count.
   await workbench.tabs("Bottom panel").nth(0).click();
   await expect(workbench.tabs("Bottom panel")).toHaveText(["server", "Terminal 2", "Terminal 3"]);
-  await expect(workbench.tabs("Bottom panel").nth(1)).toBeFocused();
+  await expect(workbench.viewInput("Bottom panel", "Terminal 2")).toBeFocused();
   await workbench.panel("Bottom panel").getByRole("button", { name: "Close server" }).click();
   await expect(workbench.tabs("Bottom panel")).toHaveCount(2);
   await workbench.addTerminal();

@@ -3,9 +3,7 @@ import type { TabArea, View } from "./views.tsx";
 
 /** A view that has a tab. */
 export interface TabView extends View {
-  /** For a file that is not made until it has its name. */
-  isNew?: boolean;
-  /** For a file with text that is not on the disk yet. */
+  /** For a file with text that is not on the disk yet, and for every buffer. */
   isUnsaved?: boolean;
 }
 
@@ -15,20 +13,19 @@ export interface TabAreas {
   /** The view that is showing. There is none in an area without tabs. */
   active: Record<TabArea, TabView | undefined>;
   select: (area: TabArea, id: string) => void;
-  /**
-   * Opens a new tab at the end of the row and selects it. In the bottom panel it has a terminal. In the main section it
-   * has a new file, which only shows in this window until `placeFile` is called with its path.
-   */
-  add: (area: TabArea) => void;
+  /** Opens a new terminal in a tab at the end of the row, and selects it. */
+  addTerminal: (area: TabArea) => void;
+  /** Opens a new buffer in a tab at the end of the main section, and selects it. */
+  addBuffer: () => void;
   /** Shows a file in the main section, in the tab that it has, or else in a new one. */
   openFile: (path: string) => void;
-  /** Gives the tab of a terminal a name. Without one, it has that of the program that runs. */
+  /** Gives the tab of a terminal or a buffer a name. Without one, a terminal has that of the program that runs. */
   rename: (id: string, name: string) => void;
-  /** Puts a file in the place of a tab, which was for a new file or for the one that has another path now. */
+  /** Puts a file in the place of a tab, which was for the buffer that it is from, or for the path that it had. */
   placeFile: (id: string, path: string) => void;
   /** For when a file or directory has another path now. The tabs of the files in it stay where they are. */
   moveFiles: (from: string, to: string) => void;
-  /** Closes one or more tabs, in any area. */
+  /** Closes one or more tabs, in any area. The terminals end with them, and the buffers are deleted. */
   close: (...ids: string[]) => void;
   /** Closes the tab of a file, or those of all files in a directory. */
   closeFiles: (place: string) => void;

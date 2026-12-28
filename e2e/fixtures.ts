@@ -123,12 +123,17 @@ export class Workbench {
     return this.area(area).getByRole("button", { name: "New tab" });
   }
 
+  /** What a new tab in the main section can have, while the menu for that is open. */
+  newTabItems() {
+    return this.page.getByRole("menu", { name: "New tab" }).getByRole("menuitem");
+  }
+
   /** The room to the right of the button for a new tab. */
   tabSpace(area: TabArea) {
     return this.area(area).locator(".view-tabs-rest");
   }
 
-  /** The field that a tab has in place of its name while it is renamed, or while it is for a new file. */
+  /** The field that a tab has in place of its name while it is renamed. */
   tabNameInput(area: TabArea) {
     return this.area(area).getByRole("textbox", { name: "Tab name" });
   }
@@ -154,12 +159,42 @@ export class Workbench {
     return this.page.getByRole("dialog", { name: `Close ${title}?` });
   }
 
-  /** Opens a new file with this name in the main section, and waits until it shows. */
-  async addFile(name: string) {
+  /** The modal that asks where to save a buffer, and what is in it. */
+  saveBuffer() {
+    const modal = this.page.getByRole("dialog", { name: /^Save / });
+    return {
+      modal,
+      pathInput: modal.getByRole("combobox", { name: "Path" }),
+      /** The directories that go with what is typed. */
+      pathOptions: this.page.getByRole("listbox", { name: "Path" }).getByRole("option"),
+      cancelButton: modal.getByRole("button", { name: "Cancel" }),
+      saveButton: modal.getByRole("button", { name: "Save" }),
+    };
+  }
+
+  /** Opens a new buffer in the main section, waits until it shows, and returns its name. */
+  async addBuffer() {
     await this.newTabButton("Main section").click();
-    await this.tabNameInput("Main section").fill(name);
-    await this.page.keyboard.press("Enter");
+    await this.newTabItems().filter({ hasText: "Buffer" }).click();
+    await expect(this.view("Main section").getByRole("textbox", { name: /^Buffer_/ })).toBeFocused();
+    return this.tabs("Main section").last().innerText();
+  }
+
+  /** Opens a new file with this name in the main section, from a buffer, and waits until it shows. */
+  async addFile(name: string) {
+    await this.addBuffer();
+    await this.page.keyboard.press("Control+s");
+    const { modal, pathInput } = this.saveBuffer();
+    await pathInput.fill(name);
+    await pathInput.press("Enter");
     await expect(this.viewInput("Main section", name)).toBeFocused();
+    await expect(modal).toHaveCount(0);
+  }
+
+  /** Waits until the terminal that a new session has shows its shell, and gives it the focus. */
+  async focusFirstTerminal() {
+    await expect(this.tabs("Bottom panel")).toHaveText([SHELL]);
+    await this.viewInput("Bottom panel", SHELL).focus();
   }
 
   /** Opens a new terminal in the bottom panel, and waits until it shows its shell. */
@@ -185,9 +220,10 @@ export class Workbench {
   async addTab(area: TabArea, view: number) {
     const title = tabTitle(area, view);
     if (area === "Main section") return this.addFile(title);
-    await this.addTerminal();
+    // A new session has the first one already.
+    if (view !== 1 || (await this.tabs(area).count()) !== 1) await this.addTerminal();
     await this.renameTab(area, (await this.tabs(area).count()) - 1, title);
-    await this.viewInput(area, title).focus();
+    await expect(this.viewInput(area, title)).toBeFocused();
   }
 
   /** The ids of the views that have a tab, from left to right. */
@@ -197,7 +233,7 @@ export class Workbench {
     );
   }
 
-  /** Opens three tabs in each area, and selects the first one. A new session has no tabs. */
+  /** Opens three tabs in each area, and selects the first one. This is for a new session. */
   async openTabs() {
     for (const area of ["Main section", "Bottom panel"] as const) {
       for (const view of [1, 2, 3]) await this.addTab(area, view);
@@ -370,6 +406,12 @@ export class Workbench {
     await this.dragIcon([other, 0], [side, 0]);
     await this.page.mouse.up();
     await expect(this.icons(side)).toHaveCount(2);
+  }
+
+  /** Opens the right panel, which is closed in a new session. */
+  async openRightPanel() {
+    await this.icon("Right panel").click();
+    await expect(this.panel("Right panel")).toBeVisible();
   }
 
   /** The button that closes the panel. For a side panel, that is the icon of the view that it has at first. */

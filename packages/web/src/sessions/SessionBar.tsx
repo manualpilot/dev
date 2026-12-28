@@ -57,7 +57,7 @@ export function SessionBar(sessions: ReturnType<typeof useSessions>) {
         opened={modalOpened}
         stopped={stopped}
         onCancel={() => setModalOpened(false)}
-        // After a failure it is not known whether others have it open.
+        // After a failure it is not known what else stands in the way.
         onConfirm={() => stopped && handleClose(stopped.session, "others" in stopped.problem)}
       />
     </div>

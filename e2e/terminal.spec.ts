@@ -86,19 +86,34 @@ test("a terminal goes on while another tab shows, and when it moves to the main 
 
   await workbench.bottomTab(1).click();
   await expect(workbench.viewContent(AREA, "Terminal 1")).toBeVisible();
-  // Only a new terminal takes the focus.
-  await expect(workbench.bottomTab(1)).toBeFocused();
   await workbench.addTab("Main section", 1);
   await workbench.dragTabOver(AREA, 0, 0);
   await page.mouse.up();
-  const content = workbench.viewInput("Main section", "Terminal 1");
-  await content.focus();
+  await expect(workbench.viewInput("Main section", "Terminal 1")).toBeFocused();
   await page.keyboard.type("clear; echo [$name]\n");
   const { height = 0 } = (await workbench.view("Main section").locator("canvas").boundingBox()) ?? {};
   // There is more room here.
   expect(height).toBeGreaterThan(300);
   await workbench.closeButton(AREA).click();
   await expect.poll(() => readScreen(page)).toBe("[one]\n$");
+});
+
+test("the arrow keys move the cursor in the terminal right after a click on its tab", async ({
+  page,
+  workbench,
+}) => {
+  await openTerminal(page, workbench);
+  await run(page, "clear");
+  await page.keyboard.type("echo ac");
+  await openTerminal(page, workbench, 2);
+  await workbench.bottomTab(1).click();
+  await expect(workbench.viewInput(AREA, "Terminal 1")).toBeFocused();
+  // The keys go nowhere before it is connected.
+  await expect.poll(() => readScreen(page)).toBe("$ echo ac");
+  await workbench.bottomTab(1).click();
+  await page.keyboard.press("ArrowLeft");
+  await run(page, "b");
+  await expect.poll(() => readScreen(page)).toBe("$ echo abc\nabc\n$");
 });
 
 test("the tab closes when the shell ends, and the next terminal gets the focus", async ({
@@ -119,7 +134,7 @@ test("the tab closes when the shell ends, and the next terminal gets the focus",
 });
 
 test("a tab has the name of the program that runs, in all windows", async ({ page, workbench }) => {
-  await workbench.addTerminal();
+  await workbench.focusFirstTerminal();
   const other = await openOther(page, 720);
   await page.bringToFront();
   const [tabs, otherTabs] = [workbench.tabs(AREA), other.workbench.tabs(AREA)];
@@ -142,11 +157,11 @@ test("a tab has the name of the program that runs, in all windows", async ({ pag
 });
 
 test("a tab keeps the name that it gets, until that is empty", async ({ page, workbench }) => {
-  await workbench.addTerminal();
+  await workbench.focusFirstTerminal();
   const tabs = workbench.tabs(AREA);
   await workbench.renameTab(AREA, 0, "server");
   await expect(tabs).toHaveText(["server"]);
-  await workbench.viewInput(AREA, "server").focus();
+  await expect(workbench.viewInput(AREA, "server")).toBeFocused();
   await run(page, "sleep 1000");
   // Longer than it takes the server to see it.
   await page.waitForTimeout(2500);
@@ -156,8 +171,7 @@ test("a tab keeps the name that it gets, until that is empty", async ({ page, wo
 
   await workbench.renameTab(AREA, 0, "  ");
   await expect(tabs).toHaveText(["sleep"]);
-  await expect(tabs.nth(0)).toBeFocused();
-  await workbench.viewInput(AREA, "sleep").focus();
+  await expect(workbench.viewInput(AREA, "sleep")).toBeFocused();
   await page.keyboard.press("Control+c");
   await expect(tabs).toHaveText([SHELL]);
 });
@@ -166,7 +180,7 @@ test("a tab does not keep the name of a program that ends while it is in the fie
   page,
   workbench,
 }) => {
-  await workbench.addTerminal();
+  await workbench.focusFirstTerminal();
   const [tabs, input] = [workbench.tabs(AREA), workbench.tabNameInput(AREA)];
   await run(page, "sleep 4");
   await expect(tabs).toHaveText(["sleep"]);

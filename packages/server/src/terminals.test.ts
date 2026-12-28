@@ -311,6 +311,36 @@ test("the shell ends with its session", async () => {
   await other.prints("still\r\n");
 });
 
+test("a session with a program that runs only closes with force", async () => {
+  const terminal = await show();
+  const { api } = treaty<Api>(`http://${address()}`);
+  const close = (force: boolean) =>
+    api
+      .workspaces({ name: "one" })
+      .sessions({ id: 1 })
+      .delete(null, { query: { window: "me", force } });
+  terminal.type("sleep 60\r");
+  const process = api.terminals.process;
+  while ((await process.get({ query: { name: "session-1/terminal-1" } })).data?.process !== "sleep") {
+    await Bun.sleep(20);
+  }
+  const obstacles = { others: 0, terminals: [{ program: "sleep" }], buffers: [] };
+  expect((await close(false)).error?.value).toEqual(obstacles);
+  // It has the name of its tab too, if that has one. The other terminal has nothing to lose.
+  await show("session-1/terminal-2");
+  const provider = new HocuspocusProvider({
+    url: `ws://${address()}/api/documents?window=me`,
+    name: "session-1",
+  });
+  await until(() => provider.isSynced);
+  provider.document.getMap(TABS).set("terminal-1", { area: "bottom", position: 0, name: "server" });
+  await until(() => !provider.hasUnsyncedChanges);
+  const named = { ...obstacles, terminals: [{ name: "server", program: "sleep" }] };
+  expect((await close(false)).error?.value).toEqual(named);
+  provider.destroy();
+  expect((await close(true)).status).toBe(200);
+});
+
 test("the shell ends with its workspace, and with the server", async () => {
   const { api } = treaty<Api>(`http://${address()}`);
   const isRunning = await findProcess(await show());

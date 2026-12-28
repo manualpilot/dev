@@ -1,6 +1,6 @@
 import { CloseButton, Tabs } from "@mantine/core";
 import type { MouseEvent } from "react";
-import { toFilePath } from "../files/file-views.ts";
+import { isBufferId, toFilePath } from "../files/file-views.ts";
 import { NameInput } from "../NameInput.tsx";
 import { TabMenu } from "./TabMenu.tsx";
 import type { TabView } from "./useTabAreas.ts";
@@ -12,6 +12,8 @@ interface ViewTabProps {
   isOnly: boolean;
   /** Whether there is a field in place of its name. */
   naming: boolean;
+  /** Called when the focus should go to what the tabs show, after a click or when the menu closes with the focus in it. */
+  onFocusView: () => void;
   onStartNaming: () => void;
   /** Returns whether it worked. */
   onSaveName: (name: string) => Promise<boolean>;
@@ -19,25 +21,27 @@ interface ViewTabProps {
   onClose: () => void;
   onCloseAll: () => void;
   onCloseOthers: () => void;
-  /** Called when its menu closes with the focus still in it. */
-  onReturnFocus: () => void;
 }
 
 /**
  * One of the tabs in a row, with a button that closes it and a context menu. The middle button of the mouse closes it
- * too.
+ * too. A click passes the focus on to the view, so only the Tab key and the arrow keys give it to the tab itself.
  */
 export function ViewTab(props: ViewTabProps) {
-  const { tab, active, isOnly, naming, onStartNaming, onSaveName, onStopNaming } = props;
-  const { onClose, onCloseAll, onCloseOthers, onReturnFocus } = props;
-  const { id, title, isNew, isUnsaved } = tab;
-  const isFile = toFilePath(id) !== undefined;
+  const { tab, active, isOnly, naming, onFocusView, onStartNaming, onSaveName, onStopNaming } = props;
+  const { onClose, onCloseAll, onCloseOthers } = props;
+  const { id, title, isUnsaved } = tab;
+  const isFile = isBufferId(id) || toFilePath(id) !== undefined;
 
   const handleMouseDown = (event: MouseEvent) => {
     // The middle button would scroll the row. A click on the close button would leave the field, and save the name before
     // the click is there.
     const isField = event.target instanceof HTMLInputElement;
     if (event.button === 1 || (naming && !isField)) event.preventDefault();
+  };
+  const handleClick = (event: MouseEvent) => {
+    // The arrow keys also click on the tab that they go to, and go on from there.
+    if (event.isTrusted) onFocusView();
   };
   // On some systems the middle button also pastes, into whatever has the focus.
   const handleMouseUp = (event: MouseEvent) => {
@@ -58,7 +62,7 @@ export function ViewTab(props: ViewTabProps) {
       onClose={onClose}
       onCloseAll={onCloseAll}
       onCloseOthers={onCloseOthers}
-      onReturnFocus={onReturnFocus}
+      onReturnFocus={onFocusView}
     >
       {/* The close button is next to the tab, as a button cannot be inside another one. */}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: The close button does the same. */}
@@ -77,15 +81,20 @@ export function ViewTab(props: ViewTabProps) {
               label="Tab name"
               className="view-tabs-name-input"
               name={title}
-              isNew={isNew}
               isFile={isFile}
-              isOptional={!isFile && !isNew}
+              isOptional={!isFile}
               onSave={onSaveName}
               onClose={onStopNaming}
             />
           </div>
         ) : (
-          <Tabs.Tab value={id} onDoubleClick={onStartNaming}>
+          <Tabs.Tab
+            value={id}
+            // Otherwise the tab has the focus until the click.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={handleClick}
+            onDoubleClick={onStartNaming}
+          >
             {title}
           </Tabs.Tab>
         )}

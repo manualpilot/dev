@@ -168,11 +168,12 @@ export function openTerminals(db: Database, checkInterval = CHECK_INTERVAL) {
     /** The name of the program that the shell waits for, if there is one. */
     findProcess: (name: string) => terminals.get(name)?.findProcess(),
     /** Counts the terminals with a program that the shell waits for. */
-    countBusy: () => {
-      if (terminals.size === 0) return 0;
-      const processes = listProcesses();
-      return [...terminals.values()].filter(({ shell }) => findForeground(processes, shell)?.isBusy).length;
-    },
+    countBusy: () => findBusy([...terminals]).length,
+    /** The terminals of a session with a program that the shell waits for, by the ids of their views. */
+    listBusy: (sessionId: number) =>
+      findBusy([...terminals].filter(([name]) => parseTerminalName(name) === sessionId)).map(
+        ({ name, program }) => ({ id: name.slice(name.indexOf("/") + 1), program }),
+      ),
     /** The name of the shell that the next one starts with. */
     getShell: () => basename(findShell()),
     /** Calls back with the programs of a session each time that they change. */
@@ -396,6 +397,16 @@ function findForeground(processes: readonly Process[], shell: number) {
   // The first one of a group can be gone before the others.
   const first = members.find(({ id }) => id === own.foreground) ?? members[0];
   return first && { group: own.foreground, name: first.name, isBusy: own.foreground !== own.group };
+}
+
+/** Finds the terminals with a program that the shell waits for, and the name of that. */
+function findBusy(terminals: readonly (readonly [name: string, Terminal])[]) {
+  if (terminals.length === 0) return [];
+  const processes = listProcesses();
+  return terminals.flatMap(([name, { shell }]) => {
+    const foreground = findForeground(processes, shell);
+    return foreground?.isBusy ? [{ name, program: foreground.name }] : [];
+  });
 }
 
 function findShell() {

@@ -129,6 +129,24 @@ async function goToEnd(page: Page, name: string) {
   await page.keyboard.press("Control+End");
 }
 
+test("the arrow keys move the cursor in the text right after a click on its tab", async ({
+  page,
+  workbench,
+}) => {
+  await row(page, "README.md").click();
+  await row(page, "long.txt").click();
+  const tabs = workbench.tabs(MAIN);
+  await tabs.nth(0).click();
+  await expect(workbench.viewInput(MAIN, "README.md")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.type("1");
+  await tabs.nth(0).click();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.type("2");
+  await expect(text(page, "README.md")).toHaveText("R21ead me");
+  await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
+});
+
 test("what is typed is saved once there is a pause, and shows in other windows", async ({
   context,
   page,
@@ -454,7 +472,6 @@ test("a tab with a file can move to the bottom panel, and a click on the file br
   workbench,
 }) => {
   const [main, bottom] = [workbench.tabs("Main section"), workbench.tabs("Bottom panel")];
-  await workbench.newTabButton("Bottom panel").click();
   await row(page, "README.md").click();
   await expect(text(page, "README.md")).toHaveText("Read me");
   await workbench.dragTabOver("Main section", 0, 0);
@@ -531,102 +548,22 @@ test("what was typed just before the connection was lost is there once it is bac
 
 const MAIN = "Main section";
 
-test("a new tab is for a new file, which is made at the top of the worktree once it has a name", async ({
+test("a file cannot get a name that is taken, or that is not one", async ({
   page,
   repository,
   workbench,
 }) => {
   const input = workbench.tabNameInput(MAIN);
-  const before = readdirSync(repository);
-  await row(page, "README.md").click();
-  await workbench.newTabButton(MAIN).click();
-  await expect(input).toBeFocused();
-  await expect(input).toHaveValue(/^untitled-[a-z0-9]{4}$/);
-  await expect(workbench.unsavedMarks(MAIN)).toHaveCount(1);
-  await expect(workbench.view(MAIN)).toBeEmpty();
-  expect(readdirSync(repository)).toEqual(before);
-
-  // The name is selected, so typing replaces it.
-  await page.keyboard.type("new file.ts");
-  await page.keyboard.press("Enter");
-  await expect(workbench.tabs(MAIN)).toHaveText(["README.md", "new file.ts"]);
-  await expect(workbench.tabs(MAIN).nth(1)).toHaveAttribute("aria-selected", "true");
-  await expect(workbench.unsavedMarks(MAIN)).toHaveCount(0);
-  expect(readFileSync(join(repository, "new file.ts"), "utf8")).toBe("");
-  await expect(row(page, "new file.ts")).toBeVisible();
-  // The focus goes on to the text.
-  await expect(workbench.viewInput(MAIN, "new file.ts")).toBeFocused();
-  await page.keyboard.type("text");
-  await expect.poll(() => readFileSync(join(repository, "new file.ts"), "utf8")).toBe("text");
-});
-
-test("a new file that gets no other name keeps the one that it has", async ({
-  page,
-  repository,
-  workbench,
-}) => {
-  const input = workbench.tabNameInput(MAIN);
-  await workbench.newTabButton(MAIN).click();
-  const first = await input.inputValue();
-  await page.keyboard.press("Enter");
-  await expect(workbench.tabs(MAIN)).toHaveText([first]);
-  expect(existsSync(join(repository, first))).toBe(true);
-
-  // A click somewhere else also saves the name, and what was clicked shows.
-  await workbench.newTabButton(MAIN).click();
-  const second = await input.inputValue();
-  expect(second).not.toBe(first);
-  await workbench.tabs(MAIN).nth(0).click();
-  await expect(workbench.tabs(MAIN)).toHaveText([first, second]);
-  await expect(workbench.tabs(MAIN).nth(0)).toHaveAttribute("aria-selected", "true");
-  expect(existsSync(join(repository, second))).toBe(true);
-});
-
-test("Escape drops a new file, and closing its tab saves it first", async ({
-  page,
-  repository,
-  workbench,
-}) => {
-  const input = workbench.tabNameInput(MAIN);
-  const before = readdirSync(repository);
-  await workbench.newTabButton(MAIN).click();
-  await page.keyboard.press("Escape");
-  await expect(input).toHaveCount(0);
-  await expect(workbench.newTabButton(MAIN)).toBeFocused();
-  // Longer than it would take to make one.
-  await page.waitForTimeout(200);
-  expect(readdirSync(repository)).toEqual(before);
-
-  for (const button of ["left", "middle"] as const) {
-    await workbench.newTabButton(MAIN).click();
-    const name = await input.inputValue();
-    if (button === "left") await page.getByRole("button", { name: `Close ${name}` }).click();
-    else await input.click({ button });
-    await expect.poll(() => existsSync(join(repository, name))).toBe(true);
-    await expect(input).toHaveCount(0);
-    await expect(workbench.tabs(MAIN)).toHaveCount(0);
-  }
-});
-
-test("a file cannot get a name that is taken, or that is not one", async ({ repository, workbench }) => {
-  const input = workbench.tabNameInput(MAIN);
-  await workbench.newTabButton(MAIN).click();
+  await row(page, "long.txt").click();
+  await workbench.tabs(MAIN).nth(0).dblclick();
   for (const name of ["README.md", "src", "src/new", ".."]) {
     await input.fill(name);
     await input.press("Enter");
     await expect(input).toHaveAttribute("aria-invalid", "true");
     await expect(input).toBeEditable();
   }
-  await input.fill("new");
-  await input.press("Enter");
-  await expect(workbench.tabs(MAIN)).toHaveText(["new"]);
-
-  await workbench.tabs(MAIN).nth(0).dblclick();
-  await input.fill("README.md");
-  await input.press("Enter");
-  await expect(input).toHaveAttribute("aria-invalid", "true");
   await input.press("Escape");
-  await expect(workbench.tabs(MAIN)).toHaveText(["new"]);
+  await expect(workbench.tabs(MAIN)).toHaveText(["long.txt"]);
   expect(readFileSync(join(repository, "README.md"), "utf8")).toBe("Read me");
 });
 
@@ -651,7 +588,7 @@ test("a renamed file stays in its directory, with what was typed, and shows in o
   await expect(text(other, "b.ts")).toHaveText("# Titleconst");
 
   // It goes on where it was, with the colors for its new name, and what was typed can still be undone.
-  await workbench.view(MAIN).locator("[data-autofocus]").focus();
+  await expect(workbench.viewInput(MAIN, "b.ts")).toBeFocused();
   await page.keyboard.type(" a = 1");
   await expect(text(other, "b.ts")).toHaveText("# Titleconst a = 1");
   await page.keyboard.press("Home");
