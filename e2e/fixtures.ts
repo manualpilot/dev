@@ -161,7 +161,7 @@ export class Workbench {
 
   /** The circle on the tab of a terminal, or on its icon in a side panel, by the id of its view. */
   terminalStatus(id = "terminal-1") {
-    const name = /^(Idle|In progress|Succeeded|Failed)$/;
+    const name = /^(Idle|In progress|Waiting for you|Succeeded|Failed)$/;
     return this.page.locator(`[data-view="${id}"]`).getByRole("img", { name });
   }
 

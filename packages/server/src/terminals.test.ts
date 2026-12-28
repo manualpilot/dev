@@ -357,6 +357,32 @@ for (const [name, files] of Object.entries(PROFILES)) {
   );
 }
 
+test("those that have the session open know what a program reports about itself", async () => {
+  // It goes on to the next state with each key.
+  const file = join(root, "agent");
+  const lines = [
+    "#!/bin/bash",
+    "stty -echo -icanon",
+    "printf '\\e]7501;?\\e\\\\'",
+    "IFS= read -rst 2 -d '\\' answer",
+    "[[ $answer == $'\\e]7501;?\\e' ]] || exit 1",
+    "for state in blocked working done error idle; do",
+    "  printf '\\e]7501;state=%s:app=agent\\a' $state",
+    "  read -rsn 1",
+    "done",
+    "stty sane",
+  ];
+  writeFileSync(file, `${lines.join("\n")}\n`, { mode: 0o755 });
+  const terminal = await followStatus();
+  await terminal.type(`${file}\r`);
+  for (const status of ["blocked", "running", "succeeded", "failed", "idle"] as const) {
+    await terminal.has(status);
+    await terminal.type("x");
+  }
+  await terminal.has("succeeded");
+  terminal.close();
+});
+
 test("a shell without hooks only shows whether a program runs", async () => {
   process.env.SHELL = "/bin/sh";
   writeFileSync(join(root, "home/.profile"), "PS1='$ '\n");

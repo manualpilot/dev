@@ -32,10 +32,15 @@ test.describe("with a shell that tells how a command went", () => {
     colors.add(await color());
     await expectStatus(workbench, "Succeeded");
     colors.add(await color());
+    // A program can say itself that it waits, as AI agents do.
+    await run("printf '\\e]7501;state=blocked\\a'; sleep 2");
+    await expectStatus(workbench, "Waiting for you");
+    colors.add(await color());
+    await expectStatus(workbench, "Succeeded");
     await run("false");
     await expectStatus(workbench, "Failed");
     colors.add(await color());
-    expect(colors.size).toBe(4);
+    expect(colors.size).toBe(5);
 
     const other = await context.newPage();
     const otherWorkbench = new Workbench(other);

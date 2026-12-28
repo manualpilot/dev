@@ -364,7 +364,8 @@ class Terminal {
   #print(output: Uint8Array) {
     this.#journal.add(output);
     const { status } = this;
-    this.#tracker.read(output);
+    const answer = this.#tracker.read(output);
+    if (answer) this.#process.terminal?.write(answer);
     if (this.status !== status) this.#onStatus();
     for (const [window, viewer] of this.#windows) {
       if (viewer.isBehind) continue;

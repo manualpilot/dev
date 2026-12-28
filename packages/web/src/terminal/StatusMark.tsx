@@ -4,6 +4,7 @@ import "./StatusMark.css";
 const LABELS: Record<TerminalStatus, string> = {
   idle: "Idle",
   running: "In progress",
+  blocked: "Waiting for you",
   succeeded: "Succeeded",
   failed: "Failed",
 };
