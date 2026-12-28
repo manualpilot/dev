@@ -133,6 +133,56 @@ test("the arrow keys move the cursor in the terminal right after a click on its 
   await expect.poll(() => readScreen(page)).toBe("$ echo abc\nabc\n$");
 });
 
+test("the arrow keys and the wheel scroll in a pager, and the wheel scrolls the terminal after it", async ({
+  page,
+  workbench,
+}) => {
+  await openTerminal(page, workbench);
+  const readFirstLine = async () => Number.parseInt(await readScreen(page), 10);
+  await run(page, "clear; seq 1000; seq 1000 | LESS= less");
+  await expect.poll(readFirstLine).toBe(1);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(readFirstLine).toBe(3);
+  await page.keyboard.press("ArrowUp");
+  await expect.poll(readFirstLine).toBe(2);
+  await page.keyboard.press("End");
+  await expect.poll(readFirstLine).toBeGreaterThan(900);
+  await page.keyboard.press("Home");
+  await expect.poll(readFirstLine).toBe(1);
+
+  await findScreen(page).hover();
+  await page.mouse.wheel(0, 200);
+  await expect.poll(readFirstLine).toBeGreaterThan(2);
+  await page.mouse.wheel(0, -400);
+  await expect.poll(readFirstLine).toBe(1);
+
+  await page.keyboard.press("q");
+  await expect.poll(() => readScreen(page)).toMatch(/\n1000\n\$$/);
+  const before = await readFirstLine();
+  await page.mouse.wheel(0, -200);
+  await expect.poll(readFirstLine).toBeLessThan(before);
+});
+
+test("a program gets the arrow keys in the way that it asks for, until the terminal is reset", async ({
+  page,
+  workbench,
+}) => {
+  await openTerminal(page, workbench);
+  await run(page, "clear; printf '\\e[?1h'; cat -v");
+  await expect.poll(() => readScreen(page)).toBe("");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Shift+ArrowUp");
+  await expect.poll(() => readScreen(page)).toBe("^[OA^[[1;2A");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Control+d");
+
+  await run(page, "printf '\\ec'; cat -v");
+  await expect.poll(() => readScreen(page)).toBe("");
+  await page.keyboard.press("ArrowUp");
+  await expect.poll(() => readScreen(page)).toBe("^[[A");
+});
+
 test("the tab closes when the shell ends, and the next terminal gets the focus", async ({
   page,
   workbench,

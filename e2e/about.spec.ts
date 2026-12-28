@@ -1,12 +1,29 @@
 import type { Page } from "@playwright/test";
 import { git } from "../packages/server/src/test-repository.ts";
+import type { Updates } from "../packages/server/src/updates.ts";
 import { expect, test, WORKSPACE, type Workbench } from "./fixtures.ts";
+
+const UPDATES: Updates = {
+  version: null,
+  latestVersion: null,
+  checkedAt: null,
+  isCheckDue: false,
+  isAvailable: false,
+  isService: false,
+  isInstalling: false,
+  installError: null,
+};
 
 async function openAbout(page: Page, workbench: Workbench) {
   await workbench.menuButton("Help").click();
   await workbench.menuItems("Help").filter({ hasText: "About" }).click();
   return page.getByRole("dialog", { name: "mp-dev" });
 }
+
+test.beforeEach(async ({ page }) => {
+  // The real one would ask GitHub.
+  await page.route("**/api/updates", (route) => route.fulfill({ json: UPDATES }));
+});
 
 test("the Help menu opens what there is to know about the server, which can be closed", async ({
   page,
@@ -17,6 +34,8 @@ test("the Help menu opens what there is to know about the server, which can be c
   await expect(modal.getByRole("row")).toHaveText([
     "VersionDevelopment",
     `Commit${git(".", "rev-parse", "HEAD").slice(0, 7)}`,
+    "Latest versionUnknown",
+    "Last checkedNever",
     "Workspaces1",
     "Worktrees1",
     "Connected sessions1",

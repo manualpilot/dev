@@ -1,8 +1,134 @@
 diff --git a/dist/chunk-nf84cd60.js b/dist/chunk-nf84cd60.js
-index 24fea184ebe5c0700814c1149e4092cb527a11e6..5c33146e33aa73a3cacbdaefb80952a7ba0a0d9b 100644
+index 24fea184ebe5c0700814c1149e4092cb527a11e6..56624674a1454df0d76bc7de23138f52278055cf 100644
 --- a/dist/chunk-nf84cd60.js
 +++ b/dist/chunk-nf84cd60.js
-@@ -36796,6 +36796,10 @@ function bindImeEvents(options) {
+@@ -676,7 +676,7 @@ function encodeCommandNavigationKeyEvent(event) {
+     return "";
+   return LINE_EDIT_WORD_NAVIGATION_SEQUENCES[event.key ?? ""] ?? "";
+ }
+-function encodeDefaultKeyEvent(event) {
++function encodeDefaultKeyEvent(event, applicationCursorKeys = false) {
+   const key = event.key ?? "";
+   if (key === "Tab") {
+     return event.shiftKey ? sequences.shiftTab : sequences.tab;
+@@ -688,7 +688,7 @@ function encodeDefaultKeyEvent(event) {
+   }
+   const modifierFinal = MODIFIER_CAPABLE_CSI_FINAL_BY_KEY[key];
+   if (modifierFinal) {
+-    return event.shiftKey || event.altKey || event.ctrlKey ? `\x1B[1;${modifierCode(event)}${modifierFinal}` : `\x1B[${modifierFinal}`;
++    return event.shiftKey || event.altKey || event.ctrlKey ? `\x1B[1;${modifierCode(event)}${modifierFinal}` : `${applicationCursorKeys ? "\x1BO" : "\x1B["}${modifierFinal}`;
+   }
+   const direct = SIMPLE_KEY_SEQUENCES[key];
+   if (direct)
+@@ -1058,7 +1058,7 @@ function mapKeySequenceForPty(seq) {
+ }
+ 
+ // src/input/keymap.ts
+-function encodeKeyEvent(event, config = DEFAULT_CONFIG, kittyFlags = 0) {
++function encodeKeyEvent(event, config = DEFAULT_CONFIG, kittyFlags = 0, applicationCursorKeys = false) {
+   if (!event)
+     return "";
+   if (event.isComposing)
+@@ -1076,7 +1076,7 @@ function encodeKeyEvent(event, config = DEFAULT_CONFIG, kittyFlags = 0) {
+       seq = `\x1B${seq}`;
+   }
+   if (!seq) {
+-    seq = encodeDefaultKeyEvent(event);
++    seq = encodeDefaultKeyEvent(event, applicationCursorKeys);
+   }
+   return seq;
+ }
+@@ -1404,7 +1404,9 @@ function applyTrackedPrivateModes(seq, state) {
+   const { enabled, codes } = mode;
+   let handled = false;
+   for (const code of codes) {
+-    if (code === 2004) {
++    if (code === 1) {
++      state.applicationCursorKeys = enabled;
++    } else if (code === 2004) {
+       state.bracketedPaste = enabled;
+       handled = true;
+     } else if (code === 1004) {
+@@ -1790,6 +1792,7 @@ class OutputFilter {
+   sendReply;
+   mouse;
+   altScreen = false;
++  applicationCursorKeys = false;
+   bracketedPaste = false;
+   focusReporting = false;
+   synchronizedOutput = false;
+@@ -1825,6 +1828,9 @@ class OutputFilter {
+   isAltScreen() {
+     return this.altScreen;
+   }
++  isApplicationCursorKeys() {
++    return this.applicationCursorKeys;
++  }
+   isBracketedPaste() {
+     return this.bracketedPaste;
+   }
+@@ -1858,11 +1864,13 @@ class OutputFilter {
+   }
+   handleModeSeq(seq) {
+     const modeState = {
++      applicationCursorKeys: this.applicationCursorKeys,
+       bracketedPaste: this.bracketedPaste,
+       focusReporting: this.focusReporting,
+       synchronizedOutput: this.synchronizedOutput
+     };
+     const handled = applyTrackedPrivateModes(seq, modeState);
++    this.applicationCursorKeys = modeState.applicationCursorKeys;
+     this.bracketedPaste = modeState.bracketedPaste;
+     this.focusReporting = modeState.focusReporting;
+     this.synchronizedOutput = modeState.synchronizedOutput;
+@@ -1926,6 +1934,10 @@ class OutputFilter {
+         continue;
+       }
+       if (data[i + 1] !== "[") {
++        if (data[i + 1] === "c") {
++          this.altScreen = false;
++          this.applicationCursorKeys = false;
++        }
+         result += ch;
+         i += 1;
+         continue;
+@@ -1943,6 +1955,8 @@ class OutputFilter {
+       }
+       const seq = data.slice(i, j + 1);
+       this.altScreen = deriveAltScreen(seq, this.altScreen);
++      if (seq === "\x1B[!p")
++        this.applicationCursorKeys = false;
+       const mouseHandled = this.mouse.handleModeSeq(seq);
+       const modeHandled = this.handleModeSeq(seq);
+       if (mouseHandled || modeHandled) {
+@@ -1993,7 +2007,7 @@ function createInputHandler2(options = {}) {
+   });
+   return {
+     sequences,
+-    encodeKeyEvent: (event) => encodeKeyEvent(event, config, options.getKittyKeyboardFlags?.() ?? 0),
++    encodeKeyEvent: (event) => encodeKeyEvent(event, config, options.getKittyKeyboardFlags?.() ?? 0, filter.isApplicationCursorKeys()),
+     encodeBeforeInput,
+     mapKeyForPty,
+     filterOutput: (output) => filter.filter(output),
+@@ -2024,7 +2038,16 @@ function createInputHandler2(options = {}) {
+     isSynchronizedOutput: () => filter.isSynchronizedOutput(),
+     isPromptClickEventsEnabled: () => filter.isPromptClickEventsEnabled(),
+     encodePromptClickEvent: (cell) => filter.encodePromptClickEvent(cell),
+-    sendMouseEvent: (kind, event) => mouse.sendMouseEvent(kind, event)
++    sendMouseEvent: (kind, event) => mouse.sendMouseEvent(kind, event),
++    sendWheelKeys: (event) => {
++      if (!filter.isAltScreen() || mouse.isActive())
++        return false;
++      const { y } = mouse.consumeWheelDelta(event);
++      const key = `${filter.isApplicationCursorKeys() ? "\x1BO" : "\x1B["}${y < 0 ? "A" : "B"}`;
++      if (y)
++        mouse.sendReply(key.repeat(Math.abs(y)));
++      return true;
++    }
+   };
+ }
+ // src/fonts/manager/classification.ts
+@@ -36796,6 +36819,10 @@ function bindImeEvents(options) {
        return;
      event.preventDefault();
      suppressNextInput = true;
@@ -13,7 +139,18 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..5c33146e33aa73a3cacbdaefb80952a7
      const text = event.clipboardData?.getData("text/plain") || "";
      if (text) {
        sendPasteText(text);
-@@ -37789,7 +37793,8 @@ function createRuntimeInteraction(options) {
+@@ -36870,6 +36897,10 @@ function createPointerAuxHandlers(options) {
+     }
+     if (!getWasmReady() || !getWasmHandle() || !getGridState().cellH)
+       return;
++    if (inputHandler.sendWheelKeys(event)) {
++      event.preventDefault();
++      return;
++    }
+     scrollViewportByWheel(event);
+     event.preventDefault();
+   };
+@@ -37789,7 +37820,8 @@ function createRuntimeInteraction(options) {
      getWasmExports,
      updateLinkHover,
      markNeedsRender,
@@ -23,7 +160,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..5c33146e33aa73a3cacbdaefb80952a7
    } = options;
    const selectionState = createSelectionState2();
    const touchSelectionState = {
-@@ -37981,7 +37986,12 @@ function createRuntimeInteraction(options) {
+@@ -37981,7 +38013,12 @@ function createRuntimeInteraction(options) {
      }
      markNeedsRender();
    };
@@ -36,7 +173,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..5c33146e33aa73a3cacbdaefb80952a7
      if (!imeInput || !cursor)
        return;
      const canvas = getCanvas();
-@@ -38704,17 +38714,21 @@ function createLifecycleCanvasHandlers(deps) {
+@@ -38704,17 +38741,21 @@ function createLifecycleCanvasHandlers(deps) {
        return;
      const canvas = deps.getCanvas();
      canvas.tabIndex = 0;
@@ -63,7 +200,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..5c33146e33aa73a3cacbdaefb80952a7
        deps.setIsFocused(stillFocused);
        deps.markNeedsRender();
        deps.resetLastRenderTime();
-@@ -38728,10 +38742,14 @@ function createLifecycleCanvasHandlers(deps) {
+@@ -38728,10 +38769,14 @@ function createLifecycleCanvasHandlers(deps) {
      canvas.addEventListener("pointerdown", handlePointerFocus);
      canvas.addEventListener("focus", handleFocus);
      canvas.addEventListener("blur", handleBlur);
@@ -78,7 +215,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..5c33146e33aa73a3cacbdaefb80952a7
      });
    }
    function bindAutoResizeEvents() {
-@@ -54022,6 +54040,9 @@ function createRuntimeReporting(options) {
+@@ -54022,6 +54067,9 @@ function createRuntimeReporting(options) {
      const visible = cursor.visible !== 0;
      if (!visible || opts.preedit)
        return null;
@@ -88,7 +225,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..5c33146e33aa73a3cacbdaefb80952a7
      if (!opts.focused)
        return 3;
      if (cursor.blinking && !opts.blinkVisible)
-@@ -54803,6 +54824,7 @@ function createRuntimePublicApi(deps) {
+@@ -54803,6 +54851,7 @@ function createRuntimePublicApi(deps) {
  
  // src/runtime/create-runtime/runtime-controller.render-loop.ts
  function createRuntimeControllerRenderLoop(options) {
@@ -96,7 +233,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..5c33146e33aa73a3cacbdaefb80952a7
    function canRenderFrame(shared) {
      return Boolean(shared.wasmReady && shared.wasm && shared.wasmHandle);
    }
-@@ -54813,6 +54835,11 @@ function createRuntimeControllerRenderLoop(options) {
+@@ -54813,6 +54862,11 @@ function createRuntimeControllerRenderLoop(options) {
          options.internalState.nextBlinkTime = now + options.CURSOR_BLINK_MS;
          options.writeState({ needsRender: true });
        }
@@ -108,7 +245,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..5c33146e33aa73a3cacbdaefb80952a7
        const resizeActive = now - options.resizeState.lastAt <= options.RESIZE_ACTIVE_MS;
        if (resizeActive) {
          options.writeState({ needsRender: true });
-@@ -54860,6 +54887,7 @@ function createRuntimeController(options) {
+@@ -54860,6 +54914,7 @@ function createRuntimeController(options) {
      writeState: state.writeState,
      resizeState: state.resizeState,
      CURSOR_BLINK_MS: render.CURSOR_BLINK_MS,
@@ -116,7 +253,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..5c33146e33aa73a3cacbdaefb80952a7
      RESIZE_ACTIVE_MS: render.RESIZE_ACTIVE_MS,
      BACKGROUND_RENDER_FPS: render.BACKGROUND_RENDER_FPS,
      isSynchronizedOutput: () => runtime.inputHandler.isSynchronizedOutput?.() ?? false,
-@@ -55210,7 +55238,8 @@ function createResttyRuntime2(options) {
+@@ -55210,7 +55265,8 @@ function createResttyRuntime2(options) {
      },
      markSearchDirty: () => {
        searchRuntime.markDirty();
@@ -126,7 +263,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..5c33146e33aa73a3cacbdaefb80952a7
    });
    const {
      selectionState,
-@@ -55251,6 +55280,7 @@ function createResttyRuntime2(options) {
+@@ -55251,6 +55307,7 @@ function createResttyRuntime2(options) {
      reportTermSize,
      reportCursor
    } = createRuntimeReporting({
@@ -134,7 +271,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..5c33146e33aa73a3cacbdaefb80952a7
      selectionState,
      getLastRenderState: () => lastRenderState,
      getWasmReady: () => wasmReady,
-@@ -55297,7 +55327,11 @@ function createResttyRuntime2(options) {
+@@ -55297,7 +55354,11 @@ function createResttyRuntime2(options) {
      onClipboardWrite: async (text) => {
        if (!text)
          return;
@@ -147,7 +284,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..5c33146e33aa73a3cacbdaefb80952a7
      },
      onClipboardRead: async () => {
        return await pasteFromClipboard2() ?? "";
-@@ -55345,6 +55379,7 @@ function createResttyRuntime2(options) {
+@@ -55345,6 +55406,7 @@ function createResttyRuntime2(options) {
        sendKeyInput,
        sendPasteText,
        sendPastePayloadFromDataTransfer,
@@ -155,7 +292,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..5c33146e33aa73a3cacbdaefb80952a7
        getLastKeydownSeq: () => lastKeydownSeq,
        getLastKeydownSeqAt: () => lastKeydownSeqAt,
        keydownBeforeinputDedupeMs: KEYDOWN_BEFOREINPUT_DEDUPE_MS,
-@@ -55914,6 +55949,7 @@ function createResttyRuntime2(options) {
+@@ -55914,6 +55976,7 @@ function createResttyRuntime2(options) {
      },
      render: {
        initialPreferredRenderer: terminal.renderer ?? "auto",
@@ -163,6 +300,20 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..5c33146e33aa73a3cacbdaefb80952a7
        CURSOR_BLINK_MS,
        RESIZE_ACTIVE_MS,
        BACKGROUND_RENDER_FPS,
+diff --git a/dist/input/types.d.ts b/dist/input/types.d.ts
+index 3bd726cc4689ebb7971ee82259cc06044123af2d..33a1468681e4035a1e6227266e8343eb63358eab 100644
+--- a/dist/input/types.d.ts
++++ b/dist/input/types.d.ts
+@@ -188,4 +188,9 @@ export type InputHandler = {
+      * Encode pointer input as terminal mouse events (SGR).
+      */
+     sendMouseEvent: (kind: "down" | "up" | "move" | "wheel", event: PointerEvent | WheelEvent) => boolean;
++    /**
++     * Send the arrow keys for the wheel. Only does so on the alternate screen, which has nothing to scroll back to, and
++     * while the program does not have the mouse. Otherwise, it returns false.
++     */
++    sendWheelKeys: (event: WheelEvent) => boolean;
+ };
 diff --git a/dist/runtime/core/config.d.ts b/dist/runtime/core/config.d.ts
 index 97b2b08b6800a03f10cc7b366a6bd59ec13d5fd5..59a5992abc64e354710082365caaed6136893796 100644
 --- a/dist/runtime/core/config.d.ts

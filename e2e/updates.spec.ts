@@ -42,13 +42,14 @@ async function fakeUpdates(page: Page, first: Updates) {
 
 async function openUpdates(page: Page, workbench: Workbench) {
   await workbench.menuButton("Help").click();
-  await workbench.menuItems("Help").filter({ hasText: "Check for Updates" }).click();
-  const modal = page.getByRole("dialog", { name: "Check for Updates" });
+  await workbench.menuItems("Help").filter({ hasText: "About" }).click();
+  const modal = page.getByRole("dialog", { name: "mp-dev" });
   return {
     modal,
-    rows: modal.getByRole("row"),
-    refreshButton: modal.getByRole("button", { name: "Refresh" }),
-    updateButton: modal.getByRole("button", { name: "Update" }),
+    latestVersion: modal.getByRole("row", { name: "Latest version" }),
+    lastChecked: modal.getByRole("row", { name: "Last checked" }),
+    checkButton: modal.getByRole("button", { name: "Check for Updates" }),
+    updateButton: modal.getByRole("button", { name: "Update", exact: true }),
     problem: modal.getByRole("alert"),
   };
 }
@@ -61,12 +62,9 @@ test("a server that is not a service checks, but cannot update itself", async ({
     return route.fulfill({ json: { ...OUTDATED, isService: false } });
   });
   await workbench.open();
-  const { modal, rows, updateButton } = await openUpdates(page, workbench);
-  await expect(rows).toHaveText([
-    "Installed version1.0",
-    "Latest version1.1",
-    /^Last checkedJan 2, 2026, 3:04\sPM$/,
-  ]);
+  const { modal, latestVersion, lastChecked, updateButton } = await openUpdates(page, workbench);
+  await expect(latestVersion).toHaveText("Latest version1.1");
+  await expect(lastChecked).toHaveText(/^Last checkedJan 2, 2026, 3:04\sPM$/);
   expect(checks).toBe(1);
 
   await expect(updateButton).toBeDisabled();
@@ -88,35 +86,35 @@ test("the last check shows while the next one goes on", async ({ page, workbench
   });
   server.found = { ...OUTDATED, checkedAt: new Date(2026, 0, 3, 9, 30).getTime() };
   await workbench.open();
-  const { rows, refreshButton, updateButton } = await openUpdates(page, workbench);
-  await expect(rows.nth(2)).toHaveText(/Jan 2, 2026, 3:04\sPM$/);
-  await expect(refreshButton).toBeDisabled();
+  const { latestVersion, lastChecked, checkButton, updateButton } = await openUpdates(page, workbench);
+  await expect(lastChecked).toHaveText(/Jan 2, 2026, 3:04\sPM$/);
+  await expect(checkButton).toBeDisabled();
   await expect(updateButton).toBeDisabled();
   resolve();
-  await expect(rows.nth(1)).toHaveText("Latest version1.1");
-  await expect(rows.nth(2)).toHaveText(/Jan 3, 2026, 9:30\sAM$/);
-  await expect(refreshButton).toBeEnabled();
+  await expect(latestVersion).toHaveText("Latest version1.1");
+  await expect(lastChecked).toHaveText(/Jan 3, 2026, 9:30\sAM$/);
+  await expect(checkButton).toBeEnabled();
   await expect(updateButton).toBeEnabled();
 });
 
 test("within a day, only the button checks again", async ({ page, workbench }) => {
   const server = await fakeUpdates(page, UP_TO_DATE);
   await workbench.open();
-  const { rows, refreshButton, updateButton, problem } = await openUpdates(page, workbench);
-  await expect(refreshButton).toBeEnabled();
+  const { latestVersion, checkButton, updateButton, problem } = await openUpdates(page, workbench);
+  await expect(checkButton).toBeEnabled();
   expect(server.checks).toBe(0);
   // There is nothing to install, which is not about the service.
   await expect(updateButton).toBeDisabled();
   await updateButton.hover();
   await expect(page.getByRole("tooltip")).toHaveCount(0);
 
-  await refreshButton.click();
+  await checkButton.click();
   await expect(problem).toHaveText("GitHub is down");
-  await expect(rows.nth(1)).toHaveText("Latest version1.0");
+  await expect(latestVersion).toHaveText("Latest version1.0");
 
   server.found = OUTDATED;
-  await refreshButton.click();
-  await expect(rows.nth(1)).toHaveText("Latest version1.1");
+  await checkButton.click();
+  await expect(latestVersion).toHaveText("Latest version1.1");
   await expect(problem).toHaveCount(0);
   await expect(updateButton).toBeEnabled();
   expect(server.checks).toBe(2);
@@ -125,11 +123,11 @@ test("within a day, only the button checks again", async ({ page, workbench }) =
 test("after an update, the page loads again", async ({ page, workbench }) => {
   const server = await fakeUpdates(page, OUTDATED);
   await workbench.open();
-  const { modal, refreshButton, updateButton } = await openUpdates(page, workbench);
+  const { modal, checkButton, updateButton } = await openUpdates(page, workbench);
   await updateButton.click();
   await expect(updateButton).toHaveAttribute("data-loading", "true");
   await expect(updateButton).toBeDisabled();
-  await expect(refreshButton).toBeDisabled();
+  await expect(checkButton).toBeDisabled();
   expect(server.installs).toBe(1);
 
   // It goes on without the modal, and while the server cannot be reached.

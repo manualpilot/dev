@@ -545,6 +545,8 @@ interface Fixtures {
    * hooks that tell how a command went.
    */
   shellName: string;
+  /** How long nobody has to change a file until it is saved, in milliseconds. */
+  saveDelay: number;
   /** A directory for the files of the test, which is deleted after it. */
   root: string;
   /** The Git repository of the workspace that is always there. */
@@ -558,14 +560,14 @@ interface Fixtures {
 }
 
 /** Starts the server on a free port, with a database that only has the password, and returns its address. */
-async function startServer(databasePath: string, configHome: string, shell: string) {
+async function startServer(databasePath: string, configHome: string, shell: string, saveDelay: number) {
   const server = spawn("dist/mp-dev", {
     env: {
       ...process.env,
       DATABASE_PATH: databasePath,
       NODE_ENV: "production",
       PORT: "0",
-      SAVE_DELAY: "500",
+      SAVE_DELAY: String(saveDelay),
       XDG_CONFIG_HOME: configHome,
       SHELL: shell,
       PS1: "$ ",
@@ -591,6 +593,7 @@ async function startServer(databasePath: string, configHome: string, shell: stri
 
 export const test = base.extend<Fixtures>({
   shellName: ["shell", { option: true }],
+  saveDelay: [500, { option: true }],
 
   // biome-ignore lint/correctness/noEmptyPattern: Playwright needs it.
   root: async ({}, use) => {
@@ -603,13 +606,13 @@ export const test = base.extend<Fixtures>({
   otherRepository: async ({ root }, use) => use(initRepository(join(root, "other"))),
 
   // Every test has a server of its own, as all browsers that use the same one have the same layout.
-  server: async ({ root, repository, shellName }, use) => {
+  server: async ({ root, repository, shellName, saveDelay }, use) => {
     // The profile of the user that runs the tests could do anything. So could that of the system, which some builds of
     // bash load even with another file, unless they load none at all.
     const shell = join(root, shellName);
     const options = shellName === "bash" ? '--rcfile "$ENV"' : "--norc";
     writeFileSync(shell, `#!/bin/sh\nexec bash --noprofile ${options}\n`, { mode: 0o755 });
-    const server = await startServer(join(root, "test.sqlite"), join(root, "config"), shell);
+    const server = await startServer(join(root, "test.sqlite"), join(root, "config"), shell, saveDelay);
     try {
       const login = await fetch(new URL("/api/login", server.url), {
         method: "POST",

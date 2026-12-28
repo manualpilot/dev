@@ -156,7 +156,7 @@ export class OpenFile {
     this.#finish();
   }
 
-  /** Has the server save the text right away. */
+  /** Has the server save the text right away. That does nothing for a buffer. */
   save() {
     this.#provider?.sendStateless("save");
   }
@@ -195,7 +195,9 @@ export class OpenFile {
     const awareness = this.#provider?.awareness;
     const stopSharing =
       awareness && shareCursors(this.#monaco, editor, this.#doc.getText(FILE_TEXT), awareness);
+    const blurListener = editor.onDidBlurEditorWidget(() => this.save());
     return () => {
+      blurListener.dispose();
       stopSharing?.();
       this.#viewState = editor.saveViewState();
       this.#editor = undefined;

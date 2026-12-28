@@ -213,6 +213,28 @@ test("Control and S save right away, and so do leaving the tab and closing the p
   await expect(text(page, "README.md")).toHaveText("Read me1234");
 });
 
+test.describe("without a save after a pause", () => {
+  test.use({ saveDelay: 60_000 });
+
+  test("a file is saved when its editor loses the focus, also while another window has it open", async ({
+    context,
+    page,
+    repository,
+    workbench,
+  }) => {
+    const read = () => readFileSync(join(repository, "README.md"), "utf8");
+    await row(page, "README.md").click();
+    await openOther(context, "README.md", "Read me");
+    await goToEnd(page, "README.md");
+    await page.keyboard.type("1");
+    await expect(workbench.unsavedMarks(MAIN)).toHaveCount(1);
+    expect(read()).toBe("Read me");
+    await row(page, "src").click();
+    await expect.poll(read).toBe("Read me1");
+    await expect(workbench.unsavedMarks(MAIN)).toHaveCount(0);
+  });
+});
+
 test("a change to the file goes together with what is typed at the same time", async ({
   page,
   repository,
