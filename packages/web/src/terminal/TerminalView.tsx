@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { focusView } from "../layout/focus.ts";
 import { useTabAreas } from "../layout/useTabAreas.ts";
+import type { Area } from "../layout/views.tsx";
 import { usePreferences } from "../preferences/PreferencesProvider.tsx";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import type { Cursor } from "./cursor.ts";
@@ -28,10 +29,10 @@ export function TerminalView({ id, title }: { id: TerminalId; title: string }) {
   const terminalRef = useRef<OpenTerminal>(null);
 
   const closeTab = useEffectEvent((container: HTMLElement) => {
-    const area = container.closest("[data-view-area]");
+    const area = container.closest<HTMLElement>("[data-view-area]")?.dataset.viewArea as Area | undefined;
     const isFocused = container.contains(document.activeElement);
     flushSync(() => tabs.close(id));
-    if (isFocused) focusView(area);
+    if (isFocused && area) focusView(area);
   });
   const open = useEffectEvent((module: Awaited<ReturnType<typeof loadRestty>>, container: HTMLElement) => {
     return new OpenTerminal(module, container, {

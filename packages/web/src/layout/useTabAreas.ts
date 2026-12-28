@@ -1,18 +1,18 @@
 import { createContext, useContext } from "react";
-import type { TabArea, View } from "./views.tsx";
+import type { Area, TabArea, View } from "./views.tsx";
 
-/** A view that has a tab. */
-export interface TabView extends View {
+/** A view that is in an area, where it has a tab or an icon. */
+export interface OpenView extends View {
   /** For a file with text that is not on the disk yet, and for every buffer. */
   isUnsaved?: boolean;
 }
 
 export interface TabAreas {
-  /** The views that have a tab, in order. A view has a tab in one area at most. */
-  open: Record<TabArea, readonly TabView[]>;
-  /** The view that is showing. There is none in an area without tabs. */
-  active: Record<TabArea, TabView | undefined>;
-  select: (area: TabArea, id: string) => void;
+  /** The views, in the order of their tabs or icons. A view is in one area at most. */
+  open: Record<Area, readonly OpenView[]>;
+  /** The view that is showing, or that would if the panel was open. There is none in an area without views. */
+  active: Record<Area, OpenView | undefined>;
+  select: (area: Area, id: string) => void;
   /** Opens a new terminal in a tab at the end of the row, and selects it. */
   addTerminal: (area: TabArea) => void;
   /** Opens a new buffer in a tab at the end of the main section, and selects it. */
@@ -30,10 +30,10 @@ export interface TabAreas {
   /** Closes the tab of a file, or those of all files in a directory. */
   closeFiles: (place: string) => void;
   /**
-   * Puts a tab in a place in an area, counted without the tab itself. In another area than its own it
-   * becomes the active one.
+   * Puts a tab or an icon in a place in an area, counted without itself. In another area than its own it becomes the
+   * active one. A tab is an icon in the bar of a side panel. The other icons only go from one bar to the other.
    */
-  move: (id: string, area: TabArea, index: number) => void;
+  move: (id: string, area: Area, index: number) => void;
 }
 
 export const TabAreasContext = createContext<TabAreas | null>(null);

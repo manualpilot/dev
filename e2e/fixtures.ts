@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { spawn } from "node:child_process";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test as base, expect, type Page, type WebSocketRoute } from "@playwright/test";
+import { test as base, expect, type Locator, type Page, type WebSocketRoute } from "@playwright/test";
 import { createTemporaryDirectory, initRepository } from "../packages/server/src/test-repository.ts";
 
 export { expect };
@@ -357,6 +357,56 @@ export class Workbench {
     await this.page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
     await this.page.mouse.down();
     await this.page.mouse.move(end.x + end.width / 2, end.y + end.height / 2 + below, { steps: 5 });
+  }
+
+  /**
+   * Presses the mouse on a tab and moves it to the middle of an icon in the bar on a side, or as far from that as given
+   * in pixels. The caller releases it. Both are positions in their row or bar, counting from 0.
+   */
+  async dragTabToIcon(from: [TabArea, number], to: [Side, number], offset = { x: 0, y: 0 }) {
+    await this.dragBetween(this.tabs(from[0]).nth(from[1]), this.icons(to[0]).nth(to[1]), offset);
+  }
+
+  /** The other way around. */
+  async dragIconToTab(from: [Side, number], to: [TabArea, number], offset = { x: 0, y: 0 }) {
+    await this.dragBetween(this.icons(from[0]).nth(from[1]), this.tabs(to[0]).nth(to[1]), offset);
+  }
+
+  private async dragBetween(from: Locator, to: Locator, offset: { x: number; y: number }) {
+    await this.settle();
+    const start = await from.boundingBox();
+    const end = await to.boundingBox();
+    if (!start || !end) throw new Error("the tab or the icon is not visible");
+    await this.page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+    await this.page.mouse.down();
+    await this.page.mouse.move(end.x + end.width / 2 + offset.x, end.y + end.height / 2 + offset.y, {
+      steps: 5,
+    });
+  }
+
+  /** The names of the icons in the bar on a side, from top to bottom. */
+  async iconNames(side: Side) {
+    return this.icons(side).evaluateAll((icons) => icons.map((icon) => icon.ariaLabel));
+  }
+
+  /** Opens the context menu of the icon that a tab has in the bar on a side, and returns its items. */
+  async openIconMenu(side: Side, index: number) {
+    const icon = this.icons(side).nth(index);
+    const name = `Tab ${(await icon.getAttribute("aria-label"))?.replace(/ \(\w+\)$/, "")}`;
+    await icon.click({ button: "right" });
+    const items = this.page.getByRole("menu", { name, exact: true }).getByRole("menuitem");
+    await expect(items).toHaveText(["Rename", "Close"]);
+    return { rename: items.nth(0), close: items.nth(1) };
+  }
+
+  /** The field for the name of a tab that is an icon, which is next to that. */
+  iconNameInput() {
+    return this.page.getByRole("textbox", { name: "Tab name" });
+  }
+
+  /** What takes the input in the terminal or the editor that a side panel shows, by its title. */
+  sideInput(name: SidePanelName, title: string) {
+    return this.panel(name).getByRole("textbox", { name: title, exact: true });
   }
 
   /** Waits for tabs and icons that still slide after a drop, which are not where they are going to be. */

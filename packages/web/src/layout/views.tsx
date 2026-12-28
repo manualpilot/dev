@@ -1,4 +1,4 @@
-import { type Icon, IconListTree, IconWorldShare } from "@tabler/icons-react";
+import { type Icon, IconFile, IconListTree, IconTerminal2, IconWorldShare } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { BufferView } from "../files/BufferView.tsx";
 import { FileView } from "../files/FileView.tsx";
@@ -11,31 +11,45 @@ import { WorktreeView } from "../worktree/WorktreeView.tsx";
 export interface View {
   id: string;
   title: string;
-  content: ReactNode;
-}
-
-/** A view that is picked by an icon in a bar rather than by a tab. */
-export interface IconView extends View {
+  /** Stands for it in the bar of a side panel. */
   icon: Icon;
+  /** What a tab is for. Undefined for the views that the side panels have at first, which are never a tab. */
+  kind?: "File" | "Buffer" | "Terminal";
+  content: ReactNode;
 }
 
 /** The parts of the page that have tabs. */
 export type TabArea = "main" | "bottom";
 
-/** Finds a view that can have a tab, whichever area it is in. The name is for a terminal or a buffer. */
+/** The sides of the page that have a panel and a bar with icons for its views. */
+export type Side = "left" | "right";
+
+/** The parts of the page that show one of their views at a time. */
+export type Area = TabArea | Side;
+
+export const SIDES: readonly Side[] = ["left", "right"];
+export const AREAS: readonly Area[] = ["main", "bottom", ...SIDES];
+
+export function isSide(area: Area): area is Side {
+  return area === "left" || area === "right";
+}
+
+/** Finds the view for a tab, whichever area it is in. The name is for a terminal or a buffer. */
 export function findTabView(id: string, name?: string): View | undefined {
   const path = toFilePath(id);
   if (path !== undefined) {
-    return { id, title: path.replace(/.*\//s, ""), content: <FileView path={path} /> };
+    const title = path.replace(/.*\//s, "");
+    return { id, title, icon: IconFile, kind: "File", content: <FileView path={path} /> };
   }
   if (isBufferId(id)) {
     const title = name ?? "Buffer";
-    return { id, title, content: <BufferView id={id} title={title} /> };
+    return { id, title, icon: IconFile, kind: "Buffer", content: <BufferView id={id} title={title} /> };
   }
   const number = Number(/^terminal-([1-9]\d*)$/.exec(id)?.[1]);
   if (!number) return;
   const title = name ?? "Terminal";
-  return { id, title, content: <TerminalView id={`terminal-${number}`} title={title} /> };
+  const content = <TerminalView id={`terminal-${number}`} title={title} />;
+  return { id, title, icon: IconTerminal2, kind: "Terminal", content };
 }
 
 /** Picks the terminal for a new tab, which is the first one that has no tab yet in any area. */
@@ -45,14 +59,16 @@ export function nextTerminalId(openIds: readonly string[]) {
   return `terminal-${number}`;
 }
 
-/** The sides of the page that have a panel and a bar with icons for its views. */
-export type Side = "left" | "right";
-
 /**
  * The views that each side panel has at first, in the order of their icons. The first one shows by default. An
  * icon can move to the other side, so no two views have the same id.
  */
-export const SIDE_VIEWS: Record<Side, readonly IconView[]> = {
+export const SIDE_VIEWS: Record<Side, readonly View[]> = {
   left: [{ id: "worktree", title: "Worktree", content: <WorktreeView />, icon: IconListTree }],
   right: [{ id: "forwards", title: "Port Forwarding", content: <ForwardsView />, icon: IconWorldShare }],
 };
+
+/** The areas that a view can be in. Only a tab can go to all of them. */
+export function findAreas(id: string) {
+  return SIDES.some((side) => SIDE_VIEWS[side].some((view) => view.id === id)) ? SIDES : AREAS;
+}

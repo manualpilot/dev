@@ -206,14 +206,18 @@ for (const area of AREAS) {
       await expect(tabs).toHaveText(titles(1, 2, 3));
     });
 
-    test("dragging a tab past the end of the row scrolls it", async ({ page, workbench }) => {
+    test("dragging a tab to the end of the row scrolls it", async ({ page, workbench }) => {
       const tabs = workbench.tabs(area);
       for (let count = 4; count <= 9; count++) {
         await workbench.addTab(area, count);
       }
 
-      // The pointer is held still, far to the left of the first tab in view, until that is the first of all.
-      await workbench.dragTab(area, 8, 8, -1000);
+      // The pointer is held still, on the left end of the first tab in view, until that is the first of all. Further to
+      // the left is the panel on that side.
+      const row = await tabs.nth(0).locator("xpath=ancestor::*[@role='tablist']").boundingBox();
+      const last = await tabs.nth(8).boundingBox();
+      if (!row || !last) throw new Error("the tabs are not visible");
+      await workbench.dragTab(area, 8, 8, row.x + 10 - (last.x + last.width / 2));
       await expect(tabs.nth(0)).toBeInViewport({ ratio: 0.9 });
       await page.mouse.up();
       await expect(tabs).toHaveText(titles(9, 1, 2, 3, 4, 5, 6, 7, 8));
@@ -232,11 +236,12 @@ for (const area of AREAS) {
       await expect(tabs.nth(8)).toBeInViewport({ ratio: 1 });
       await tabs.nth(0).evaluate((tab) => {
         const row = tab.closest('[role="tablist"]');
-        if (row) row.scrollLeft = 40;
+        if (row) row.scrollLeft = 30;
       });
       await expect(tabs.nth(0)).not.toBeInViewport({ ratio: 0.9 });
 
-      await workbench.dragTab(area, 1, 0);
+      // In the part that is in view, and not so close to the end of the row that it scrolls.
+      await workbench.dragTab(area, 1, 0, 30);
       await page.mouse.up();
       await expect(tabs).toHaveText(titles(2, 1, 3, 4, 5, 6, 7, 8, 9));
       await expect(tabs.nth(0)).toBeInViewport({ ratio: 1 });
@@ -336,8 +341,8 @@ test("a dragged tab follows the pointer out of its row, and nothing changes when
 
   // Over the other area, the gap is in the row there, and the one in its own row closes.
   const down = target.y - second.y + 80;
-  await moveBy(-200, down);
-  await expect.poll(async () => (await boxes())[1]).toEqual(tabAt(-200, down));
+  await moveBy(-60, down);
+  await expect.poll(async () => (await boxes())[1]).toEqual(tabAt(-60, down));
   await expect.poll(async () => (await boxes())[2]).toEqual(second);
   await expect.poll(async () => (await boxes())[3]?.x).toBeGreaterThan(target.x + 50);
 

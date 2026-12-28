@@ -1,12 +1,14 @@
 import { useDrag } from "@mantine/hooks";
 import { type RefObject, useEffect, useRef } from "react";
-import type { Side, TabArea } from "./views.tsx";
+import { type Area, findAreas } from "./views.tsx";
 
 /** How far the pointer moves, in pixels, before a press is a drag rather than a click. */
 const THRESHOLD = 5;
 /** How far beside its own list, in pixels, the pointer can stray before the item goes to another. */
 const TOLERANCE = 24;
-/** How fast a list scrolls while the pointer is past one of its ends, in pixels per millisecond. */
+/** How close to an end of a list, in pixels, the pointer makes it scroll. It also does past the end. */
+const SCROLL_EDGE = 24;
+/** How fast that goes, in pixels per millisecond. */
 const SCROLL_SPEED = 0.5;
 
 /** The names that each axis has for the sides of a box, and for moving things along it. */
@@ -15,38 +17,16 @@ const AXES = {
   y: { start: "top", end: "bottom", size: "height", scroll: "scrollTop", translate: "translateY" },
 } as const;
 
+type Axis = keyof typeof AXES;
+
 /**
- * Something that stands for a view and can be dragged. Its element has the view's id in `data-view`, and is
- * in the list of an area, whose element has the area's name in `data-view-area`.
+ * The room that is made for an item from a list along the other axis, in pixels: for an icon among tabs, which is about
+ * as wide as a tab with a short name, and for a tab among icons, which is exactly the size of an icon.
  */
-interface DragKind<Area extends string> {
-  /** The areas it can go to. */
-  areas: readonly Area[];
-  /** The axis that its lists run along. */
-  axis: keyof typeof AXES;
-  /** Finds the list in an area. */
-  list: string;
-  /** Finds the part of an item that it can be dragged by. */
-  handle: string;
-}
-
-export const TAB_DRAG: DragKind<TabArea> = {
-  areas: ["main", "bottom"],
-  axis: "x",
-  list: '[role="tablist"]',
-  // Not the close button.
-  handle: '[role="tab"]',
-};
-
-export const ICON_DRAG: DragKind<Side> = {
-  areas: ["left", "right"],
-  axis: "y",
-  list: '[role="toolbar"]',
-  handle: "button",
-};
+const OTHER_SIZES: Record<Axis, number> = { x: 100, y: 32 };
 
 /** Where an item was dropped. */
-export interface ViewDrop<Area extends string> {
+export interface ViewDrop {
   /** The id of the item's view. */
   id: string;
   area: Area;
@@ -60,27 +40,32 @@ interface Point {
   y: number;
 }
 
-interface List<Area extends string> {
+interface List {
   area: Area;
-  areaElement: HTMLElement;
+  /** What the pointer can be over for the item to go there. A side has two, the panel while it is open and the bar. */
+  parts: HTMLElement[];
   element: HTMLElement;
+  /** The one that the list runs along. */
+  axis: Axis;
   /** The items other than the dragged one, with their sides in the list's content. */
   items: { element: HTMLElement; start: number; end: number }[];
 }
 
 /**
- * Lets the mouse drag the items of a list to another place in it, or to another area. Returns a ref for the
- * list, on top of the one it takes, and whether the mouse is pressed on it.
+ * Lets the mouse drag the items of a list, which are tabs or icons, to another place in it, or to another area. The
+ * element of an item has the id of its view in `data-view`. That of a list has its axis in `data-view-list`, and is in
+ * an element that has the name of the area in `data-view-area`. `handle` finds the part of an item that it can be
+ * dragged by. Returns a ref for the list, on top of the one it takes, and whether the mouse is pressed on it.
  *
  * Until the drop, this only moves the elements on the screen, so that not every move renders the views.
  */
-export function useViewDrag<Area extends string>(
-  kind: DragKind<Area>,
+export function useViewDrag(
+  handle: string,
   listRef: RefObject<HTMLElement | null>,
-  onDrop: (drop: ViewDrop<Area>) => void,
+  onDrop: (drop: ViewDrop) => void,
 ) {
   const pressRef = useRef<{ item: HTMLElement; hold: Point }>(null);
-  const dragRef = useRef<ReturnType<typeof startDrag<Area>>>(null);
+  const dragRef = useRef<ReturnType<typeof startDrag>>(null);
 
   useEffect(
     () => () => {
@@ -95,15 +80,15 @@ export function useViewDrag<Area extends string>(
 
     if (first) {
       // Not by touch, which is for scrolling.
-      const handle = event.pointerType === "touch" ? null : (event.target as Element).closest(kind.handle);
-      const item = handle?.closest<HTMLElement>("[data-view]");
+      const held = event.pointerType === "touch" ? null : (event.target as Element).closest(handle);
+      const item = held?.closest<HTMLElement>("[data-view]");
       const { left = 0, top = 0 } = item?.getBoundingClientRect() ?? {};
       pressRef.current = item ? { item, hold: { x: x - left, y: y - top } } : null;
     }
 
     const press = pressRef.current;
     if (press && !dragRef.current && Math.max(...distance) >= THRESHOLD) {
-      dragRef.current = startDrag(kind, list, press.item, press.hold);
+      dragRef.current = startDrag(list, press.item, press.hold);
     }
     dragRef.current?.moveTo(x, y);
 
@@ -126,19 +111,13 @@ export function useViewDrag<Area extends string>(
  * pointer opens a gap where the item would go. `hold` is where on the item the pointer took hold of it.
  *
  * Meanwhile the item has `data-dragged`, the list with the gap has `data-drop`, and every list has
- * `data-dragging`. The one with the gap also has the item's size along the list in `--dragged-size`, and how
- * far the gap is from the end of the list in `--drop-shift`.
+ * `data-dragging`. The one with the gap also has the size of that in `--dragged-size`, and how far it is from the end
+ * of the list in `--drop-shift`.
  */
-function startDrag<Area extends string>(
-  kind: DragKind<Area>,
-  ownList: HTMLElement,
-  dragged: HTMLElement,
-  hold: Point,
-) {
-  const { axis } = kind;
-  const crossAxis = axis === "x" ? "y" : "x";
-  const { start, end, scroll, translate } = AXES[axis];
-  const { width, height, [AXES[axis].size]: size } = dragged.getBoundingClientRect();
+function startDrag(ownList: HTMLElement, dragged: HTMLElement, hold: Point) {
+  const ownAxis = toAxis(ownList);
+  const { width, height, [AXES[ownAxis].size]: ownSize } = dragged.getBoundingClientRect();
+  const toSize = (axis: Axis) => (axis === ownAxis ? ownSize : OTHER_SIZES[axis]);
   const ownIndex = [...ownList.children].indexOf(dragged);
 
   // The list gets as much room at its end as the item took, so that it does not scroll.
@@ -146,29 +125,35 @@ function startDrag<Area extends string>(
   dragged.style.width = `${width}px`;
   dragged.style.height = `${height}px`;
   ownList.dataset.drop = "";
-  ownList.style.setProperty("--dragged-size", `${size}px`);
+  ownList.style.setProperty("--dragged-size", `${ownSize}px`);
 
-  const lists = findLists(kind, dragged);
+  const lists = findLists(dragged);
   const own = lists.find(({ element }) => element === ownList);
   let list = own;
   let index = ownIndex;
   let pointer: Point = { x: 0, y: 0 };
 
-  /** How far the pointer is beside an element, wherever it is along the lists. */
-  const distanceTo = (element: HTMLElement) => {
+  /** How far the pointer is from an element along one axis. */
+  const distanceAlong = (axis: Axis, element: HTMLElement) => {
     const bounds = element.getBoundingClientRect();
-    const position = pointer[crossAxis];
-    return Math.max(0, bounds[AXES[crossAxis].start] - position, position - bounds[AXES[crossAxis].end]);
+    return Math.max(0, bounds[AXES[axis].start] - pointer[axis], pointer[axis] - bounds[AXES[axis].end]);
   };
+  const distanceTo = ({ parts }: List) =>
+    Math.min(...parts.map((part) => Math.hypot(distanceAlong("x", part), distanceAlong("y", part))));
 
+  const ownPart = ownList.closest<HTMLElement>("[data-view-area]") ?? ownList;
   const listAtPointer = () => {
-    if (distanceTo(ownList) <= TOLERANCE) return own;
-    return lists.toSorted((a, b) => distanceTo(a.areaElement) - distanceTo(b.areaElement))[0];
+    // It can go past the ends of the list, but not of the area, as there can be another one next to that.
+    const isBeside = distanceAlong(ownAxis === "x" ? "y" : "x", ownList) <= TOLERANCE;
+    if (isBeside && distanceAlong(ownAxis, ownPart) === 0) return own;
+    return lists.toSorted((a, b) => distanceTo(a) - distanceTo(b))[0];
   };
 
   const update = () => {
     const next = listAtPointer();
     if (!next) return;
+    const { start, end, scroll, translate } = AXES[next.axis];
+    const size = toSize(next.axis);
     if (next !== list) {
       if (list) {
         delete list.element.dataset.drop;
@@ -184,7 +169,10 @@ function startDrag<Area extends string>(
 
     // The gap stays in the part of the list that is in view, even if the item is past an end of it.
     const bounds = next.element.getBoundingClientRect();
-    const position = Math.max(bounds[start], Math.min(bounds[end] - size, pointer[axis] - hold[axis]));
+    const position = Math.max(
+      bounds[start],
+      Math.min(bounds[end] - size, pointer[next.axis] - hold[next.axis]),
+    );
     const offset = position - bounds[start] + next.element[scroll];
     index = next.items.filter((item) => (item.start + item.end) / 2 < offset).length;
     next.items.forEach(({ element }, i) => {
@@ -198,8 +186,11 @@ function startDrag<Area extends string>(
   let previous = performance.now();
   let frame = requestAnimationFrame(function scrollList(now) {
     if (list) {
+      const { start, end, scroll } = AXES[list.axis];
       const bounds = list.element.getBoundingClientRect();
-      const direction = pointer[axis] < bounds[start] ? -1 : pointer[axis] > bounds[end] ? 1 : 0;
+      const position = pointer[list.axis];
+      const direction =
+        position < bounds[start] + SCROLL_EDGE ? -1 : position > bounds[end] - SCROLL_EDGE ? 1 : 0;
       if (direction) {
         list.element[scroll] += direction * SCROLL_SPEED * Math.max(0, now - previous);
         update();
@@ -219,7 +210,7 @@ function startDrag<Area extends string>(
       for (const { element } of lists) element.dataset.dragging = "";
     },
     /** Puts everything back in its place, and returns where the item should go if that is another one. */
-    stop(): ViewDrop<Area> | null {
+    stop(): ViewDrop | null {
       cancelAnimationFrame(frame);
       for (const { element, items } of lists) {
         delete element.dataset.dragging;
@@ -237,13 +228,16 @@ function startDrag<Area extends string>(
   };
 }
 
-/** The lists of every area that an item can go to, apart from one that is closed. */
-function findLists<Area extends string>(kind: DragKind<Area>, dragged: HTMLElement): List<Area>[] {
-  const { start, end, scroll } = AXES[kind.axis];
-  return kind.areas.flatMap((area) => {
-    const areaElement = document.querySelector<HTMLElement>(`[data-view-area="${area}"]`);
-    const element = areaElement?.querySelector<HTMLElement>(kind.list);
-    if (!element || !areaElement?.checkVisibility({ visibilityProperty: true })) return [];
+/** The lists of every area that an item can go to, apart from a bottom panel that is closed. */
+function findLists(dragged: HTMLElement): List[] {
+  return findAreas(dragged.dataset.view ?? "").flatMap((area) => {
+    const parts = [...document.querySelectorAll<HTMLElement>(`[data-view-area="${area}"]`)].filter((part) =>
+      part.checkVisibility({ visibilityProperty: true }),
+    );
+    const element = parts.flatMap((part) => part.querySelector<HTMLElement>("[data-view-list]") ?? [])[0];
+    if (!element) return [];
+    const axis = toAxis(element);
+    const { start, end, scroll } = AXES[axis];
     const origin = element.getBoundingClientRect()[start] - element[scroll];
     const items = [...element.querySelectorAll<HTMLElement>("[data-view]")]
       .filter((item) => item !== dragged)
@@ -251,8 +245,12 @@ function findLists<Area extends string>(kind: DragKind<Area>, dragged: HTMLEleme
         const bounds = item.getBoundingClientRect();
         return { element: item, start: bounds[start] - origin, end: bounds[end] - origin };
       });
-    return [{ area, areaElement, element, items }];
+    return [{ area, parts, element, axis, items }];
   });
+}
+
+function toAxis(list: HTMLElement): Axis {
+  return list.dataset.viewList === "y" ? "y" : "x";
 }
 
 /** Keeps the click that comes with the end of a drag from counting as one on the item. */

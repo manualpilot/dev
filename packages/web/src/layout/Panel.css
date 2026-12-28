@@ -16,3 +16,7 @@
   overflow: auto;
   padding: 0 12px 12px;
 }
+
+.panel-body[data-fills] {
+  padding: 0;
+}

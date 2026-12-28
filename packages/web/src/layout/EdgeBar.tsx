@@ -1,36 +1,107 @@
-import { ActionIcon, Tooltip } from "@mantine/core";
+import { ActionIcon, Popover, Tooltip } from "@mantine/core";
 import { useMergedRef } from "@mantine/hooks";
-import { useRef } from "react";
-import { flushSync } from "react-dom";
-import { ICON_DRAG, useViewDrag } from "./useViewDrag.ts";
-import type { IconView, Side } from "./views.tsx";
+import { useEffect, useRef, useState } from "react";
+import { focusView } from "./focus.ts";
+import { TabMenu } from "./TabMenu.tsx";
+import { TabNameInput } from "./TabNameInput.tsx";
+import type { TabActions } from "./useTabActions.tsx";
+import type { OpenView } from "./useTabAreas.ts";
+import { useViewDrop } from "./useViewDrop.ts";
+import { showItem } from "./view-items.ts";
+import type { Side } from "./views.tsx";
 import "./EdgeBar.css";
 
-const TOOLTIP_POSITION = { left: "right", right: "left" } as const;
+/** Where the name of an icon shows, and the field for that. */
+const NAME_POSITION = { left: "right", right: "left" } as const;
 
 interface EdgeBarProps {
   side: Side;
-  views: readonly IconView[];
-  /** The view that is showing, or null while the panel is closed. */
-  activeId: string | null;
+  views: readonly OpenView[];
+  /** The view that is showing. Undefined while the panel is closed. */
+  activeId: string | undefined;
+  /** For the icons of tabs. */
+  actions: TabActions;
   onSelect: (id: string) => void;
-  /** Called when an icon is dropped in a place in either bar, counted without the icon itself. */
-  onMove: (id: string, side: Side, index: number) => void;
 }
 
 /**
- * The fixed bar on the left or right edge, with an icon for each view of the panel on that side. Icons can be
- * dragged into another order or to the other bar.
+ * The fixed bar on the left or right edge, with an icon for each view of the panel on that side. Icons can be dragged
+ * into another order or to the other bar. Those that are for a tab can also go to an area with tabs, and have a context
+ * menu.
  */
-export function EdgeBar({ side, views, activeId, onSelect, onMove }: EdgeBarProps) {
+export function EdgeBar({ side, views, activeId, actions, onSelect }: EdgeBarProps) {
   const listRef = useRef<HTMLDivElement>(null);
-  const { ref: dragRef, pressed } = useViewDrag(ICON_DRAG, listRef, (drop) => {
-    flushSync(() => onMove(drop.id, drop.area, drop.index));
-    // In the other bar it is a new element, without the focus that the old one had.
-    const item = drop.list.querySelector(`[data-view="${CSS.escape(drop.id)}"]`);
-    item?.querySelector("button")?.focus({ preventScroll: true });
-  });
+  const { ref: dragRef, pressed } = useViewDrop("button", listRef);
   const mergedListRef = useMergedRef(listRef, dragRef);
+  const [menuOpened, setMenuOpened] = useState(false);
+
+  // With more icons than fit, the active one may be out of sight.
+  useEffect(() => {
+    if (activeId !== undefined) showItem(listRef.current, activeId);
+  }, [activeId]);
+
+  const renderItem = (view: OpenView) => {
+    const { id, title, icon: Icon, kind, isUnsaved } = view;
+    const active = id === activeId;
+    const naming = id === actions.renamedId;
+    const label = kind ? `${title} (${kind})` : title;
+    const button = (
+      // The tooltip would stay behind when its icon is dragged away, and be in the way of the menu and the field.
+      <Tooltip label={label} position={NAME_POSITION[side]} disabled={pressed || menuOpened || naming}>
+        <ActionIcon
+          variant={active ? "filled" : "subtle"}
+          color={active ? undefined : "gray"}
+          aria-label={label}
+          aria-pressed={active}
+          onClick={() => onSelect(id)}
+        >
+          <Icon size={18} />
+        </ActionIcon>
+      </Tooltip>
+    );
+    if (!kind) {
+      return (
+        <div key={id} className="edge-bar-item" data-view={id}>
+          {button}
+        </div>
+      );
+    }
+    return (
+      <TabMenu
+        key={id}
+        title={title}
+        disabled={naming}
+        onRename={() => actions.startNaming(view)}
+        onClose={() => actions.close([view])}
+        onReturnFocus={() => focusView(side, id)}
+        onChange={setMenuOpened}
+      >
+        <div className="edge-bar-item" data-view={id}>
+          <Popover
+            opened={naming}
+            position={NAME_POSITION[side]}
+            shadow="md"
+            withRoles={false}
+            transitionProps={{ duration: 0 }}
+          >
+            <Popover.Target>
+              <div className="edge-bar-icon">
+                {button}
+                {isUnsaved && <span className="edge-bar-unsaved" role="img" aria-label="Not saved" />}
+              </div>
+            </Popover.Target>
+            <Popover.Dropdown p={4} data-view-name={id}>
+              <TabNameInput
+                tab={view}
+                onSave={(name) => actions.saveName(view, name)}
+                onClose={() => actions.stopNaming(view)}
+              />
+            </Popover.Dropdown>
+          </Popover>
+        </div>
+      </TabMenu>
+    );
+  };
 
   return (
     <div className="edge-bar" data-side={side} data-view-area={side}>
@@ -40,26 +111,9 @@ export function EdgeBar({ side, views, activeId, onSelect, onMove }: EdgeBarProp
         role="toolbar"
         aria-label={`${side} panel views`}
         aria-orientation="vertical"
+        data-view-list="y"
       >
-        {views.map(({ id, title, icon: Icon }) => {
-          const active = id === activeId;
-          return (
-            <div key={id} className="edge-bar-item" data-view={id}>
-              {/* The tooltip would stay behind when its icon is dragged away. */}
-              <Tooltip label={title} position={TOOLTIP_POSITION[side]} disabled={pressed}>
-                <ActionIcon
-                  variant={active ? "filled" : "subtle"}
-                  color={active ? undefined : "gray"}
-                  aria-label={title}
-                  aria-pressed={active}
-                  onClick={() => onSelect(id)}
-                >
-                  <Icon size={18} />
-                </ActionIcon>
-              </Tooltip>
-            </div>
-          );
-        })}
+        {views.map(renderItem)}
       </div>
     </div>
   );

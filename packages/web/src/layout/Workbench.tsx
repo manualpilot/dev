@@ -6,15 +6,19 @@ import { flushSync } from "react-dom";
 import type { Doc } from "yjs";
 import { AppLoaded } from "../AppLoaded.tsx";
 import { ConnectionWarning } from "../ConnectionWarning.tsx";
+import { SaveBufferContext } from "../files/BufferView.tsx";
 import { CurrentSessionProvider } from "../sessions/CurrentSession.tsx";
 import { SessionBar } from "../sessions/SessionBar.tsx";
 import { useSessions } from "../sessions/useSessions.ts";
 import { useSharedDocument } from "../useSharedDocument.ts";
 import { EdgeBar } from "./EdgeBar.tsx";
+import { focusView } from "./focus.ts";
 import { Panel, PanelContent } from "./Panel.tsx";
 import { TabAreasProvider } from "./TabAreas.tsx";
 import { TopMenu } from "./TopMenu.tsx";
 import { type PanelName, usePanels } from "./usePanels.ts";
+import { useTabActions } from "./useTabActions.tsx";
+import { useTabAreas } from "./useTabAreas.ts";
 import { ViewTabs } from "./ViewTabs.tsx";
 import type { Side } from "./views.tsx";
 import "./Workbench.css";
@@ -44,13 +48,14 @@ const splitterProps = {
  * The application frame: a fixed bar on each edge of the page, and inside them the main section with
  * left, right and bottom panels. The icons in the left and right bars pick the view their panel shows,
  * and the active one closes it. They can be dragged into another order or from one bar to the other, which
- * takes the view along. A bar without icons has no panel until it gets one again. The main section and the bottom panel have tabs instead, which can be opened,
- * closed, and dragged in the same way. The main section itself is always open; the bottom panel has a close
- * button, and an icon in the main section reopens it.
+ * takes the view along. A bar without icons has no panel until it gets one again. The main section and the bottom
+ * panel have tabs instead, which can be opened, closed, and dragged in the same way. A tab can also be dragged to a side
+ * panel, where it is an icon, and back. The main section itself is always open; the bottom panel has a close button, and
+ * an icon in the main section reopens it.
  * Panels resize by dragging their edge, and collapse when dragged shut.
  *
- * The top bar has the sessions of the workspace, each with its own tabs and panels. The order of the icons is the
- * same in all of them. The server keeps all this, and it is the same in every browser. Nothing shows until the
+ * The top bar has the sessions of the workspace, each with its own tabs and panels. The icons that are not for a tab are
+ * the same in all of them. The server keeps all this, and it is the same in every browser. Nothing shows until the
  * server has sent it. While it switches to another session, the one before stays, behind a loader.
  */
 export function Workbench({ children }: { children: ReactNode }) {
@@ -77,8 +82,8 @@ export function Workbench({ children }: { children: ReactNode }) {
         doc={session.doc}
         status={session.status}
       >
-        <TabAreasProvider session={session.doc}>
-          <Middle layout={layout.doc} session={session.doc} inert={!session.live}>
+        <TabAreasProvider layout={layout.doc} session={session.doc}>
+          <Middle session={session.doc} inert={!session.live}>
             {children}
           </Middle>
         </TabAreasProvider>
@@ -96,7 +101,6 @@ export function Workbench({ children }: { children: ReactNode }) {
 }
 
 interface MiddleProps {
-  layout: Doc;
   session: Doc;
   /** For when the session is about to be replaced by another. */
   inert: boolean;
@@ -104,14 +108,16 @@ interface MiddleProps {
 }
 
 /** Everything between the top and bottom bars. */
-function Middle({ layout, session, inert, children }: MiddleProps) {
+function Middle({ session, inert, children }: MiddleProps) {
   const closeBottomRef = useRef<HTMLButtonElement>(null);
   const openBottomRef = useRef<HTMLButtonElement>(null);
 
-  const { panels, update, resetSize, moveIcon } = usePanels(layout, session);
+  const tabs = useTabAreas();
+  const sideActions = { left: useTabActions("left"), right: useTabActions("right") };
+  const { panels, update, resetSize } = usePanels(session);
   // A side panel without views takes up no room, but keeps its size for when it has one again.
-  const toColumn = ({ open, active, size }: (typeof panels)[Side]) => toPixels(open && active ? size : 0);
-  const columns: SplitterPaneSize[] = [toColumn(panels.left), "100%", toColumn(panels.right)];
+  const toColumn = (side: Side) => toPixels(panels[side].open && tabs.active[side] ? panels[side].size : 0);
+  const columns: SplitterPaneSize[] = [toColumn("left"), "100%", toColumn("right")];
   const rows: SplitterPaneSize[] = ["100%", toPixels(panels.bottom.open ? panels.bottom.size : 0)];
 
   /** The panel whose edge is being dragged, with its size and those of all panes next to it from before that. */
@@ -155,27 +161,36 @@ function Middle({ layout, session, inert, children }: MiddleProps) {
   };
 
   const renderSideBar = (side: Side) => {
-    const { open, active, views } = panels[side];
-    const activeId = (open && active?.id) || null;
+    const shownId = panels[side].open ? tabs.active[side]?.id : undefined;
+    const select = (id: string) => {
+      const open = id !== shownId;
+      flushSync(() =>
+        session.transact(() => {
+          tabs.select(side, id);
+          update(side, { open });
+        }),
+      );
+      if (open) focusView(side, id);
+    };
     return (
       <EdgeBar
         side={side}
-        views={views}
-        activeId={activeId}
-        onSelect={(id) => update(side, { open: id !== activeId, activeId: id })}
-        onMove={moveIcon}
+        views={tabs.open[side]}
+        activeId={shownId}
+        actions={sideActions[side]}
+        onSelect={select}
       />
     );
   };
 
   const renderSidePanel = (side: Side, label: string) => {
-    const view = panels[side].active;
+    const view = tabs.active[side];
     // The key keeps one view's scroll position and state from carrying over to the next.
     return (
-      <Panel label={label}>
+      <Panel label={label} side={side}>
         {view && (
-          <PanelContent key={view.id} title={view.title}>
-            {view.content}
+          <PanelContent key={view.id} title={view.title} fills={view.kind !== undefined}>
+            <SaveBufferContext value={() => sideActions[side].save(view)}>{view.content}</SaveBufferContext>
           </PanelContent>
         )}
       </Panel>
@@ -197,7 +212,7 @@ function Middle({ layout, session, inert, children }: MiddleProps) {
           const side = handle === 0 ? "left" : "right";
           return {
             "aria-label": `Resize ${side} panel`,
-            disabled: !panels[side].active,
+            disabled: !tabs.active[side],
             onDoubleClick: () => resetSize(side),
           };
         }}
@@ -276,6 +291,8 @@ function Middle({ layout, session, inert, children }: MiddleProps) {
       </Splitter>
 
       {renderSideBar("right")}
+      {sideActions.left.modals}
+      {sideActions.right.modals}
     </div>
   );
 }

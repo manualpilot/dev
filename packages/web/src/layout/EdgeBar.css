@@ -1,7 +1,8 @@
 .edge-bar {
   flex: none;
+  display: flex;
+  flex-direction: column;
   width: 36px;
-  padding: 2px 0;
   border: 0 solid var(--mantine-color-default-border);
 }
 
@@ -17,12 +18,43 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  min-height: 0;
+  padding: 2px 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+/* The list clips what is further around an icon. */
+.edge-bar-item button {
+  outline-offset: 1px;
 }
 
 /* The space between icons is part of them, so that the gap for a dragged one is exactly its size. */
 .edge-bar-item {
+  flex: none;
   display: flex;
   padding: 2px 0;
+}
+
+.edge-bar-icon {
+  position: relative;
+  display: flex;
+}
+
+/* On top of the button, which has the click. */
+.edge-bar-unsaved {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: currentColor;
+  pointer-events: none;
+}
+
+.edge-bar-icon:has([aria-pressed="true"]) > .edge-bar-unsaved {
+  background-color: var(--mantine-color-white);
 }
 
 /* The icons that make way for a dragged one. After the drop they only finish a slide to where they are. */

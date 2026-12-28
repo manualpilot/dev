@@ -14,28 +14,60 @@ import { isInPlace, movePath } from "../files/paths.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { useSharedMap } from "../useSharedDocument.ts";
 import { findPositions } from "./positions.ts";
-import { type TabAreas, TabAreasContext, type TabView } from "./useTabAreas.ts";
-import { findTabView, nextTerminalId, type TabArea } from "./views.tsx";
+import { type OpenView, type TabAreas, TabAreasContext } from "./useTabAreas.ts";
+import {
+  AREAS,
+  type Area,
+  findTabView,
+  isSide,
+  nextTerminalId,
+  SIDE_VIEWS,
+  SIDES,
+  type Side,
+} from "./views.tsx";
 
-/** Where the tab of a view is. */
+/** Where a tab is. On a side it is an icon. */
 interface TabPlace {
-  area: TabArea;
+  area: Area;
   position: number;
   /** For a buffer, and for a terminal that was renamed. The server uses this too. */
   name?: string;
 }
 
+/** Where the icon is of a view that the side panels have at first. */
+interface IconPlace {
+  side: Side;
+  position: number;
+}
+
+/** The views of the side panels where they are at first, which is also where one is that was never moved. */
+const DEFAULT_ICONS = SIDES.flatMap((side) =>
+  SIDE_VIEWS[side].map((view, position) => ({ view, side, position })),
+);
+
+interface TabAreasProviderProps {
+  layout: Doc;
+  session: Doc;
+  children: ReactNode;
+}
+
 /**
- * Keeps the tabs of the main section and the bottom panel, which can move from one to the other. They are in the
- * document of the session, so that they are the same wherever it is open. The server puts the first one there.
+ * Keeps the tabs, which can move between the main section and all panels. They are in the document of the session, so
+ * that they are the same wherever it is open. The server puts the first one there. The other views of the side panels
+ * have their places in the layout document, as those are the same in every session.
  */
-export function TabAreasProvider({ session, children }: { session: Doc; children: ReactNode }) {
-  // The keys are the ids of the views that have a tab.
+export function TabAreasProvider({ layout, session, children }: TabAreasProviderProps) {
+  // The keys are the ids of the views. Each one is a key of its own: when two browsers change different ones at the same
+  // time both changes stay, and when it is the same one the last change wins.
   const placeMap = session.getMap<TabPlace>(TABS);
-  // The id of the view that each area shows.
+  const iconMap = layout.getMap<IconPlace>("icons");
+  // The id of the view that each area shows. A side has it with the rest of its panel.
   const activeMap = session.getMap<string>("active-tabs");
+  const sideMaps = { left: session.getMap("left-panel"), right: session.getMap("right-panel") };
   const places = useSharedMap(placeMap);
+  const iconPlaces = useSharedMap(iconMap);
   const activeIds = useSharedMap(activeMap);
+  const sides = { left: useSharedMap(sideMaps.left), right: useSharedMap(sideMaps.right) };
 
   // Another window can close the tab of a file too.
   const { name, unsaved, programs, shell } = useCurrentSession();
@@ -46,57 +78,75 @@ export function TabAreasProvider({ session, children }: { session: Doc; children
     );
   }, [places, name]);
 
-  const toTabs = (area: TabArea) =>
-    Object.entries(places)
-      .flatMap(([id, place]) => {
-        // A saved view may be gone after an update.
-        const view = place.area === area && findTabView(id, place.name ?? programs?.[id] ?? shell);
-        const path = toFilePath(id);
-        const isUnsaved = path === undefined ? isBufferId(id) : unsaved.includes(path);
-        return view ? [{ ...view, isUnsaved, position: place.position }] : [];
-      })
+  // Places of views that are gone after an update are left out.
+  const icons = DEFAULT_ICONS.map(({ view, ...place }) => {
+    const { side, position } = iconPlaces[view.id] ?? place;
+    return { ...view, area: side, position };
+  });
+  const tabs = Object.entries(places).flatMap(([id, { area, position, name }]) => {
+    const view = findTabView(id, name ?? programs?.[id] ?? shell);
+    const path = toFilePath(id);
+    const isUnsaved = path === undefined ? isBufferId(id) : unsaved.includes(path);
+    return view ? [{ ...view, isUnsaved, area, position }] : [];
+  });
+  const toOpen = (area: Area) =>
+    [...icons, ...tabs]
+      .filter((view) => view.area === area)
       // Two browsers can open a tab in the same place. Those have to end up in the same order in both.
       .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
-  const open = { main: toTabs("main"), bottom: toTabs("bottom") };
-  const active = {
-    main: open.main.find(({ id }) => id === activeIds.main) ?? open.main[0],
-    bottom: open.bottom.find(({ id }) => id === activeIds.bottom) ?? open.bottom[0],
+  const open = {
+    main: toOpen("main"),
+    bottom: toOpen("bottom"),
+    left: toOpen("left"),
+    right: toOpen("right"),
   };
 
-  const activate = (area: TabArea, id: string) => void activeMap.set(area, id);
+  const toActive = (area: Area) => {
+    const activeId = isSide(area) ? (sides[area].activeId ?? SIDE_VIEWS[area][0]?.id) : activeIds[area];
+    return open[area].find(({ id }) => id === activeId) ?? open[area][0];
+  };
+  const active = {
+    main: toActive("main"),
+    bottom: toActive("bottom"),
+    left: toActive("left"),
+    right: toActive("right"),
+  };
 
-  const put = (
-    id: string,
-    area: TabArea,
-    index: number,
-    place: Partial<TabPlace> | undefined = places[id],
-  ) => {
-    const others = open[area].filter((tab) => tab.id !== id);
+  /** Without an id, it is for an area that has no views left. */
+  const activate = (area: Area, id: string | undefined) => {
+    if (isSide(area)) sideMaps[area].set("activeId", id);
+    else if (id === undefined) activeMap.delete(area);
+    else activeMap.set(area, id);
+  };
+
+  const put = (id: string, area: Area, index: number, place: Partial<TabPlace> | undefined = places[id]) => {
+    const others = open[area].filter((view) => view.id !== id);
     for (const { id: movedId, position } of findPositions(others, id, index)) {
-      placeMap.set(movedId, { ...(movedId === id ? place : places[movedId]), area, position });
+      const isIcon = icons.some((icon) => icon.id === movedId);
+      if (!isIcon) placeMap.set(movedId, { ...(movedId === id ? place : places[movedId]), area, position });
+      else if (isSide(area)) iconMap.set(movedId, { side: area, position });
     }
   };
 
-  const add = (id: string, area: TabArea, place?: Pick<TabPlace, "name">) =>
+  const add = (id: string, area: Area, place?: Pick<TabPlace, "name">) =>
     session.transact(() => {
       put(id, area, open[area].length, place);
       activate(area, id);
     });
 
-  /** For tabs that leave their area: if one of them was the active one, the nearest one that stays takes over. */
-  const passOn = (ids: readonly string[], area: TabArea) => {
+  /** For views that leave their area: if one of them was the active one, the nearest one that stays takes over. */
+  const passOn = (ids: readonly string[], area: Area) => {
     const index = open[area].findIndex(({ id }) => id === active[area]?.id && ids.includes(id));
     if (index === -1) return;
-    const stays = ({ id }: TabView) => !ids.includes(id);
+    const stays = ({ id }: OpenView) => !ids.includes(id);
     const neighbor = open[area].slice(index).find(stays) ?? open[area].slice(0, index).findLast(stays);
-    if (neighbor) activeMap.set(area, neighbor.id);
-    else activeMap.delete(area);
+    activate(area, neighbor?.id);
   };
 
   const closeTabs = (ids: readonly string[]) =>
     session.transact(() => {
       for (const id of ids) placeMap.delete(id);
-      for (const area of ["main", "bottom"] as const) passOn(ids, area);
+      for (const area of AREAS) passOn(ids, area);
     });
 
   /** The ids of the tabs for a file, or for all files in a directory. */
@@ -121,7 +171,7 @@ export function TabAreasProvider({ session, children }: { session: Doc; children
     open,
     active,
     select: activate,
-    addTerminal: (area) => add(nextTerminalId([...open.main, ...open.bottom].map(({ id }) => id)), area),
+    addTerminal: (area) => add(nextTerminalId(Object.keys(places)), area),
     addBuffer: () => add(createBufferId(), "main", { name: nameBuffer(new Date()) }),
     openFile: (path) => {
       const id = toFileViewId(path);
@@ -129,7 +179,7 @@ export function TabAreasProvider({ session, children }: { session: Doc; children
       const from = places[id]?.area;
       session.transact(() => {
         if (from !== "main") put(id, "main", open.main.length);
-        if (from === "bottom") passOn([id], from);
+        if (from && from !== "main") passOn([id], from);
         activate("main", id);
       });
     },
@@ -147,15 +197,17 @@ export function TabAreasProvider({ session, children }: { session: Doc; children
     close: (...ids) => closeTabs(ids),
     closeFiles: (place) => closeTabs(findFileTabs(place)),
     move: (id, area, index) => {
-      const from = places[id]?.area;
+      const from = [...icons, ...tabs].find((view) => view.id === id)?.area;
       // Another browser can close a tab while it is dragged.
       if (!from) return;
-      session.transact(() => {
-        put(id, area, index);
-        if (from === area) return;
-        passOn([id], from);
-        activate(area, id);
-      });
+      layout.transact(() =>
+        session.transact(() => {
+          put(id, area, index);
+          if (from === area) return;
+          passOn([id], from);
+          activate(area, id);
+        }),
+      );
     },
   };
 
