@@ -128,6 +128,11 @@ export class Workbench {
     return this.page.getByRole("menu", { name: "New tab" }).getByRole("menuitem");
   }
 
+  /** The items of the context menu of the button for a new tab and the room next to it, while it is open. */
+  tabSpaceItems() {
+    return this.page.getByRole("menu", { name: "Tabs", exact: true }).getByRole("menuitem");
+  }
+
   /** The room to the right of the button for a new tab. */
   tabSpace(area: TabArea) {
     return this.area(area).locator(".view-tabs-rest");
@@ -548,6 +553,7 @@ async function startServer(databasePath: string, configHome: string, shell: stri
       DATABASE_PATH: databasePath,
       NODE_ENV: "production",
       PORT: "0",
+      SAVE_DELAY: "500",
       XDG_CONFIG_HOME: configHome,
       SHELL: shell,
       PS1: "$ ",

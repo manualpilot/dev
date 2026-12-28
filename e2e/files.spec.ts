@@ -364,6 +364,85 @@ test("others show with their cursor and what they have selected, each in a color
   await expect(selections).toHaveCount(0);
 });
 
+/** The lines of a file with a mark next to their number, from top to bottom. */
+async function lineChanges(page: Page, name: string) {
+  const lines = await editor(page, name)
+    .locator(".margin-view-overlays > div")
+    .evaluateAll((lines) =>
+      lines.map((line) => ({
+        number: Number(line.querySelector(".line-numbers")?.textContent),
+        change: line.querySelector(".line-change")?.className.match(/line-(added|modified|removed-\w+)/)?.[1],
+      })),
+    );
+  return lines
+    .filter(({ change }) => change)
+    .sort((a, b) => a.number - b.number)
+    .map(({ number, change }) => `${number} ${change}`);
+}
+
+test("lines that were added, modified or removed since the last commit have a mark", async ({
+  context,
+  page,
+  repository,
+}) => {
+  const file = join(repository, "long.txt");
+  await row(page, "long.txt").click();
+  await expect(text(page, "long.txt")).toContainText("line 1");
+  const other = await context.newPage();
+  await new Workbench(other).open();
+  await expect(text(other, "long.txt")).toContainText("line 1");
+  expect(await lineChanges(page, "long.txt")).toEqual([]);
+
+  // While it is typed, before it is saved.
+  await text(page, "long.txt").locator(".view-line").first().click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("!");
+  await expect.poll(() => lineChanges(page, "long.txt")).toEqual(["1 modified"]);
+  await expect.poll(() => lineChanges(other, "long.txt")).toEqual(["1 modified"]);
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => lineChanges(page, "long.txt")).toEqual([]);
+
+  // From outside of the editor.
+  const changed = LONG.replace("line 1\n", "")
+    .replace("line 4\n", "line 4\nnew\nnew\n")
+    .replace("line 6\n", "line six\n")
+    .replace("line 9\n", "");
+  writeFileSync(file, changed);
+  const marks = ["1 removed-above", "4 added", "5 added", "7 modified", "9 removed-below"];
+  await expect.poll(() => lineChanges(page, "long.txt")).toEqual(marks);
+  const color = (name: string) =>
+    page
+      .locator(`.line-${name}`)
+      .first()
+      .evaluate((element) => getComputedStyle(element, "::before").borderLeftColor);
+  const colors = await Promise.all(["added", "modified", "removed-below"].map(color));
+  expect(new Set(colors).size).toBe(3);
+
+  // They are still there after another tab, and gone with a commit.
+  await row(page, "README.md").click();
+  await expect(text(page, "README.md")).toHaveText("Read me");
+  await row(page, "long.txt").click();
+  await expect.poll(() => lineChanges(page, "long.txt")).toEqual(marks);
+  git(repository, "commit", "--all", "--message=Lines");
+  await expect.poll(() => lineChanges(page, "long.txt")).toEqual([]);
+  await expect.poll(() => lineChanges(other, "long.txt")).toEqual([]);
+});
+
+test("a new file has no marks until it is committed", async ({ page, repository }) => {
+  writeFileSync(join(repository, "new.txt"), "one\ntwo");
+  git(repository, "add", "new.txt");
+  await row(page, "new.txt").click();
+  await goToEnd(page, "new.txt");
+  await page.keyboard.type("!");
+  await expect.poll(() => readFileSync(join(repository, "new.txt"), "utf8")).toBe("one\ntwo!");
+  // Longer than it takes until the server looks at the last commit again.
+  await page.waitForTimeout(1500);
+  expect(await lineChanges(page, "new.txt")).toEqual([]);
+  git(repository, "commit", "--all", "--message=New");
+  await page.keyboard.type("!");
+  await expect.poll(() => lineChanges(page, "new.txt")).toEqual(["2 modified"]);
+});
+
 test("only what is typed changes the file", async ({ page, repository, workbench }) => {
   const mixed = "\uFEFFone\r\ntwo\r\n\r\nno end";
   writeFileSync(join(repository, "README.md"), mixed);

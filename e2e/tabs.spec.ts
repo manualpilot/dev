@@ -469,6 +469,63 @@ for (const area of AREAS) {
     await expect(workbench.viewInput(area, SHELL)).toBeFocused();
   });
 
+  test(`the plus button of the ${area.toLowerCase()} and the room next to it have a context menu`, async ({
+    page,
+    workbench,
+  }) => {
+    const [button, space, items] = [
+      workbench.newTabButton(area),
+      workbench.tabSpace(area),
+      workbench.tabSpaceItems(),
+    ];
+    const labels = area === "Main section" ? ["New Terminal", "New Buffer"] : ["New Terminal"];
+    const names = [1, 2, 3].map((view) => tabTitle(area, view));
+    const box = await space.boundingBox();
+    if (!box) throw new Error("the row of tabs is not visible");
+
+    await space.click({ button: "right", position: { x: 200, y: 18 } });
+    await expect(items).toHaveText(labels);
+    await expect(async () => {
+      const menu = await page.getByRole("menu").boundingBox();
+      expect(Math.abs((menu?.x ?? 0) - (box.x + 200))).toBeLessThan(4);
+      expect(Math.abs((menu?.y ?? 0) - (box.y + 18))).toBeLessThan(4);
+    }).toPass({ timeout: 3000 });
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(button).toBeFocused();
+    await expect(workbench.tabs(area)).toHaveText(names);
+
+    await space.click({ button: "right", position: { x: 200, y: 18 } });
+    await items.filter({ hasText: "New Terminal" }).click();
+    await expect(workbench.tabs(area)).toHaveText([...names, SHELL]);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(workbench.viewInput(area, SHELL)).toBeFocused();
+
+    // It takes the place of the menu that a click opens, and the other way around.
+    if (area === "Main section") {
+      await button.click();
+      await expect(workbench.newTabItems()).toHaveCount(2);
+    }
+    await button.click({ button: "right" });
+    await expect(items).toHaveText(labels);
+    await expect(page.getByRole("menu")).toHaveCount(1);
+    if (area === "Main section") {
+      await button.click();
+      await expect(workbench.newTabItems()).toHaveText(["Terminal", "Buffer"]);
+      await expect(page.getByRole("menu")).toHaveCount(1);
+      // That menu does not have one itself.
+      await workbench.newTabItems().first().click({ button: "right" });
+      await expect(items).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+
+      await button.click({ button: "right" });
+      await items.filter({ hasText: "New Buffer" }).click();
+      await expect(workbench.tabs(area)).toHaveText([...names, SHELL, /^Buffer_/]);
+      await expect(workbench.view(area).getByRole("textbox", { name: /^Buffer_/ })).toBeFocused();
+    }
+  });
+
   test(`a double click renames a tab in the ${area.toLowerCase()}, also after a reload`, async ({
     page,
     workbench,

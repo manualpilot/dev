@@ -223,6 +223,35 @@ export async function findChanges(directory: string) {
   return changes;
 }
 
+/** A file in the last commit. */
+export interface CommittedFile {
+  /** That of what is in it, which another text does not have. */
+  id: string;
+  /** In bytes. */
+  size: number;
+}
+
+/** Finds a file of a directory in the last commit, by its name. A link does not count, as it has no text of its own. */
+export async function findCommitted(directory: string, name: string): Promise<CommittedFile | undefined> {
+  const line = await readGit(directory, "ls-tree", "-z", "--long", "HEAD", "--", `./${name}`);
+  const [, id, size] = /^100\d+ blob (\w+) +(\d+)\t/.exec(line) ?? [];
+  return id === undefined ? undefined : { id, size: Number(size) };
+}
+
+/** Reads a file of a directory as it is in the last commit, or as Git would write it to the disk. */
+export async function readCommitted(directory: string, name: string) {
+  try {
+    const { stdout, exited } = Bun.spawn(["git", "cat-file", "--filters", `HEAD:./${name}`], {
+      cwd: directory,
+      stderr: "ignore",
+    });
+    const bytes = await new Response(stdout).bytes();
+    return (await exited) === 0 ? bytes : undefined;
+  } catch {
+    // The directory is gone.
+  }
+}
+
 /** Returns what Git prints, or "" if the directory is gone. This is without the 50 ms that simple-git can add. */
 async function readGit(directory: string, ...args: string[]) {
   try {

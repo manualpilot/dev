@@ -4,13 +4,14 @@ import { basename, dirname, join, parse } from "node:path";
 import { Hocuspocus } from "@hocuspocus/server";
 import { Elysia, t } from "elysia";
 import { applyUpdate, Doc, encodeStateAsUpdate } from "yjs";
+import { watchCommitted } from "./committed.ts";
 import { isDirectory } from "./directories.ts";
 import { FILE_TEXT } from "./file-text.ts";
 import { type Files, watchFiles } from "./files.ts";
 import type { Forward, openForwards } from "./forwards.ts";
 import { OPEN_DIRECTORIES } from "./open-directories.ts";
 import { createQueue } from "./queue.ts";
-import { type FileStatus, isWorktreePath, openFile, type StoredFile } from "./shared-file.ts";
+import { type FileMessage, isWorktreePath, openFile, type StoredFile } from "./shared-file.ts";
 import { BUFFER_VIEW_PREFIX, TABS } from "./tabs.ts";
 import type { openTerminals, TerminalPrograms } from "./terminals.ts";
 
@@ -54,7 +55,7 @@ export interface SessionLosses {
  * this changes.
  *
  * The document of a file has its text, which is saved in the file too, and goes along with changes to that. Those that
- * have it open get the JSON of FileStatus. The message "save" from one of them saves the text right away.
+ * have it open get the JSON of FileMessage. The message "save" from one of them saves the text right away.
  *
  * The document of a buffer is only in the database, until it is saved to a file. Its FileStatus is always the same.
  *
@@ -128,7 +129,8 @@ export function openDocuments(
   const terminalWatchers = new WeakMap<Doc, ReturnType<typeof terminals.watch>>();
   /** For the documents of the files that are open. */
   const openFiles = new WeakMap<Doc, Awaited<ReturnType<typeof openFile>>>();
-  const toMessage = (content: Partial<SessionStatus> | FileStatus) => JSON.stringify(content);
+  const committedWatchers = new WeakMap<Doc, ReturnType<typeof watchCommitted>>();
+  const toMessage = (content: Partial<SessionStatus> | FileMessage) => JSON.stringify(content);
 
   /** The files with text that is not on the disk yet. One that could not be saved stays here when it closes. */
   const unsaved = new Set<string>();
@@ -183,7 +185,8 @@ export function openDocuments(
       if (id === undefined) return load.get({ name: documentName })?.state;
       const session = loadSession.get({ id });
       if (path === undefined || !session) return session?.state;
-      const file = await openFile(join(session.worktree, path), {
+      const location = join(session.worktree, path);
+      const file = await openFile(location, {
         shared: document,
         stored: loadFile.get({ id, path }) ?? undefined,
         store: ({ id: documentId, ...stored }) => saveFile.run({ id, path, documentId, ...stored }),
@@ -192,6 +195,11 @@ export function openDocuments(
       });
       openFiles.set(document, file);
       document.on("destroy", file.stop);
+      const committedWatcher = watchCommitted(location, (committed) =>
+        document.broadcastStateless(toMessage({ committed })),
+      );
+      committedWatchers.set(document, committedWatcher);
+      document.on("destroy", committedWatcher.stop);
     },
     afterLoadDocument: async ({ documentName, document }) => {
       const { id, path } = parseSessionName(documentName) ?? {};
@@ -254,6 +262,8 @@ export function openDocuments(
           };
       // What is not there yet, it gets with the others.
       if (content !== undefined) connection.sendStateless(toMessage(content));
+      const committed = committedWatchers.get(document)?.current();
+      if (committed !== undefined) connection.sendStateless(toMessage({ committed }));
     },
     onDisconnect: async ({ documentName }) => {
       if (parseBufferName(documentName) || parseSessionName(documentName)?.path !== undefined) return;

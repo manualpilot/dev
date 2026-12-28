@@ -383,3 +383,32 @@ test("a terminal does not show before it has a size", async ({ page, workbench }
   release();
   await expect(canvas).toHaveCSS("opacity", "1");
 });
+
+test("a click in a terminal closes any menu, and gives the terminal the focus", async ({
+  page,
+  workbench,
+}) => {
+  const main = "Main section";
+  await expect(findScreen(page)).toBeVisible();
+  await workbench.addBuffer();
+  const menus = {
+    "the plus button": () => workbench.newTabButton(main).click(),
+    "the room next to the plus button": () =>
+      workbench.tabSpace(main).click({ button: "right", position: { x: 200, y: 18 } }),
+    "a tab": () => workbench.tabs(main).first().click({ button: "right" }),
+    "a session": () => workbench.sessions().first().click({ button: "right" }),
+    "the worktree": () => page.locator(".worktree").click({ button: "right" }),
+    "the top bar": () => workbench.menuButton("File").click(),
+  };
+  for (const [name, open] of Object.entries(menus)) {
+    await test.step(name, async () => {
+      await open();
+      await expect(page.getByRole("menu")).toHaveCount(1);
+      await workbench.viewContent(AREA, SHELL).click();
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      // Longer than it takes for a menu to give the focus back to what had it.
+      await page.waitForTimeout(100);
+      await expect(workbench.viewInput(AREA, SHELL)).toBeFocused();
+    });
+  }
+});

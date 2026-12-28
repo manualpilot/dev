@@ -5,13 +5,14 @@ import type {
   SessionDocumentName,
 } from "@manualpilot/mp-dev-server/documents";
 import { FILE_TEXT } from "@manualpilot/mp-dev-server/file-text";
-import type { FileStatus } from "@manualpilot/mp-dev-server/shared-file";
+import type { FileMessage, FileStatus } from "@manualpilot/mp-dev-server/shared-file";
 import type { editor } from "modern-monaco/editor-core";
 import { Doc } from "yjs";
 import { api } from "../api.ts";
 import { connect } from "../useSharedDocument.ts";
 import { bindText } from "./binding.ts";
 import { shareCursors } from "./collaborators.ts";
+import { markLineChanges } from "./line-changes.ts";
 import { findLanguage, type Monaco } from "./monaco.ts";
 
 /** What shows for a file: its text in the editor, or why there is none. */
@@ -121,8 +122,11 @@ export class OpenFile {
   #doc = new Doc();
   #provider: HocuspocusProvider | undefined;
   #status: FileStatus | undefined;
+  /** The text in the last commit, or null if that does not have the file. */
+  #committed: string | null = null;
   /** This is there once the document is. */
   #model: editor.ITextModel | undefined;
+  #lineMarks: ReturnType<typeof markLineChanges> | undefined;
   #editor: editor.ICodeEditor | undefined;
   /** Where the editor was the last time that it showed the file. */
   #viewState: editor.ICodeEditorViewState | null = null;
@@ -205,7 +209,13 @@ export class OpenFile {
       token: () => this.#status?.id ?? "",
       onAuthenticationFailed: () => this.#startOver(),
       onStateless: ({ payload }) => {
-        this.#status = JSON.parse(payload);
+        const message: FileMessage = JSON.parse(payload);
+        if ("committed" in message) {
+          this.#committed = message.committed;
+          this.#lineMarks?.compareWith(this.#committed);
+          return;
+        }
+        this.#status = message;
         this.#update();
       },
       onSynced: () => {
@@ -264,6 +274,8 @@ export class OpenFile {
       bracketColorizationOptions: { enabled: false, independentColorPoolPerBracketType: false },
     });
     bindText(this.#monaco, model, text, () => this.#editor);
+    this.#lineMarks = markLineChanges(model);
+    this.#lineMarks.compareWith(this.#committed);
     return model;
   }
 }

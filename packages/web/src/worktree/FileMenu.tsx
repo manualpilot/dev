@@ -28,8 +28,6 @@ export function FileMenu(props: FileMenuProps) {
       shadow="md"
       position="bottom-start"
       offset={2}
-      // Otherwise it stays open when something else is clicked with the right button.
-      clickOutsideCapture
       // Mantine does this after a while, which would take the focus from the field for a new name.
       returnFocus={false}
       onChange={onChange}

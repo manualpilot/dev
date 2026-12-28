@@ -23,10 +23,12 @@ import { openDatabase } from "./database.ts";
 import type { FileDocumentName, SessionStatus } from "./documents.ts";
 import { FILE_TEXT } from "./file-text.ts";
 import { OPEN_DIRECTORIES } from "./open-directories.ts";
-import type { FileStatus } from "./shared-file.ts";
+import type { FileMessage, FileStatus } from "./shared-file.ts";
 import { TABS } from "./tabs.ts";
 import { createOpenApp } from "./test-app.ts";
-import { createTemporaryDirectory } from "./test-repository.ts";
+import { createTemporaryDirectory, git, initRepository } from "./test-repository.ts";
+
+process.env.SAVE_DELAY = "500";
 
 let db: Database;
 let app: ReturnType<typeof createOpenApp>;
@@ -222,6 +224,7 @@ describe("a file in the worktree of a session", () => {
   /** Opens the file in another browser. */
   async function openFile(name: FileDocumentName = "session-1/src/a, b?.ts") {
     const statuses: FileStatus[] = [];
+    const committed: (string | null)[] = [];
     let isRefused = false;
     const provider: HocuspocusProvider = new HocuspocusProvider({
       url: url(),
@@ -229,7 +232,11 @@ describe("a file in the worktree of a session", () => {
       delay: 50,
       minDelay: 50,
       token: () => statuses.at(-1)?.id ?? "",
-      onStateless: ({ payload }) => statuses.push(JSON.parse(payload)),
+      onStateless: ({ payload }) => {
+        const message: FileMessage = JSON.parse(payload);
+        if ("committed" in message) committed.push(message.committed);
+        else statuses.push(message);
+      },
       onAuthenticationFailed: () => {
         isRefused = true;
       },
@@ -240,6 +247,7 @@ describe("a file in the worktree of a session", () => {
     return {
       provider,
       statuses,
+      committed,
       text,
       isRefused: () => isRefused,
       hasText: (expected: string) => until(() => text.toString() === expected),
@@ -268,6 +276,21 @@ describe("a file in the worktree of a session", () => {
     // It has a table of its own.
     expect(savedCount()).toBe(0);
     expect(savedSessions()).toEqual([]);
+  });
+
+  test("comes with its text in the last commit, for every browser", async () => {
+    const one = await openFile();
+    await until(() => one.committed.length > 0);
+    expect(one.committed).toEqual([null]);
+    initRepository(worktree);
+    git(worktree, "add", ".");
+    git(worktree, "commit", "--message=Files");
+    await until(() => one.committed.at(-1) === "one\n");
+    one.text.insert(0, "zero\n");
+    const two = await openFile();
+    await until(() => two.committed.length > 0);
+    expect(two.committed).toEqual(["one\n"]);
+    expect(one.committed).toEqual([null, "one\n"]);
   });
 
   test("is saved right away when a browser asks for that, or when the last one leaves", async () => {

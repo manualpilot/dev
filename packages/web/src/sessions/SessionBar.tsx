@@ -116,13 +116,7 @@ function SessionButton({ session, active, showCount, onSelect, onRename, onClose
       offset={4}
       zIndex={1}
     >
-      <Menu
-        shadow="md"
-        position="bottom-start"
-        offset={2}
-        // Otherwise it stays open when another session is clicked with the right button.
-        clickOutsideCapture
-      >
+      <Menu shadow="md" position="bottom-start" offset={2}>
         <Menu.ContextMenu>
           <Button
             ref={buttonRef}

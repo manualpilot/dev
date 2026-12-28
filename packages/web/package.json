@@ -30,6 +30,7 @@
     "dejavu-fonts-ttf": "2.37.3",
     "elysia": "catalog:",
     "modern-monaco": "catalog:",
+    "node-diff3": "catalog:",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "restty": "0.3.2",

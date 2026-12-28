@@ -20,6 +20,8 @@ import { FILE_TEXT } from "./file-text.ts";
 import { type FileStatus, isWorktreePath, openFile, type StoredFile } from "./shared-file.ts";
 import { createTemporaryDirectory } from "./test-repository.ts";
 
+process.env.SAVE_DELAY = "500";
+
 const UNREADABLE = "The server could not read this file";
 /** Longer than it takes to notice a change, or to save one. */
 const PAUSE = 800;

@@ -21,6 +21,14 @@ export type FileStatus = {
     }
 );
 
+/** What those that have a file open get to know about it. Each message has one of the two. */
+export type FileMessage =
+  | FileStatus
+  | {
+      /** Its text in the last commit, or null if that does not have it. */
+      committed: string | null;
+    };
+
 /** What is kept of a file while no browser has it open, and when the server stops. */
 export interface StoredFile {
   id: string;
@@ -49,14 +57,14 @@ interface Format {
 /** In milliseconds. This is how long it can take until a change to the file shows. */
 const READ_INTERVAL = 200;
 
-/** In milliseconds. The text is saved once nobody has changed it for this long. */
-const SAVE_DELAY = 500;
+/** In milliseconds. The text is saved once nobody has changed it for this long. The tests set a shorter time. */
+const SAVE_DELAY = 7000;
 
 /** In milliseconds. After the file has moved, this is how long it can take until everyone has it in its new place. */
 const MOVE_DELAY = 2000;
 
 /** In bytes. The editor gets slow with larger files. */
-const MAX_SIZE = 10 * 1024 * 1024;
+export const MAX_SIZE = 10 * 1024 * 1024;
 
 /** Git also looks at this many bytes to tell whether a file is text. */
 const SAMPLE_SIZE = 8000;
@@ -206,7 +214,7 @@ export async function openFile(
   };
   const saveSoon = () => {
     clearTimeout(saveTimer);
-    if (!stopped) saveTimer = setTimeout(save, SAVE_DELAY);
+    if (!stopped) saveTimer = setTimeout(save, Number(process.env.SAVE_DELAY ?? SAVE_DELAY));
   };
 
   let readTimer: ReturnType<typeof setTimeout> | undefined;
@@ -268,7 +276,7 @@ async function readText(file: string, size: number) {
   if (size > MAX_SIZE) return { error: "This file is too large to show" };
   try {
     const bytes = await readFile(file);
-    if (bytes.subarray(0, SAMPLE_SIZE).includes(0)) return { error: "This file is not text" };
+    if (!isText(bytes)) return { error: "This file is not text" };
     // Other encodings show as well as they can, but would not survive a change.
     return { ...decode(bytes), readOnly: !isUtf8(bytes) || !(await isWritable(file)) };
   } catch {
@@ -283,7 +291,11 @@ async function isWritable(file: string) {
   );
 }
 
-function decode(bytes: Uint8Array): { text: string; format: Format } {
+export function isText(bytes: Uint8Array) {
+  return !bytes.subarray(0, SAMPLE_SIZE).includes(0);
+}
+
+export function decode(bytes: Uint8Array): { text: string; format: Format } {
   const raw = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
   const bom = raw.startsWith(BOM);
   const text = bom ? raw.slice(BOM.length) : raw;
