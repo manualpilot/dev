@@ -19,6 +19,7 @@ test("a new tab in the main section is for a terminal or a buffer, and one in th
   await expect(workbench.tabs(MAIN)).toHaveCount(0);
 
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("menu", { name: "New tab" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(items.nth(0)).toBeFocused();
   await page.keyboard.press("Enter");
