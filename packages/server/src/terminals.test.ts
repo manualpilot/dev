@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { treaty } from "@elysiajs/eden";
 import { HocuspocusProvider } from "@hocuspocus/provider";
@@ -33,7 +33,7 @@ beforeEach(() => {
   db.query("INSERT INTO sessions (workspace_id, name, worktree) VALUES (1, 'main', $worktree)").run({
     worktree,
   });
-  app = createOpenApp(db, undefined, undefined, openTerminals(db, 100));
+  app = createOpenApp(db, undefined, undefined, openTerminals(db, 100, join(root, "images")));
   app.listen(0);
   sockets = [];
 });
@@ -385,6 +385,31 @@ test("a window that cannot keep up skips output, and does not hold up the others
   expect(rest.length).toBeLessThan(megabyte);
   // Its first line has the modes that are still set.
   expect(fast.output().endsWith(rest.slice(rest.indexOf("\n") + 1))).toBe(true);
+});
+
+test("a program can read an image that is pasted, until the terminal closes", async () => {
+  const api = treaty<Api>(address()).api;
+  const paste = (type: string, name = "session-1/terminal-1") =>
+    api.terminals.images.post({ image: new File(["pixels"], "image", { type }) }, { query: { name } });
+  expect((await paste("image/png")).status).toBe(404);
+  const terminal = await show();
+  const other = await show("session-1/terminal-2");
+  const { data } = await paste("image/png");
+  if (!data) throw new Error("the image was not saved");
+  expect(data.path).toMatch(/\/images\/[\w-]+\.png$/);
+  terminal.type(`echo [$(cat ${data.path})]\r`);
+  await terminal.prints("[pixels]");
+
+  expect((await paste("image/jpeg")).data?.path).toEndWith(".jpeg");
+  expect((await paste("image/svg+xml", "session-1/terminal-2")).data?.path).toEndWith(".svg");
+  expect((await paste("text/plain")).status).toBe(415);
+  expect((await paste("image/../../x")).status).toBe(415);
+  const list = () => readdirSync(join(root, "images"));
+  expect(list()).toHaveLength(3);
+  terminal.type("exit\r");
+  await until(() => list().length === 1);
+  other.type("exit\r");
+  await until(() => list().length === 0);
 });
 
 test("another site cannot open a terminal", async () => {

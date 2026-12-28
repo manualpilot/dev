@@ -57,6 +57,13 @@ export function TerminalPreferences({ preferences, onSaved }: TerminalPreference
           if (value) api.preferences["terminal.unfocusedCursorStyle"].put({ value }).then(finish);
         }}
       />
+      <Switch
+        label="Copy on Select"
+        checked={preferences["terminal.copyOnSelect"]}
+        onChange={({ currentTarget: { checked } }) => {
+          api.preferences["terminal.copyOnSelect"].put({ value: checked }).then(finish);
+        }}
+      />
       {failed && (
         <Text size="sm" c="red" role="alert">
           The server could not save this

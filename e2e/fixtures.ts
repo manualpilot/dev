@@ -304,6 +304,7 @@ export class Workbench {
       cursorStyleInput: modal.getByRole("combobox", { name: "Cursor Style", exact: true }),
       unfocusedCursorStyleInput: modal.getByRole("combobox", { name: "Unfocused Cursor Style" }),
       cursorBlinkSwitch: modal.getByRole("switch", { name: "Blinking Cursor" }),
+      copyOnSelectSwitch: modal.getByRole("switch", { name: "Copy on Select" }),
       interfaceFontInput: modal.getByRole("combobox", { name: "Interface" }),
       editorFontInput: modal.getByRole("combobox", { name: "Editor" }),
       terminalFontInput: modal.getByRole("combobox", { name: "Terminal" }),

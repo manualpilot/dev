@@ -98,6 +98,15 @@ test("the cursor of the terminal without the focus can be changed", async () => 
   expect((await preferences.get()).data).toMatchObject({ [KEY]: "outline" });
 });
 
+test("the terminal only copies what is selected right away once that is turned on", async () => {
+  const KEY = "terminal.copyOnSelect";
+  const preferences = start();
+  expect((await preferences.get()).data).toMatchObject({ [KEY]: false });
+  expect((await preferences[KEY].put({ value: true })).data).toMatchObject({ [KEY]: true });
+  expect((await start().get()).data).toMatchObject({ [KEY]: true, "terminal.cursorBlink": true });
+  expect((await preferences[KEY].put({ value: false })).data).toMatchObject({ [KEY]: false });
+});
+
 test("the fonts can be changed", async () => {
   const fonts = (ui: string, editor: string, terminal: string) => ({
     "font.ui": ui,

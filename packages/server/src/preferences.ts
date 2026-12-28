@@ -13,6 +13,8 @@ export interface Preferences {
   "terminal.cursorBlink": boolean;
   /** How it looks while the terminal does not have the focus, whatever a program picks. It does not blink then. */
   "terminal.unfocusedCursorStyle": Static<typeof UNFOCUSED_CURSOR_STYLE>;
+  /** Whether text goes on the clipboard as soon as it is selected, and not only with a key. */
+  "terminal.copyOnSelect": boolean;
   "font.ui": Static<typeof UI_FONT>;
   "font.editor": Static<typeof MONOSPACE_FONT>;
   "font.terminal": Static<typeof MONOSPACE_FONT>;
@@ -39,6 +41,7 @@ export function openPreferences(db: Database) {
     "terminal.cursorStyle": "bar",
     "terminal.cursorBlink": true,
     "terminal.unfocusedCursorStyle": "bar",
+    "terminal.copyOnSelect": false,
     "font.ui": "roboto",
     "font.editor": "jetbrains-mono",
     "font.terminal": "jetbrains-mono",
@@ -49,7 +52,12 @@ export function openPreferences(db: Database) {
     get: (): Preferences => {
       const saved = Object.fromEntries(list.all().map(({ key, value }) => [key, value]));
       // The database only has text.
-      return { ...defaults, ...saved, "terminal.cursorBlink": saved["terminal.cursorBlink"] === "true" };
+      return {
+        ...defaults,
+        ...saved,
+        "terminal.cursorBlink": saved["terminal.cursorBlink"] === "true",
+        "terminal.copyOnSelect": saved["terminal.copyOnSelect"] === "true",
+      };
     },
     set: <Key extends keyof Preferences>(key: Key, value: Preferences[Key]) =>
       void update.run({ key, value: String(value) }),
@@ -96,6 +104,14 @@ export function createPreferencesApi(preferences: ReturnType<typeof openPreferen
           return preferences.get();
         },
         { body: t.Object({ value: UNFOCUSED_CURSOR_STYLE }) },
+      )
+      .put(
+        "/terminal.copyOnSelect",
+        ({ body }) => {
+          preferences.set("terminal.copyOnSelect", body.value);
+          return preferences.get();
+        },
+        { body: t.Object({ value: t.Boolean() }) },
       )
       .put(
         "/font.ui",

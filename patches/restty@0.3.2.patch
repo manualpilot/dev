@@ -1,8 +1,19 @@
 diff --git a/dist/chunk-nf84cd60.js b/dist/chunk-nf84cd60.js
-index 24fea184ebe5c0700814c1149e4092cb527a11e6..a7612e88cf53480e0ce13c020a371f82386ba5e3 100644
+index 24fea184ebe5c0700814c1149e4092cb527a11e6..84f6730a3a62c6f980139b8bd2facfda84419ac1 100644
 --- a/dist/chunk-nf84cd60.js
 +++ b/dist/chunk-nf84cd60.js
-@@ -38704,17 +38704,21 @@ function createLifecycleCanvasHandlers(deps) {
+@@ -36796,6 +36796,10 @@ function bindImeEvents(options) {
+       return;
+     event.preventDefault();
+     suppressNextInput = true;
++    if (event.clipboardData && bindOptions.onPaste?.(event.clipboardData, sendPasteText)) {
++      imeInput.value = "";
++      return;
++    }
+     const text = event.clipboardData?.getData("text/plain") || "";
+     if (text) {
+       sendPasteText(text);
+@@ -38704,17 +38708,21 @@ function createLifecycleCanvasHandlers(deps) {
        return;
      const canvas = deps.getCanvas();
      canvas.tabIndex = 0;
@@ -29,7 +40,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..a7612e88cf53480e0ce13c020a371f82
        deps.setIsFocused(stillFocused);
        deps.markNeedsRender();
        deps.resetLastRenderTime();
-@@ -38728,10 +38732,14 @@ function createLifecycleCanvasHandlers(deps) {
+@@ -38728,10 +38736,14 @@ function createLifecycleCanvasHandlers(deps) {
      canvas.addEventListener("pointerdown", handlePointerFocus);
      canvas.addEventListener("focus", handleFocus);
      canvas.addEventListener("blur", handleBlur);
@@ -44,7 +55,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..a7612e88cf53480e0ce13c020a371f82
      });
    }
    function bindAutoResizeEvents() {
-@@ -54022,6 +54030,9 @@ function createRuntimeReporting(options) {
+@@ -54022,6 +54034,9 @@ function createRuntimeReporting(options) {
      const visible = cursor.visible !== 0;
      if (!visible || opts.preedit)
        return null;
@@ -54,7 +65,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..a7612e88cf53480e0ce13c020a371f82
      if (!opts.focused)
        return 3;
      if (cursor.blinking && !opts.blinkVisible)
-@@ -54803,6 +54814,7 @@ function createRuntimePublicApi(deps) {
+@@ -54803,6 +54818,7 @@ function createRuntimePublicApi(deps) {
  
  // src/runtime/create-runtime/runtime-controller.render-loop.ts
  function createRuntimeControllerRenderLoop(options) {
@@ -62,7 +73,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..a7612e88cf53480e0ce13c020a371f82
    function canRenderFrame(shared) {
      return Boolean(shared.wasmReady && shared.wasm && shared.wasmHandle);
    }
-@@ -54813,6 +54825,11 @@ function createRuntimeControllerRenderLoop(options) {
+@@ -54813,6 +54829,11 @@ function createRuntimeControllerRenderLoop(options) {
          options.internalState.nextBlinkTime = now + options.CURSOR_BLINK_MS;
          options.writeState({ needsRender: true });
        }
@@ -74,7 +85,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..a7612e88cf53480e0ce13c020a371f82
        const resizeActive = now - options.resizeState.lastAt <= options.RESIZE_ACTIVE_MS;
        if (resizeActive) {
          options.writeState({ needsRender: true });
-@@ -54860,6 +54877,7 @@ function createRuntimeController(options) {
+@@ -54860,6 +54881,7 @@ function createRuntimeController(options) {
      writeState: state.writeState,
      resizeState: state.resizeState,
      CURSOR_BLINK_MS: render.CURSOR_BLINK_MS,
@@ -82,7 +93,7 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..a7612e88cf53480e0ce13c020a371f82
      RESIZE_ACTIVE_MS: render.RESIZE_ACTIVE_MS,
      BACKGROUND_RENDER_FPS: render.BACKGROUND_RENDER_FPS,
      isSynchronizedOutput: () => runtime.inputHandler.isSynchronizedOutput?.() ?? false,
-@@ -55251,6 +55269,7 @@ function createResttyRuntime2(options) {
+@@ -55251,6 +55273,7 @@ function createResttyRuntime2(options) {
      reportTermSize,
      reportCursor
    } = createRuntimeReporting({
@@ -90,7 +101,28 @@ index 24fea184ebe5c0700814c1149e4092cb527a11e6..a7612e88cf53480e0ce13c020a371f82
      selectionState,
      getLastRenderState: () => lastRenderState,
      getWasmReady: () => wasmReady,
-@@ -55914,6 +55933,7 @@ function createResttyRuntime2(options) {
+@@ -55297,7 +55320,11 @@ function createResttyRuntime2(options) {
+     onClipboardWrite: async (text) => {
+       if (!text)
+         return;
+-      await copyToClipboard2(text);
++      const write = () => copyToClipboard2(text);
++      if (callbacks?.onClipboardWrite)
++        callbacks.onClipboardWrite(write);
++      else
++        await write();
+     },
+     onClipboardRead: async () => {
+       return await pasteFromClipboard2() ?? "";
+@@ -55345,6 +55372,7 @@ function createResttyRuntime2(options) {
+       sendKeyInput,
+       sendPasteText,
+       sendPastePayloadFromDataTransfer,
++      onPaste: callbacks?.onPaste,
+       getLastKeydownSeq: () => lastKeydownSeq,
+       getLastKeydownSeqAt: () => lastKeydownSeqAt,
+       keydownBeforeinputDedupeMs: KEYDOWN_BEFOREINPUT_DEDUPE_MS,
+@@ -55914,6 +55942,7 @@ function createResttyRuntime2(options) {
      },
      render: {
        initialPreferredRenderer: terminal.renderer ?? "auto",
@@ -114,3 +146,21 @@ index 97b2b08b6800a03f10cc7b366a6bd59ec13d5fd5..59a5992abc64e354710082365caaed61
      /** Automatically resize the terminal on container/window changes (default true). */
      autoResize?: boolean;
      /** Show the centered cols x rows badge while resizing (default true). */
+diff --git a/dist/runtime/core/resources.d.ts b/dist/runtime/core/resources.d.ts
+index a3ef9f31ed841d475da24096cd26f012a7be2d1a..dbb3c93c51bd40126ffe32909f39b91b1b41bd13 100644
+--- a/dist/runtime/core/resources.d.ts
++++ b/dist/runtime/core/resources.d.ts
+@@ -45,6 +45,13 @@ export type ResttyRuntimeSession = {
+ export type ResttyRuntimeCallbacks = {
+     /** Terminal requested a desktop notification via OSC 9 / OSC 777. */
+     onDesktopNotification?: (notification: DesktopNotification) => void;
++    /** A program wants to put text on the clipboard via OSC 52, which only happens when this calls `write`. */
++    onClipboardWrite?: (write: () => Promise<boolean>) => void;
++    /**
++     * The user pastes something. If this returns true, a program only gets what this gives to `paste`, which can also be
++     * later. Otherwise, it gets the text.
++     */
++    onPaste?: (data: DataTransfer, paste: (text: string) => void) => boolean;
+     /** Terminal search state changed. */
+     onSearchState?: (state: ResttySearchState) => void;
+ };

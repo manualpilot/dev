@@ -7,6 +7,7 @@ import { useTabAreas } from "../layout/useTabAreas.ts";
 import type { Area } from "../layout/views.tsx";
 import { usePreferences } from "../preferences/PreferencesProvider.tsx";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
+import { FileProblemModal } from "../worktree/FileProblemModal.tsx";
 import type { Cursor } from "./cursor.ts";
 import { loadRestty, OpenTerminal } from "./open-terminal.ts";
 import { createTheme } from "./themes.ts";
@@ -24,7 +25,10 @@ export function TerminalView({ id, title }: { id: TerminalId; title: string }) {
   const cursorStyle = preferences?.["terminal.cursorStyle"];
   const isBlinking = preferences?.["terminal.cursorBlink"] ?? false;
   const unfocusedCursorStyle = preferences?.["terminal.unfocusedCursorStyle"] ?? "bar";
+  const copyOnSelect = preferences?.["terminal.copyOnSelect"] ?? false;
   const [error, setError] = useState<string>();
+  const [pasteError, setPasteError] = useState<string>();
+  const [pasteErrorOpened, setPasteErrorOpened] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<OpenTerminal>(null);
 
@@ -42,11 +46,16 @@ export function TerminalView({ id, title }: { id: TerminalId; title: string }) {
       font: fonts.terminal,
       cursor: createCursor(cursorStyle, isBlinking),
       unfocusedCursorStyle,
+      copyOnSelect,
       onEnd: () => closeTab(container),
       onError: (error) => {
         terminalRef.current?.close();
         terminalRef.current = null;
         setError(error);
+      },
+      onPasteError: (error) => {
+        setPasteError(error);
+        setPasteErrorOpened(true);
       },
     });
   });
@@ -79,6 +88,8 @@ export function TerminalView({ id, title }: { id: TerminalId; title: string }) {
 
   useEffect(() => terminalRef.current?.setUnfocusedCursorStyle(unfocusedCursorStyle), [unfocusedCursorStyle]);
 
+  useEffect(() => terminalRef.current?.setCopyOnSelect(copyOnSelect), [copyOnSelect]);
+
   useEffect(() => terminalRef.current?.setLabel(title), [title]);
 
   if (error !== undefined) {
@@ -91,6 +102,13 @@ export function TerminalView({ id, title }: { id: TerminalId; title: string }) {
   return (
     <div className="terminal-view">
       <div ref={containerRef} className="terminal-view-content" tabIndex={-1} data-autofocus />
+      <FileProblemModal
+        opened={pasteErrorOpened}
+        failed={
+          pasteError === undefined ? undefined : { title: "Could not paste the image", problem: pasteError }
+        }
+        onClose={() => setPasteErrorOpened(false)}
+      />
     </div>
   );
 }

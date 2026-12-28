@@ -1,9 +1,11 @@
 import type { TerminalEvent, TerminalName, TerminalRequest } from "@manualpilot/mp-dev-server/terminals";
 import type { GhosttyTheme, PtyCallbacks, PtyTransport, Restty } from "restty";
+import { api } from "../api.ts";
 import { MONOSPACE_FONTS, type MonospaceFont } from "../fonts.ts";
 import { type Cursor, CursorDefault, DRAWN_STYLES, type UnfocusedCursorStyle } from "./cursor.ts";
 import { findFontSize } from "./font-size.ts";
 import { createFonts } from "./fonts.ts";
+import { findPastedImages } from "./pasted-images.ts";
 
 const SERVER_URL = `${window.location.origin.replace(/^http/, "ws")}/api/terminals`;
 
@@ -14,6 +16,9 @@ const REPORT_DELAY = 50;
 /** What a program prints to put something on the clipboard, or to get what is there. */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: These start with one.
 const CLIPBOARD = /\x1b\]52;[^\x07\x1b]*(\x07|\x1b\\)/g;
+
+/** The keys that come before the C, or are held along with it. */
+const MODIFIERS = ["Control", "Meta", "Shift"];
 
 /**
  * Clears everything. The start is for a sequence that was cut in two. Restty keeps the modes for the mouse, the focus and
@@ -40,9 +45,13 @@ interface TerminalOptions {
   /** Undefined while it is not known yet. */
   cursor: Cursor | undefined;
   unfocusedCursorStyle: UnfocusedCursorStyle;
+  /** Whether text goes on the clipboard as soon as it is selected, and not only with Ctrl+C or Cmd+C. */
+  copyOnSelect: boolean;
   /** Called when the shell has ended. */
   onEnd: () => void;
   onError: (error: string) => void;
+  /** Called when an image that the user pasted did not get to the server. */
+  onPasteError: (error: string) => void;
 }
 
 /**
@@ -75,6 +84,10 @@ export class OpenTerminal {
   /** False while the server sends what was there already. */
   #isLive = false;
   #isPrinting = false;
+  /** Whether the user last pressed the mouse for a program, and no key since. What that copies now is a selection. */
+  #isSelecting = false;
+  /** Puts such a selection on the clipboard. */
+  #copySelection: (() => void) | undefined;
 
   constructor({ Restty }: ResttyModule, container: HTMLElement, options: TerminalOptions) {
     this.#container = container;
@@ -104,8 +117,23 @@ export class OpenTerminal {
         autoResize: false,
         showResizeOverlay: false,
       },
-      services: { ptyTransport: this.#createTransport() },
+      services: {
+        ptyTransport: this.#createTransport(),
+        // These are from our patch.
+        callbacks: {
+          onClipboardWrite: (write) => this.#copy(write),
+          onPaste: (data, paste) => {
+            const images = findPastedImages(data);
+            if (images.length > 0) this.#pasteImages(images, paste);
+            return images.length > 0;
+          },
+        },
+      },
     });
+    this.#root.addEventListener("pointerdown", (event) => this.#handlePress(event));
+    this.#root.addEventListener("pointerup", (event) => this.#handleRelease(event));
+    // Before Restty, which has the keys from the window.
+    this.#root.addEventListener("keydown", (event) => this.#handleKey(event), { capture: true });
     this.setLabel(options.label);
     container.onfocus = () => this.#restty.focus();
     if (document.activeElement === container) this.#restty.focus();
@@ -130,6 +158,10 @@ export class OpenTerminal {
     this.#options.unfocusedCursorStyle = style;
   }
 
+  setCopyOnSelect(copyOnSelect: boolean) {
+    this.#options.copyOnSelect = copyOnSelect;
+  }
+
   close() {
     clearTimeout(this.#retry);
     clearTimeout(this.#report);
@@ -143,6 +175,48 @@ export class OpenTerminal {
 
   #hasFocus() {
     return document.hasFocus() && this.#root.contains(document.activeElement);
+  }
+
+  /** For when a program copies something. Many do so as soon as the user has selected it with the mouse. */
+  #copy(write: () => void) {
+    if (this.#isSelecting && !this.#options.copyOnSelect) this.#copySelection = write;
+    else write();
+  }
+
+  /** A program only gets text, and may run on another computer than the browser. So it gets paths on the server. */
+  async #pasteImages(images: File[], paste: (text: string) => void) {
+    const answers = await Promise.all(
+      images.map((image) => api.terminals.images.post({ image }, { query: { name: this.#options.name } })),
+    );
+    // It was closed in the meantime.
+    if (!this.#callbacks) return;
+    const paths = answers.flatMap(({ data }) => (data ? [data.path] : []));
+    if (paths.length < images.length) this.#options.onPasteError("The server could not save this");
+    else paste(paths.join(" "));
+  }
+
+  #handlePress({ shiftKey }: PointerEvent) {
+    // With Shift, the terminal selects.
+    this.#isSelecting = !shiftKey && this.#restty.getMouseStatus().active;
+    this.#copySelection = undefined;
+  }
+
+  #handleRelease({ button }: PointerEvent) {
+    if (this.#options.copyOnSelect && button === 0 && !this.#isSelecting)
+      this.#restty.copySelectionToClipboard();
+  }
+
+  #handleKey(event: KeyboardEvent) {
+    if (MODIFIERS.includes(event.key)) return;
+    const copySelection = this.#copySelection;
+    this.#isSelecting = false;
+    this.#copySelection = undefined;
+    if (!copySelection || event.altKey || !(event.ctrlKey || event.metaKey)) return;
+    if (event.key.toLowerCase() !== "c") return;
+    // The program does not get this, as it could stop. That also is so when Restty copies.
+    event.preventDefault();
+    event.stopPropagation();
+    copySelection();
   }
 
   #createTransport(): PtyTransport {

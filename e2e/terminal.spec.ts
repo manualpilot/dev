@@ -55,6 +55,16 @@ async function readScreen(page: Page, { withShift = false } = {}) {
   return copied.trimEnd();
 }
 
+/** Moves the mouse over the start of the terminal that shows, with the button down. */
+async function drag(page: Page) {
+  const box = await findScreen(page).boundingBox();
+  if (!box) throw new Error("the terminal is not visible");
+  await page.mouse.move(box.x + 1, box.y + 1);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 100, box.y + 1, { steps: 3 });
+  await page.mouse.up();
+}
+
 /** Opens the workspace in another window, which can have another size. */
 async function openOther(page: Page, height: number) {
   const other = await page.context().newPage();
@@ -348,6 +358,34 @@ test("text can be pasted, and programs can only write to the clipboard", async (
   await expect.poll(() => readScreen(page), { timeout: 10_000 }).toBe("[]\n$");
 });
 
+test("an image is pasted as the path of a file that has it", async ({ page, workbench, repository }) => {
+  await openTerminal(page, workbench);
+  const copyImage = () =>
+    page.evaluate(async () => {
+      const canvas = new OffscreenCanvas(3, 2);
+      canvas.getContext("2d");
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": await canvas.convertToBlob() })]);
+    });
+  await copyImage();
+  await page.keyboard.type("cp ");
+  await page.keyboard.press("Control+v");
+  await expect.poll(() => readScreen(page)).toContain(".png");
+  await run(page, " pasted.png; clear; echo do''ne");
+  await expect.poll(() => readScreen(page)).toBe("done\n$");
+  const image = readFileSync(join(repository, "pasted.png"));
+  expect(image.toString("latin1", 1, 4)).toBe("PNG");
+  expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([3, 2]);
+
+  await copyImage();
+  await page.route(/\/api\/terminals\/images/, (route) => route.abort());
+  await page.keyboard.press("Control+v");
+  const modal = page.getByRole("dialog", { name: "Could not paste the image" });
+  await expect(modal.getByRole("alert")).toHaveText("The server could not save this");
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+  await expect(workbench.viewInput(AREA, "Terminal 1")).toBeFocused();
+});
+
 test("a program can select text with the mouse itself, and Shift selects it in the terminal", async ({
   page,
   workbench,
@@ -371,6 +409,79 @@ test("a program can select text with the mouse itself, and Shift selects it in t
   // Without the places. If it lost the focus while the button is down, it would stop to select.
   const read = () => readFileSync(file, "utf8").trim().replace(/;\d+/g, "").split("\x1b[").slice(1);
   await expect.poll(read).toEqual(["<0M", "<32M", "<0m", "O", "I"]);
+});
+
+test("what the user selects only goes on the clipboard with a key, unless the preferences say otherwise", async ({
+  page,
+  workbench,
+}) => {
+  await openTerminal(page, workbench);
+  const read = () => page.evaluate(() => navigator.clipboard.readText());
+  const write = (text: string) => page.evaluate((text) => navigator.clipboard.writeText(text), text);
+  /** Longer than it takes the program to copy something. */
+  const expectToStay = async (text: string) => {
+    await page.waitForTimeout(500);
+    expect(await read()).toBe(text);
+  };
+  // It copies a number, which is another one each time that the button is released.
+  const copy = "((++n)); printf '\\e]52;c;%s\\a' $(printf copy-$n | base64)";
+  await run(page, `clear; stty -echo; printf 'text\\e[?1002;1006h'; while read -rd m; do ${copy}; done`);
+  await expect.poll(() => readScreen(page, { withShift: true })).toBe("text");
+
+  await write("before");
+  await drag(page);
+  await expectToStay("before");
+  await page.keyboard.press("Control+c");
+  await expect.poll(read).toBe("copy-1");
+  // The key was not for the program, which still runs.
+  await drag(page);
+  await expectToStay("copy-1");
+  await page.keyboard.press("Meta+c");
+  await expect.poll(read).toBe("copy-2");
+  // Another key takes the selection away.
+  await drag(page);
+  await expectToStay("copy-2");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Alt+c");
+  await expectToStay("copy-2");
+
+  const { modal, categories, copyOnSelectSwitch } = await workbench.openPreferences();
+  await categories.filter({ hasText: "Terminal" }).click();
+  await expect(copyOnSelectSwitch).not.toBeChecked();
+  await copyOnSelectSwitch.click();
+  await expect(copyOnSelectSwitch).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+  await drag(page);
+  await expect.poll(read).toBe("copy-4");
+
+  // With Shift, and without such a program, the terminal selects.
+  await page.keyboard.down("Shift");
+  await drag(page);
+  await page.keyboard.up("Shift");
+  await expect.poll(async () => (await read()).trimEnd()).toBe("text");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Control+c");
+  await run(page, "stty echo; printf '\\e[?1002;1006l'; clear; echo do''ne");
+  await expect
+    .poll(async () => {
+      await drag(page);
+      return (await read()).trimEnd();
+    })
+    .toBe("done");
+});
+
+test("the terminal does not copy what the user selects in it before a key", async ({ page, workbench }) => {
+  await openTerminal(page, workbench);
+  await run(page, "clear; echo do''ne");
+  await expect.poll(() => readScreen(page)).toBe("done\n$");
+  await page.evaluate(() => navigator.clipboard.writeText("before"));
+  await drag(page);
+  await page.waitForTimeout(500);
+  const read = () => page.evaluate(() => navigator.clipboard.readText());
+  expect(await read()).toBe("before");
+  await page.keyboard.press("Control+c");
+  await expect.poll(async () => (await read()).trimEnd()).toBe("done");
 });
 
 test("a program gets one answer when it asks for something, also with two windows", async ({

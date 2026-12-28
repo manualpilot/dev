@@ -1,9 +1,11 @@
 import type { Database } from "bun:sqlite";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
-import { basename, delimiter } from "node:path";
+import { basename, delimiter, join } from "node:path";
 import type { ServerWebSocket } from "bun";
 import { Elysia, type Static, t } from "elysia";
 import { isSameOrigin, type SessionDocumentName } from "./documents.ts";
+import { getConfigDirectory } from "./preferences.ts";
 import { TerminalJournal, type TerminalSize } from "./terminal-journal.ts";
 
 /** A terminal of a session, by the id of the view that it has a tab for. */
@@ -82,12 +84,21 @@ const NOT_INHERITED =
 const FROM_SYSTEMD =
   /^(NOTIFY_SOCKET|INVOCATION_ID|JOURNAL_STREAM|SYSTEMD_EXEC_PID|MANAGERPID.*|MEMORY_PRESSURE_.*)$/;
 
+/** Where the images are that were pasted in a terminal. */
+export function getImageDirectory() {
+  return join(getConfigDirectory(), "pasted-images");
+}
+
 /**
  * Keeps the terminals of the sessions. One starts when the first window shows it, with the shell of the user in the
  * worktree of the session, and goes on until that ends or its tab closes, whether or not a window shows it. All windows
  * that do show the same.
  */
-export function openTerminals(db: Database, checkInterval = CHECK_INTERVAL) {
+export function openTerminals(
+  db: Database,
+  checkInterval = CHECK_INTERVAL,
+  imageDirectory = getImageDirectory(),
+) {
   const findSession = db.query<{ worktree: string }, [{ id: number }]>(
     "SELECT worktree FROM sessions WHERE id = $id",
   );
@@ -165,6 +176,9 @@ export function openTerminals(db: Database, checkInterval = CHECK_INTERVAL) {
       send(window, { type: "error", error: "The server could not start the shell" });
     },
     leave: (window: Window, name: string) => terminals.get(name)?.leave(window),
+    /** Saves an image for the programs in a terminal, and returns its path, or undefined if there is no such terminal. */
+    addImage: (name: string, image: Uint8Array, extension: string) =>
+      terminals.get(name)?.addImage(imageDirectory, image, extension),
     /** The name of the program that the shell waits for, if there is one. */
     findProcess: (name: string) => terminals.get(name)?.findProcess(),
     /** Counts the terminals with a program that the shell waits for. */
@@ -203,6 +217,8 @@ class Terminal {
   /** The window that was used last. Only the replies of this one count, as all of them have the same to say. */
   #lastUsed: Window | undefined;
   #program: string;
+  /** The paths of the images that were pasted in it. */
+  readonly #images: string[] = [];
 
   constructor(directory: string, size: TerminalSize, onEnd: () => void) {
     this.#size = size;
@@ -271,6 +287,15 @@ class Terminal {
     if (this.#lastUsed === window) this.#process.terminal?.write(data);
   }
 
+  /** The image stays until the terminal closes. */
+  addImage(directory: string, image: Uint8Array, extension: string) {
+    const path = join(directory, `${crypto.randomUUID()}.${extension}`);
+    this.#images.push(path);
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    writeFileSync(path, image, { mode: 0o600 });
+    return path;
+  }
+
   findProcess() {
     const foreground = findForeground(listProcesses(), this.shell);
     return foreground?.isBusy ? foreground.name : undefined;
@@ -285,6 +310,7 @@ class Terminal {
     // A program can go on without its terminal, unless it is also told to end. Most have ended already.
     if (foreground?.isBusy) attempt(() => process.kill(-foreground.group, "SIGTERM"));
     for (const window of windows) window.close();
+    for (const path of this.#images.splice(0)) attempt(() => rmSync(path, { force: true }));
   }
 
   #start(window: Window, viewer: Viewer) {
@@ -342,6 +368,17 @@ export function createTerminalsApi(terminals: ReturnType<typeof openTerminals>) 
       .get("/terminals/process", ({ query }) => ({ process: terminals.findProcess(query.name) ?? null }), {
         query: t.Object({ name: t.String() }),
       })
+      // For when an image is pasted. A program only gets text, which is the path of the image then.
+      .post(
+        "/terminals/images",
+        async ({ query, body: { image }, status }) => {
+          const [, extension] = /^image\/([a-z0-9-]+)/.exec(image.type) ?? [];
+          if (extension === undefined) return status(415, { error: "Not an image" });
+          const path = terminals.addImage(query.name, await image.bytes(), extension);
+          return path === undefined ? status(404, { error: "There is no such terminal" }) : { path };
+        },
+        { query: t.Object({ name: t.String() }), body: t.Object({ image: t.File() }) },
+      )
   );
 }
 

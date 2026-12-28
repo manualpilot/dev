@@ -1,3 +1,4 @@
+import { rmSync } from "node:fs";
 import { createApp } from "./app.ts";
 import { getDatabasePath, openDatabase } from "./database.ts";
 import { getExpectedOrigin } from "./documents.ts";
@@ -6,6 +7,7 @@ import { getConfigDirectory } from "./preferences.ts";
 import { listPublicAddresses } from "./proxy.ts";
 import { reportReady, runService } from "./service.ts";
 import { runSetPassword } from "./set-password.ts";
+import { getImageDirectory } from "./terminals.ts";
 import { listen } from "./tls.ts";
 
 const [command, action] = process.argv.slice(2);
@@ -32,6 +34,8 @@ async function serve() {
   hot.stop = listen(app, Number(process.env.PORT ?? 3000), getConfigDirectory(), {
     onListen: forwards.start,
   });
+  // These are from terminals that ended with the last server. If that still runs, this one could not listen.
+  rmSync(getImageDirectory(), { recursive: true, force: true });
   const url = new URL(app.server?.url ?? "");
   // Browsers only keep the login over plain HTTP if the address is this one.
   url.hostname = "localhost";
