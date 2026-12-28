@@ -1,5 +1,5 @@
 import { Button, Group, Stack, Title } from "@mantine/core";
-import type { Preferences } from "@manualpilot/develop-server/preferences";
+import type { Preferences } from "@manualpilot/mp-dev-server/preferences";
 import { type SubmitEvent, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { DirectoryInput } from "../workspaces/DirectoryInput.tsx";

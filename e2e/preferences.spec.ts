@@ -9,7 +9,7 @@ test("the File menu opens the preferences, which can be closed", async ({ page, 
   const { modal, categories, worktreeInput, saveButton, closeButton } = await workbench.openPreferences();
   await expect(categories).toHaveText(["Git", "Terminal", "Fonts"]);
   await expect(categories.first()).toHaveAttribute("aria-current", "true");
-  await expect(worktreeInput).toHaveValue(join(root, "config/mp-develop/worktrees"));
+  await expect(worktreeInput).toHaveValue(join(root, "config/mp-dev/worktrees"));
   await expect(saveButton).toBeDisabled();
   await closeButton.click();
   await expect(modal).toHaveCount(0);
@@ -47,7 +47,7 @@ test("a path that is not complete is not saved", async ({ page, root, workbench 
   await page.keyboard.press("Escape");
   await expect(modal).toHaveCount(0);
   await workbench.openPreferences();
-  await expect(worktreeInput).toHaveValue(join(root, "config/mp-develop/worktrees"));
+  await expect(worktreeInput).toHaveValue(join(root, "config/mp-dev/worktrees"));
 });
 
 test("the modal says so when the server fails", async ({ page, workbench }) => {

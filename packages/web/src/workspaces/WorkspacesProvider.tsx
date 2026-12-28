@@ -1,4 +1,4 @@
-import type { OpenWorkspace, Workspace } from "@manualpilot/develop-server/workspaces";
+import type { OpenWorkspace, Workspace } from "@manualpilot/mp-dev-server/workspaces";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { AppLoaded } from "../AppLoaded.tsx";
 import { api } from "../api.ts";
@@ -49,7 +49,7 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
       if (NAME_IN_URL) {
         const { data, error } = await api.workspaces({ name: NAME_IN_URL }).open.post();
         if (data) {
-          document.title = `${data.name} - Manualpilot Develop`;
+          document.title = `${data.name} - mp-dev`;
           setCurrent(data);
         } else {
           const failed = `The server could not open the workspace at /${NAME_IN_URL}`;

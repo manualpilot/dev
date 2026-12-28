@@ -95,9 +95,9 @@ test.each(["/", "/some-workspace"])("%s has the page to log in until there is a 
 
 test("outside of production, the cookie is not that of an installed server", async () => {
   const [name, token] = (await getCookie()).split("=");
-  expect(name).toBe("__Host-develop-login-dev");
+  expect(name).toBe("__Host-mp-dev-login-dev");
   expect((await get("/api/health", `${name}=${token}`)).status).toBe(200);
-  expect((await get("/api/health", `__Host-develop-login=${token}`)).status).toBe(401);
+  expect((await get("/api/health", `__Host-mp-dev-login=${token}`)).status).toBe(401);
 });
 
 test("the cookie is only for the server, and lasts 14 days", async () => {
@@ -302,7 +302,7 @@ test.each(["dev.example.com", "localhost:3000", "ftp://example.com"])("%s is not
 });
 
 test("the command sets the password, which has to be typed", async () => {
-  const directory = mkdtempSync(join(tmpdir(), "develop-"));
+  const directory = mkdtempSync(join(tmpdir(), "mp-dev-"));
   try {
     const path = join(directory, "test.sqlite");
     const command = [process.execPath, join(import.meta.dir, "index.ts"), "set-password"];

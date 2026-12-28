@@ -2,7 +2,7 @@ import { type DragEvent, useRef, useState } from "react";
 import { canMoveInto, toDirectory } from "../files/paths.ts";
 
 /** Tells a dragged file from anything else. An editor would insert what is dragged as text. */
-const TYPE = "application/x-develop-file";
+const TYPE = "application/x-mp-dev-file";
 
 /**
  * Lets the mouse drag files and directories to another directory. Returns the props for the element around them, and the

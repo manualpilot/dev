@@ -1,5 +1,5 @@
 import { ActionIcon, Button, Group, Modal, Table, Text, Tooltip } from "@mantine/core";
-import type { Updates } from "@manualpilot/develop-server/updates";
+import type { Updates } from "@manualpilot/mp-dev-server/updates";
 import { IconRefresh } from "@tabler/icons-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { api } from "../api.ts";

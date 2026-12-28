@@ -1,5 +1,5 @@
 import { Button, Group, Stack, Text, TextInput, Title } from "@mantine/core";
-import type { Rejection, Workspace } from "@manualpilot/develop-server/workspaces";
+import type { Rejection, Workspace } from "@manualpilot/mp-dev-server/workspaces";
 import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { DirectoryInput } from "./DirectoryInput.tsx";

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
 
-const UNIT = "mp-develop.service";
+const UNIT = "mp-dev.service";
 
 /**
  * The variables that the service keeps from where it is installed. All others are those of systemd, which does not
@@ -83,7 +83,7 @@ export function createUnit(executable: string, environment: NodeJS.ProcessEnv) {
   // Starting it waits for reportReady, and fails if the server does. By default, systemd would also stop the server
   // when a program in one of its terminals runs out of memory.
   return `[Unit]
-Description=Manualpilot Develop
+Description=mp-dev
 
 [Service]
 Type=notify

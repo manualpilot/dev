@@ -134,5 +134,5 @@ export function getConfigDirectory() {
   const { XDG_CONFIG_HOME } = process.env;
   const parent =
     XDG_CONFIG_HOME && isAbsolute(XDG_CONFIG_HOME) ? XDG_CONFIG_HOME : join(homedir(), ".config");
-  return join(parent, "mp-develop");
+  return join(parent, "mp-dev");
 }

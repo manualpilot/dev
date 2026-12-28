@@ -192,7 +192,7 @@ test("every session has the files of its own worktree, and its own open director
   await workbench.addSession("other");
   await expect(rows(workbench)).toHaveText(TOP);
 
-  const worktree = join(root, "config/mp-develop/worktrees/e2e-other");
+  const worktree = join(root, "config/mp-dev/worktrees/e2e-other");
   writeFileSync(join(worktree, "only-here"), "");
   await row(workbench, "docs").click();
   await expect(rows(workbench)).toHaveText(["docs", "a.md", "src", ".gitignore", "only-here", "README.md"]);

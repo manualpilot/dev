@@ -1,7 +1,7 @@
 import { Autocomplete, Button, Combobox, Group, Modal, Stack, Text } from "@mantine/core";
-import type { Branch, BranchRejection } from "@manualpilot/develop-server/git";
-import type { NewSession, Sessions } from "@manualpilot/develop-server/sessions";
-import { getWorktreePath } from "@manualpilot/develop-server/worktree-path";
+import type { Branch, BranchRejection } from "@manualpilot/mp-dev-server/git";
+import type { NewSession, Sessions } from "@manualpilot/mp-dev-server/sessions";
+import { getWorktreePath } from "@manualpilot/mp-dev-server/worktree-path";
 import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { DirectoryInput } from "../workspaces/DirectoryInput.tsx";

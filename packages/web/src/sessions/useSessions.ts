@@ -1,6 +1,6 @@
 import { useLocalStorage, useSessionStorage } from "@mantine/hooks";
-import type { BranchRejection } from "@manualpilot/develop-server/git";
-import type { NewSession, Session, Sessions } from "@manualpilot/develop-server/sessions";
+import type { BranchRejection } from "@manualpilot/mp-dev-server/git";
+import type { NewSession, Session, Sessions } from "@manualpilot/mp-dev-server/sessions";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, WINDOW_ID } from "../api.ts";
@@ -17,7 +17,7 @@ export function useSessions() {
 
   // A window stays on its session after a reload. A new one starts with the session that was last picked in any.
   const storage = {
-    key: `develop:session:${workspace.name}`,
+    key: `mp-dev:session:${workspace.name}`,
     getInitialValueInEffect: false,
     sync: false,
   };

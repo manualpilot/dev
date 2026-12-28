@@ -57,7 +57,7 @@ export function collectLicenses(): License[] {
   };
   visit(SERVER);
 
-  const project = { ...readLicense(PROJECT), name: "Manualpilot Develop" };
+  const project = { ...readLicense(PROJECT), name: "mp-dev" };
   return [project, ...[readBunLicense(), ...packages].sort((a, b) => a.name.localeCompare(b.name))];
 }
 

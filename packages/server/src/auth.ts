@@ -12,7 +12,7 @@ const MAX_FAILURES = 3;
 export const MAX_PASSWORD_LENGTH = 1024;
 
 /** The prefix makes browsers refuse one that is not secure, or that is from another host. */
-const INSTALLED_LOGIN_COOKIE = "__Host-develop-login";
+const INSTALLED_LOGIN_COOKIE = "__Host-mp-dev-login";
 /**
  * Browsers have the same cookies for all ports of a host. In development, one with the same name would replace that of an
  * installed server.

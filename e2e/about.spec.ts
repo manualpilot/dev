@@ -5,7 +5,7 @@ import { expect, test, WORKSPACE, type Workbench } from "./fixtures.ts";
 async function openAbout(page: Page, workbench: Workbench) {
   await workbench.menuButton("Help").click();
   await workbench.menuItems("Help").filter({ hasText: "About" }).click();
-  return page.getByRole("dialog", { name: "Manualpilot Develop" });
+  return page.getByRole("dialog", { name: "mp-dev" });
 }
 
 test("the Help menu opens what there is to know about the server, which can be closed", async ({
@@ -26,11 +26,11 @@ test("the Help menu opens what there is to know about the server, which can be c
   ]);
   await expect(modal.getByRole("link", { name: "Repository" })).toHaveAttribute(
     "href",
-    "https://github.com/manualpilot/develop",
+    "https://github.com/manualpilot/dev",
   );
   await expect(modal.getByRole("link", { name: "Documentation" })).toHaveAttribute(
     "href",
-    "https://manualpilot.github.io/develop/",
+    "https://manualpilot.github.io/dev/",
   );
 
   await modal.getByRole("button", { name: "Close" }).click();
@@ -78,7 +78,7 @@ test("the Help menu opens the documentation in a new tab", async ({ page, contex
   await workbench.menuButton("Help").click();
   const opened = context.waitForEvent("page");
   await workbench.menuItems("Help").filter({ hasText: "Documentation" }).click();
-  await expect(await opened).toHaveURL("https://manualpilot.github.io/develop/");
+  await expect(await opened).toHaveURL("https://manualpilot.github.io/dev/");
   await expect(page).toHaveURL(WORKSPACE);
   await expect(page.getByRole("menu")).toHaveCount(0);
 });

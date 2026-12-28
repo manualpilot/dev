@@ -181,7 +181,7 @@ test("the login stays between the browser and this server", async () => {
   const { publicPort } = await add(local.port ?? 0);
   const url = `http://localhost:${publicPort}`;
   // The browser can have a login of an installed server too.
-  const installed = "__Host-develop-login=x";
+  const installed = "__Host-mp-dev-login=x";
   const headers = { cookie: `a=1; ${cookie}; ${installed}; b=2`, "x-forwarded-for": "192.0.2.1" };
   const received = (await (await visit(`${url}/headers`, { headers })).json()) as Record<string, string>;
   expect(received.cookie).toBe("a=1; b=2");

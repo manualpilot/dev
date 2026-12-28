@@ -1,5 +1,5 @@
 import { ActionIcon, Button, Indicator, Menu } from "@mantine/core";
-import type { Session } from "@manualpilot/develop-server/sessions";
+import type { Session } from "@manualpilot/mp-dev-server/sessions";
 import { IconPlus } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";

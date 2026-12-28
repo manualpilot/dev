@@ -450,7 +450,7 @@ interface Fixtures {
 
 /** Starts the server on a free port, with a database that only has the password, and returns its address. */
 async function startServer(databasePath: string, configHome: string, shell: string) {
-  const server = spawn("dist/develop", {
+  const server = spawn("dist/mp-dev", {
     env: {
       ...process.env,
       DATABASE_PATH: databasePath,

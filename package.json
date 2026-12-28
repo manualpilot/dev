@@ -1,5 +1,5 @@
 {
-  "name": "develop",
+  "name": "mp-dev",
   "private": true,
   "license": "MIT OR Apache-2.0",
   "type": "module",
@@ -21,8 +21,8 @@
   },
   "scripts": {
     "dev": "bun --hot --no-clear-screen packages/server/src/index.ts",
-    "build": "bun build packages/server/src/index.ts --compile --production --splitting --outfile=dist/develop",
-    "start": "NODE_ENV=production ./dist/develop",
+    "build": "bun build packages/server/src/index.ts --compile --production --splitting --outfile=dist/mp-dev",
+    "start": "NODE_ENV=production ./dist/mp-dev",
     "set-password": "bun packages/server/src/index.ts set-password",
     "typecheck": "tsc --noEmit -p packages/server && tsc --noEmit -p packages/web && tsc --noEmit",
     "lint": "biome check .",

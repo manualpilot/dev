@@ -1,4 +1,4 @@
-import type { SessionDocumentName } from "@manualpilot/develop-server/documents";
+import type { SessionDocumentName } from "@manualpilot/mp-dev-server/documents";
 import { api } from "../api.ts";
 import { toFilePath } from "../files/file-views.ts";
 import { createFile, moveFile, saveFile } from "../files/open-files.ts";

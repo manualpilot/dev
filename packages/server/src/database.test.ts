@@ -21,8 +21,8 @@ function setEnvironment(values: Record<string, string | undefined>) {
 afterEach(() => setEnvironment({ DATABASE_PATH, NODE_ENV, XDG_CONFIG_HOME }));
 
 test.each([
-  ["production", undefined, "/srv/config/mp-develop/develop.sqlite"],
-  [undefined, undefined, resolve("data/develop.sqlite")],
+  ["production", undefined, "/srv/config/mp-dev/mp-dev.sqlite"],
+  [undefined, undefined, resolve("data/mp-dev.sqlite")],
   ["production", "/srv/other.sqlite", "/srv/other.sqlite"],
   [undefined, "/srv/other.sqlite", "/srv/other.sqlite"],
 ])("with NODE_ENV %j and DATABASE_PATH %j, the database is %s", (mode, path, expected) => {
@@ -64,7 +64,7 @@ test("a database from a newer version is refused", () => {
 });
 
 test("the file is created along with its directory, and keeps its data", () => {
-  const directory = mkdtempSync(join(tmpdir(), "develop-"));
+  const directory = mkdtempSync(join(tmpdir(), "mp-dev-"));
   try {
     const path = join(directory, "data", "test.sqlite");
     const db = openDatabase(path);

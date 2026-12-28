@@ -1,6 +1,6 @@
-import type { SessionDocumentName } from "@manualpilot/develop-server/documents";
-import type { Files } from "@manualpilot/develop-server/files";
-import { OPEN_DIRECTORIES } from "@manualpilot/develop-server/open-directories";
+import type { SessionDocumentName } from "@manualpilot/mp-dev-server/documents";
+import type { Files } from "@manualpilot/mp-dev-server/files";
+import { OPEN_DIRECTORIES } from "@manualpilot/mp-dev-server/open-directories";
 import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { copyFile, deleteFile, moveFile } from "../files/open-files.ts";

@@ -11,7 +11,7 @@ const { directories } = treaty(createApi(openDatabase(":memory:"))).api;
 let root: string;
 
 beforeAll(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), "develop-")));
+  root = realpathSync(mkdtempSync(join(tmpdir(), "mp-dev-")));
   for (const name of ["apple", "Apricot", "banana", "banana/split", ".hidden", "a&b c+d #1%20"]) {
     mkdirSync(join(root, name));
   }

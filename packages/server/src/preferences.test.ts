@@ -31,10 +31,10 @@ function start(path?: string, mode = "production") {
 }
 
 test.each([
-  ["/srv/config", "/srv/config/mp-develop/worktrees"],
-  [undefined, join(homedir(), ".config/mp-develop/worktrees")],
-  ["", join(homedir(), ".config/mp-develop/worktrees")],
-  ["not/absolute", join(homedir(), ".config/mp-develop/worktrees")],
+  ["/srv/config", "/srv/config/mp-dev/worktrees"],
+  [undefined, join(homedir(), ".config/mp-dev/worktrees")],
+  ["", join(homedir(), ".config/mp-dev/worktrees")],
+  ["not/absolute", join(homedir(), ".config/mp-dev/worktrees")],
 ])("with %j for XDG_CONFIG_HOME, worktrees go in %s", async (path, expected) => {
   expect((await start(path).get()).data).toMatchObject({ [KEY]: expected });
   expect(db.query("SELECT value FROM preferences WHERE key = ?").values(KEY)).toEqual([[expected]]);
@@ -48,7 +48,7 @@ test("in development, worktrees go in the working directory", async () => {
 test("the default is only for when there is no value yet", async () => {
   start("/first");
   const preferences = start("/second");
-  expect((await preferences.get()).data).toMatchObject({ [KEY]: "/first/mp-develop/worktrees" });
+  expect((await preferences.get()).data).toMatchObject({ [KEY]: "/first/mp-dev/worktrees" });
   await preferences[KEY].put({ value: "/mine" });
   expect((await start("/third").get()).data).toMatchObject({ [KEY]: "/mine" });
 });
@@ -66,7 +66,7 @@ test.each([
 test.each(["", "trees", "./trees", "~nobody"])("%j is refused", async (value) => {
   const preferences = start("/srv");
   expect((await preferences[KEY].put({ value })).status).toBe(400);
-  expect((await preferences.get()).data).toMatchObject({ [KEY]: "/srv/mp-develop/worktrees" });
+  expect((await preferences.get()).data).toMatchObject({ [KEY]: "/srv/mp-dev/worktrees" });
 });
 
 test("the cursor of the terminal can be changed", async () => {

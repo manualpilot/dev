@@ -1,4 +1,4 @@
-import { FILE_VIEW_PREFIX } from "@manualpilot/develop-server/tabs";
+import { FILE_VIEW_PREFIX } from "@manualpilot/mp-dev-server/tabs";
 
 /** The id of the view for a file, by its path as in FileNode. It is encoded, as the ids of elements have no spaces. */
 export function toFileViewId(path: string) {

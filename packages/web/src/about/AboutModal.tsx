@@ -1,5 +1,5 @@
 import { Anchor, Group, Modal, Table, Text } from "@mantine/core";
-import type { About } from "@manualpilot/develop-server/about";
+import type { About } from "@manualpilot/mp-dev-server/about";
 import { useEffect, useState } from "react";
 import { api } from "../api.ts";
 import { DOCUMENTATION, REPOSITORY } from "./links.ts";
@@ -13,7 +13,7 @@ interface AboutModalProps {
 export function AboutModal({ opened, onClose }: AboutModalProps) {
   return (
     <Modal
-      title="Manualpilot Develop"
+      title="mp-dev"
       size={360}
       opened={opened}
       onClose={onClose}

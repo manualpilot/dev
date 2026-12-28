@@ -6,15 +6,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light dark" />
   <meta name="darkreader-lock" />
-  <meta name="description" content="How to install, run and configure Manualpilot Develop." />
-  <title>Manualpilot Develop documentation</title>
+  <meta name="description" content="How to install, run and configure mp-dev." />
+  <title>mp-dev documentation</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./style.css" />
 </head>
 
 <body>
   <header>
-    <h1>Manualpilot Develop</h1>
+    <h1>mp-dev</h1>
     <p>
       Software development workspace, focused on concurrent multiparty modification of the codebase in different
       worktrees
@@ -28,26 +28,26 @@
       <a href="#https">HTTPS</a>
       <a href="#login">Login</a>
       <a href="#source">From source</a>
-      <a href="https://github.com/manualpilot/develop">GitHub</a>
+      <a href="https://github.com/manualpilot/dev">GitHub</a>
     </nav>
   </header>
 
   <main>
     <section id="run">
       <h2>Run</h2>
-      <p>Manualpilot Develop runs on Linux, on x64 and arm64. It needs Git.</p>
+      <p>mp-dev runs on Linux, on x64 and arm64. It needs Git.</p>
       <ol>
         <li>
           <p>Download the latest release. On arm64, replace <code>x64</code> with <code>arm64</code>.</p>
-          <pre><code>curl -fL https://github.com/manualpilot/develop/releases/latest/download/mp-develop-linux-x64.tar.gz | tar -xz</code></pre>
+          <pre><code>curl -fL https://github.com/manualpilot/dev/releases/latest/download/mp-dev-linux-x64.tar.gz | tar -xz</code></pre>
         </li>
         <li>
           <p>Set the password. Nobody can log in without one.</p>
-          <pre><code>./mp-develop set-password</code></pre>
+          <pre><code>./mp-dev set-password</code></pre>
         </li>
         <li>
           <p>Start the server.</p>
-          <pre><code>./mp-develop</code></pre>
+          <pre><code>./mp-dev</code></pre>
         </li>
         <li>
           <p>Open <code>http://localhost:3000</code> and log in.</p>
@@ -71,38 +71,38 @@
           </thead>
           <tbody>
             <tr>
-              <td><code>mp-develop</code></td>
+              <td><code>mp-dev</code></td>
               <td>Starts the server.</td>
             </tr>
             <tr>
-              <td><code>mp-develop set-password</code></td>
+              <td><code>mp-dev set-password</code></td>
               <td>
                 Asks for a new password and saves it. It has to be typed in a terminal. The server can keep running,
                 and browsers that are logged in stay logged in.
               </td>
             </tr>
             <tr>
-              <td><code>mp-develop service install</code></td>
+              <td><code>mp-dev service install</code></td>
               <td>Installs the <a href="#service">service</a> and starts it.</td>
             </tr>
             <tr>
-              <td><code>mp-develop service uninstall</code></td>
-              <td>Stops the service and removes it. The <a href="#files">files</a> of Manualpilot Develop stay.</td>
+              <td><code>mp-dev service uninstall</code></td>
+              <td>Stops the service and removes it. The <a href="#files">files</a> of mp-dev stay.</td>
             </tr>
             <tr>
-              <td><code>mp-develop service start</code></td>
+              <td><code>mp-dev service start</code></td>
               <td>Starts the service.</td>
             </tr>
             <tr>
-              <td><code>mp-develop service stop</code></td>
+              <td><code>mp-dev service stop</code></td>
               <td>Stops the service, with all that runs in its terminals.</td>
             </tr>
             <tr>
-              <td><code>mp-develop service restart</code></td>
+              <td><code>mp-dev service restart</code></td>
               <td>Stops the service and starts it again, such as after an update.</td>
             </tr>
             <tr>
-              <td><code>mp-develop service status</code></td>
+              <td><code>mp-dev service status</code></td>
               <td>Shows whether the service runs, and the end of its log.</td>
             </tr>
           </tbody>
@@ -112,7 +112,7 @@
 
     <section id="service">
       <h2>Service</h2>
-      <p>With systemd, Manualpilot Develop can run in the background, as a service of your user. This does not need
+      <p>With systemd, mp-dev can run in the background, as a service of your user. This does not need
         root.</p>
       <ol>
         <li>
@@ -121,7 +121,7 @@
         </li>
         <li>
           <p>Install the service, which also starts it.</p>
-          <pre><code>./mp-develop service install</code></pre>
+          <pre><code>./mp-dev service install</code></pre>
         </li>
       </ol>
       <p>
@@ -129,9 +129,9 @@
         that <code>PATH</code> and the <a href="#environment">environment variables</a> have when you install it. To
         change them, install it again:
       </p>
-      <pre><code>PORT=8080 ./mp-develop service install</code></pre>
+      <pre><code>PORT=8080 ./mp-dev service install</code></pre>
       <p>It starts again with the computer. To see its log:</p>
-      <pre><code>journalctl --user -u mp-develop</code></pre>
+      <pre><code>journalctl --user -u mp-dev</code></pre>
       <p>
         To update it, choose <em>Check for Updates</em> in the <em>Help</em> menu. This replaces the executable with
         the latest release and restarts the service, which stops all that runs in its terminals. The service has to be
@@ -159,7 +159,7 @@
             </tr>
             <tr>
               <td><code>DATABASE_PATH</code></td>
-              <td><code>~/.config/mp-develop/<wbr />develop.sqlite</code></td>
+              <td><code>~/.config/mp-dev/<wbr />mp-dev.sqlite</code></td>
               <td>
                 The database file, which is created if it is missing. <code>set-password</code> needs the same value
                 as the server.
@@ -169,7 +169,7 @@
               <td><code>XDG_CONFIG_HOME</code></td>
               <td><code>~/.config</code></td>
               <td>
-                The directory that contains the <code>mp-develop</code> <a href="#files">directory</a>. It has to be
+                The directory that contains the <code>mp-dev</code> <a href="#files">directory</a>. It has to be
                 an absolute path.
               </td>
             </tr>
@@ -197,12 +197,12 @@
           </tbody>
         </table>
       </div>
-      <pre><code>PORT=8080 ./mp-develop</code></pre>
+      <pre><code>PORT=8080 ./mp-dev</code></pre>
     </section>
 
     <section id="files">
       <h2>Files</h2>
-      <p>Manualpilot Develop keeps these in <code>~/.config/mp-develop</code>:</p>
+      <p>mp-dev keeps these in <code>~/.config/mp-dev</code>:</p>
       <div class="table">
         <table>
           <thead>
@@ -213,7 +213,7 @@
           </thead>
           <tbody>
             <tr>
-              <td><code>develop.sqlite</code></td>
+              <td><code>mp-dev.sqlite</code></td>
               <td>The database, with the password, workspaces, sessions and preferences.</td>
             </tr>
             <tr>
@@ -227,10 +227,6 @@
           </tbody>
         </table>
       </div>
-      <p>
-        Version 0.0.3 and earlier keep the database in <code>data/develop.sqlite</code> in the working directory. To
-        keep using it after an update, stop the server and move it, or set <code>DATABASE_PATH</code>.
-      </p>
     </section>
 
     <section id="https">
@@ -241,7 +237,7 @@
       </p>
       <h3>With a certificate</h3>
       <p>
-        Put <code>cert.pem</code> and <code>key.pem</code> in <code>~/.config/mp-develop</code> and restart the
+        Put <code>cert.pem</code> and <code>key.pem</code> in <code>~/.config/mp-dev</code> and restart the
         server. It then listens on all network interfaces, with HTTPS on the same port and on forwarded ports. Renewed
         files are loaded without a restart.
       </p>
@@ -260,14 +256,14 @@
         A login lasts 14 days, and is renewed while you use it. After 3 wrong passwords in a row, the network of the
         client is banned (/24 for IPv4, /64 for IPv6). A ban does not expire. To lift all bans:
       </p>
-      <pre><code>sqlite3 ~/.config/mp-develop/develop.sqlite "DELETE FROM failed_logins"</code></pre>
+      <pre><code>sqlite3 ~/.config/mp-dev/mp-dev.sqlite "DELETE FROM failed_logins"</code></pre>
     </section>
 
     <section id="source">
       <h2>From source</h2>
       <p>This needs <a href="https://bun.com">Bun</a> 1.5.</p>
-      <pre><code>git clone https://github.com/manualpilot/develop.git
-cd develop
+      <pre><code>git clone https://github.com/manualpilot/dev.git
+cd dev
 bun install
 bun run set-password
 bun run dev</code></pre>
@@ -294,13 +290,13 @@ bun run dev</code></pre>
             </tr>
             <tr>
               <td><code>bun run build</code></td>
-              <td>Builds the executable, <code>dist/develop</code>.</td>
+              <td>Builds the executable, <code>dist/mp-dev</code>.</td>
             </tr>
             <tr>
               <td><code>bun run start</code></td>
               <td>
-                Starts that executable. It uses the database in <code>~/.config/mp-develop</code>, so set its
-                password with <code>./dist/develop set-password</code>.
+                Starts that executable. It uses the database in <code>~/.config/mp-dev</code>, so set its
+                password with <code>./dist/mp-dev set-password</code>.
               </td>
             </tr>
             <tr>

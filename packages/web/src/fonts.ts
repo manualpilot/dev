@@ -34,7 +34,7 @@ import robotoMonoRegular from "@expo-google-fonts/roboto-mono/400Regular/RobotoM
 import robotoMonoItalic from "@expo-google-fonts/roboto-mono/400Regular_Italic/RobotoMono_400Regular_Italic.ttf";
 import robotoMonoBold from "@expo-google-fonts/roboto-mono/700Bold/RobotoMono_700Bold.ttf";
 import robotoMonoBoldItalic from "@expo-google-fonts/roboto-mono/700Bold_Italic/RobotoMono_700Bold_Italic.ttf";
-import type { Preferences } from "@manualpilot/develop-server/preferences";
+import type { Preferences } from "@manualpilot/mp-dev-server/preferences";
 import { useEffect, useState } from "react";
 
 type UiFont = Preferences["font.ui"];

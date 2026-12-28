@@ -9,7 +9,7 @@ import { openDatabase } from "./database.ts";
 import { createTemporaryDirectory } from "./test-repository.ts";
 import { openUpdates } from "./updates.ts";
 
-const ARCHIVE = `mp-develop-linux-${process.arch}.tar.gz`;
+const ARCHIVE = `mp-dev-linux-${process.arch}.tar.gz`;
 const DAY = 24 * 60 * 60 * 1000;
 
 let root: string;
@@ -32,13 +32,13 @@ beforeEach(async () => {
   spyOn(console, "log").mockImplementation(() => {});
 
   mkdirSync(join(root, "bin"));
-  executable = join(root, "bin/develop");
+  executable = join(root, "bin/mp-dev");
   writeFileSync(executable, "old", { mode: 0o700 });
 
   mkdirSync(join(root, "release"));
-  writeFileSync(join(root, "release/mp-develop"), "new", { mode: 0o755 });
+  writeFileSync(join(root, "release/mp-dev"), "new", { mode: 0o755 });
   const archive = join(root, ARCHIVE);
-  await Bun.$`tar -czf ${archive} -C ${join(root, "release")} mp-develop`;
+  await Bun.$`tar -czf ${archive} -C ${join(root, "release")} mp-dev`;
   const digest = `sha256:${new Bun.CryptoHasher("sha256").update(readFileSync(archive)).digest("hex")}`;
 
   releases = Bun.serve({
@@ -107,7 +107,7 @@ async function install(api: ReturnType<typeof start>) {
 /** The executable is as it was, and nothing is left next to it. */
 function expectNothingInstalled() {
   expect(readFileSync(executable, "utf8")).toBe("old");
-  expect(readdirSync(join(root, "bin"))).toEqual(["develop"]);
+  expect(readdirSync(join(root, "bin"))).toEqual(["mp-dev"]);
   expect(readCalls()).toEqual([]);
 }
 
@@ -179,10 +179,10 @@ test("an update takes the place of the executable, and restarts the service", as
   const api = start();
   // It installs what is the latest now, whatever the last check found.
   expect(await install(api)).toMatchObject({ latestVersion: "1.10", isInstalling: true });
-  expect(readCalls()).toEqual(["--user --no-block restart mp-develop.service"]);
+  expect(readCalls()).toEqual(["--user --no-block restart mp-dev.service"]);
   expect(readFileSync(executable, "utf8")).toBe("new");
   expect((await Bun.file(executable).stat()).mode & 0o777).toBe(0o700);
-  expect(readdirSync(join(root, "bin"))).toEqual(["develop"]);
+  expect(readdirSync(join(root, "bin"))).toEqual(["mp-dev"]);
 
   // Until the restart, there is nothing to install again.
   await api.install.post();
@@ -208,7 +208,7 @@ test("in development, there is nothing to replace", async () => {
 
 test.each([
   ["is not newer", { tag: "1.9" }],
-  ["is not for this computer", { name: "mp-develop-linux-other.tar.gz" }],
+  ["is not for this computer", { name: "mp-dev-linux-other.tar.gz" }],
   ["is not what GitHub says it is", { digest: `sha256:${"0".repeat(64)}` }],
 ])("a release that %s is not installed", async (_, answer) => {
   Object.assign(release, answer);

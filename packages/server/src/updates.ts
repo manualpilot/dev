@@ -46,11 +46,11 @@ interface Asset {
 }
 
 const BUILD = readBuild();
-const LATEST_RELEASE = "https://api.github.com/repos/manualpilot/develop/releases/latest";
+const LATEST_RELEASE = "https://api.github.com/repos/manualpilot/dev/releases/latest";
 /** GitHub refuses requests without a name. */
-const HEADERS = { "User-Agent": "mp-develop" };
+const HEADERS = { "User-Agent": "mp-dev" };
 /** The name of the executable in the archive of a release. */
-const EXECUTABLE = "mp-develop";
+const EXECUTABLE = "mp-dev";
 
 /** In milliseconds. */
 const CHECK_INTERVAL = 24 * 60 * 60 * 1000;
@@ -165,12 +165,12 @@ async function fetchRelease(url: string): Promise<Release> {
 
 /** Puts the executable of a release in the place of another, which can go on running. */
 async function replaceExecutable(executable: string, { assets }: Release) {
-  const name = `mp-develop-linux-${process.arch}.tar.gz`;
+  const name = `mp-dev-linux-${process.arch}.tar.gz`;
   const asset = assets.find((asset) => asset.name === name);
   if (!asset) throw new Error(`the release has no ${name}`);
   const { mode } = await stat(executable);
   // In the same directory, so that it can be moved in one step. There is always a whole executable that way.
-  const directory = await mkdtemp(join(dirname(executable), ".mp-develop-"));
+  const directory = await mkdtemp(join(dirname(executable), ".mp-dev-"));
   try {
     const archive = join(directory, name);
     await download(asset, archive);

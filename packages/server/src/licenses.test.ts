@@ -11,7 +11,7 @@ const names = licenses.map(({ name }) => name);
 
 test("the project itself comes first, with both of its licenses", () => {
   const [project] = licenses;
-  expect(project).toMatchObject({ name: "Manualpilot Develop", license: "MIT OR Apache-2.0" });
+  expect(project).toMatchObject({ name: "mp-dev", license: "MIT OR Apache-2.0" });
   for (const file of ["LICENSE-MIT", "LICENSE-APACHE"]) {
     const text = readFileSync(join(import.meta.dir, "../../..", file), "utf8");
     expect(project?.text).toContain(text.trimEnd());
@@ -26,8 +26,8 @@ test("Bun and the packages of the server and the web app are there, also those t
 
 test("the project's own packages and what is only for development are not there", () => {
   for (const name of [
-    "@manualpilot/develop-server",
-    "@manualpilot/develop-web",
+    "@manualpilot/mp-dev-server",
+    "@manualpilot/mp-dev-web",
     "typescript",
     "@types/react",
     "@playwright/test",

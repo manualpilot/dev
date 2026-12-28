@@ -1,5 +1,5 @@
-import { compareFiles } from "@manualpilot/develop-server/file-order";
-import type { FileNode, Files } from "@manualpilot/develop-server/files";
+import { compareFiles } from "@manualpilot/mp-dev-server/file-order";
+import type { FileNode, Files } from "@manualpilot/mp-dev-server/files";
 import { isInPlace, toName, toParent } from "../files/paths.ts";
 
 /** Takes something out of a list of files. */

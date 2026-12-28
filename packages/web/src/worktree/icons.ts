@@ -1,5 +1,5 @@
-import type { FileNode } from "@manualpilot/develop-server/files";
-import { collectIconNames } from "@manualpilot/develop-server/icons" with { type: "macro" };
+import type { FileNode } from "@manualpilot/mp-dev-server/files";
+import { collectIconNames } from "@manualpilot/mp-dev-server/icons" with { type: "macro" };
 
 export type ColorScheme = "light" | "dark";
 

@@ -158,5 +158,5 @@ test("the layout is not in the browser", async ({ page, workbench }) => {
   const keys = await page.evaluate(() =>
     [localStorage, sessionStorage].map((storage) => Object.keys(storage)),
   );
-  expect(keys).toEqual([["develop:session:e2e"], ["develop:session:e2e"]]);
+  expect(keys).toEqual([["mp-dev:session:e2e"], ["mp-dev:session:e2e"]]);
 });

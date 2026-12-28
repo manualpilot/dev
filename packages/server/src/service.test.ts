@@ -4,14 +4,14 @@ import { join, resolve } from "node:path";
 import { createUnit, runService } from "./service.ts";
 import { createTemporaryDirectory } from "./test-repository.ts";
 
-const executable = "/opt/mp-develop";
+const executable = "/opt/mp-dev";
 
 let root: string;
 let unit: string;
 
 beforeEach(() => {
   root = createTemporaryDirectory();
-  unit = join(root, "systemd/user/mp-develop.service");
+  unit = join(root, "systemd/user/mp-dev.service");
 });
 
 afterEach(() => {
@@ -46,14 +46,14 @@ function readCalls() {
 }
 
 test("the service keeps the variables that are for the server", () => {
-  const lines = createUnit("/opt/mp-develop", {
+  const lines = createUnit("/opt/mp-dev", {
     PATH: "/opt/bin:/usr/bin",
     PORT: "8080",
     ORIGIN: "",
     DATABASE_PATH: "data/a.sqlite",
     HOME: "/home/a",
   }).split("\n");
-  expect(lines).toContain('ExecStart="/opt/mp-develop"');
+  expect(lines).toContain('ExecStart="/opt/mp-dev"');
   expect(lines.filter((line) => line.startsWith("Environment="))).toEqual([
     'Environment="PATH=/opt/bin:/usr/bin"',
     'Environment="PORT=8080"',
@@ -62,8 +62,8 @@ test("the service keeps the variables that are for the server", () => {
 });
 
 test("what has a meaning in a unit is escaped", () => {
-  const lines = createUnit('/opt/a "b" %h/mp-develop', { SHELL: "/a\\b\nc" }).split("\n");
-  expect(lines).toContain('ExecStart="/opt/a \\"b\\" %%h/mp-develop"');
+  const lines = createUnit('/opt/a "b" %h/mp-dev', { SHELL: "/a\\b\nc" }).split("\n");
+  expect(lines).toContain('ExecStart="/opt/a \\"b\\" %%h/mp-dev"');
   expect(lines).toContain('Environment="SHELL=/a\\\\b\\nc"');
 });
 
@@ -71,17 +71,13 @@ test("installing also starts the service, and uninstalling also stops it", () =>
   const systemctl = fakeSystemctl();
   expect(runService("install", { systemctl, loginctl: fakeLoginctl(), executable })).toBe(0);
   expect(readFileSync(unit, "utf8")).toBe(createUnit(executable, process.env));
-  const installed = [
-    "--user daemon-reload",
-    "--user enable mp-develop.service",
-    "--user restart mp-develop.service",
-  ];
+  const installed = ["--user daemon-reload", "--user enable mp-dev.service", "--user restart mp-dev.service"];
   expect(readCalls()).toEqual(installed);
 
   expect(runService("uninstall", { systemctl, loginctl: fakeLoginctl() })).toBe(0);
   expect(existsSync(unit)).toBe(false);
   expect(readCalls().slice(installed.length)).toEqual([
-    "--user disable --now mp-develop.service",
+    "--user disable --now mp-dev.service",
     "--user daemon-reload",
   ]);
   expect(runService("uninstall", { systemctl, loginctl: fakeLoginctl() })).toBe(1);
@@ -116,10 +112,10 @@ test.each(["echo no", "exit 1"])("without lingering, nothing is installed (%s)",
 });
 
 test.each([
-  ["start", "--user start mp-develop.service"],
-  ["stop", "--user stop mp-develop.service"],
-  ["restart", "--user restart mp-develop.service"],
-  ["status", "--user status --no-pager mp-develop.service"],
+  ["start", "--user start mp-dev.service"],
+  ["stop", "--user stop mp-dev.service"],
+  ["restart", "--user restart mp-dev.service"],
+  ["status", "--user status --no-pager mp-dev.service"],
 ])("%s is up to systemd", (action, call) => {
   const systemctl = fakeSystemctl({ fails: action });
   expect(runService(action, { systemctl, loginctl: fakeLoginctl() })).toBe(5);

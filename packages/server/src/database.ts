@@ -5,7 +5,7 @@ import { MIGRATIONS } from "./migrations/index.ts";
 import { getConfigDirectory } from "./preferences.ts";
 
 export function getDatabasePath() {
-  return process.env.DATABASE_PATH || join(getConfigDirectory(), "develop.sqlite");
+  return process.env.DATABASE_PATH || join(getConfigDirectory(), "mp-dev.sqlite");
 }
 
 /** Opens the database in a file, or ":memory:", with the latest schema. A missing file is created. */

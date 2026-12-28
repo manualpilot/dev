@@ -482,7 +482,7 @@ test("open files are still there after a reload, and every session has those of 
 
   await workbench.addSession("other");
   await expect(workbench.tabs("Main section")).toHaveCount(0);
-  writeFileSync(join(root, "config/mp-develop/worktrees/e2e-other/README.md"), "Other");
+  writeFileSync(join(root, "config/mp-dev/worktrees/e2e-other/README.md"), "Other");
   await row(page, "README.md").click();
   await expect(text(page, "README.md")).toHaveText("Other");
   await workbench.sessions().nth(0).click();

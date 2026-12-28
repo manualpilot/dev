@@ -6,8 +6,8 @@ import {
   useComputedColorScheme,
   useTree,
 } from "@mantine/core";
-import type { FileNode } from "@manualpilot/develop-server/files";
-import { OPEN_DIRECTORIES } from "@manualpilot/develop-server/open-directories";
+import type { FileNode } from "@manualpilot/mp-dev-server/files";
+import { OPEN_DIRECTORIES } from "@manualpilot/mp-dev-server/open-directories";
 import { type KeyboardEvent, type SyntheticEvent, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { toFilePath } from "../files/file-views.ts";

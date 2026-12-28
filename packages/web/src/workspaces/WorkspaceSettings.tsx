@@ -1,5 +1,5 @@
 import { Button, Group, Text, Title } from "@mantine/core";
-import type { Workspace } from "@manualpilot/develop-server/workspaces";
+import type { Workspace } from "@manualpilot/mp-dev-server/workspaces";
 import { type ReactNode, type Ref, useState } from "react";
 import { api } from "../api.ts";
 

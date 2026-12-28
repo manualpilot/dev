@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 /** For tests, which delete it when they are done. */
 export function createTemporaryDirectory() {
-  return realpathSync(mkdtempSync(join(tmpdir(), "develop-")));
+  return realpathSync(mkdtempSync(join(tmpdir(), "mp-dev-")));
 }
 
 /** Runs Git in a directory, without the settings of the user that runs the tests. */

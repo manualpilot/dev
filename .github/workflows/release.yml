@@ -87,12 +87,12 @@ jobs:
           RELEASE_VERSION: ${{ needs.tested.outputs.tag }}
         run: |
           for arch in x64 arm64; do
-            bun run build --target=bun-linux-$arch --outfile=dist/mp-develop
-            tar -czf "mp-develop-linux-$arch.tar.gz" -C dist mp-develop
+            bun run build --target=bun-linux-$arch --outfile=dist/mp-dev
+            tar -czf "mp-dev-linux-$arch.tar.gz" -C dist mp-dev
           done
       # The tag is only created here, once everything is built.
       - name: Create the tag and the release
         env:
           TAG: ${{ needs.tested.outputs.tag }}
         run: |
-          gh release create "$TAG" mp-develop-linux-*.tar.gz --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+          gh release create "$TAG" mp-dev-linux-*.tar.gz --target "$GITHUB_SHA" --title "$TAG" --generate-notes

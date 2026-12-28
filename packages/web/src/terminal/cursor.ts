@@ -1,4 +1,4 @@
-import type { Preferences } from "@manualpilot/develop-server/preferences";
+import type { Preferences } from "@manualpilot/mp-dev-server/preferences";
 
 export interface Cursor {
   style: Preferences["terminal.cursorStyle"];

@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "develop",
+      "name": "mp-dev",
       "devDependencies": {
         "@biomejs/biome": "2.6.12",
         "@hocuspocus/provider": "catalog:",
@@ -13,10 +13,10 @@
       },
     },
     "packages/server": {
-      "name": "@manualpilot/develop-server",
+      "name": "@manualpilot/mp-dev-server",
       "dependencies": {
         "@hocuspocus/server": "4.11.0",
-        "@manualpilot/develop-web": "workspace:*",
+        "@manualpilot/mp-dev-web": "workspace:*",
         "elysia": "catalog:",
         "modern-monaco": "catalog:",
         "node-diff3": "4.0.0",
@@ -36,7 +36,7 @@
       "version": "3.5.1",
     },
     "packages/web": {
-      "name": "@manualpilot/develop-web",
+      "name": "@manualpilot/mp-dev-web",
       "dependencies": {
         "@elysiajs/eden": "catalog:",
         "@expo-google-fonts/cascadia-code": "0.4.1",
@@ -55,7 +55,7 @@
         "@hocuspocus/provider": "catalog:",
         "@mantine/core": "9.9.2",
         "@mantine/hooks": "9.9.2",
-        "@manualpilot/develop-server": "workspace:*",
+        "@manualpilot/mp-dev-server": "workspace:*",
         "@tabler/icons-react": "3.62.0",
         "dejavu-fonts-ttf": "2.37.3",
         "elysia": "catalog:",
@@ -170,9 +170,9 @@
 
     "@mantine/hooks": ["@mantine/hooks@9.9.2", "", { "peerDependencies": { "react": "^19.2.0", "react-dom": "^19.2.0" } }, "sha512-1CC1enLKlQ8n9x5lAV/ejhL+Wq8ie6Jtu8oSRiHuVJ0wjKRo+5I5y5ApRbuFVDImCkZBRsmKAMmcHw1d2Itg2w=="],
 
-    "@manualpilot/develop-server": ["@manualpilot/develop-server@workspace:packages/server"],
+    "@manualpilot/mp-dev-server": ["@manualpilot/mp-dev-server@workspace:packages/server"],
 
-    "@manualpilot/develop-web": ["@manualpilot/develop-web@workspace:packages/web"],
+    "@manualpilot/mp-dev-web": ["@manualpilot/mp-dev-web@workspace:packages/web"],
 
     "@playwright/test": ["@playwright/test@1.66.1", "", { "dependencies": { "playwright": "1.66.1" }, "bin": { "playwright": "cli.js" } }, "sha512-JDVkFvGJAOGyod8pCw6ts/Xz/IWaL0zo9VFLMRwZhrHocq2jEohmLJo1urZBTISHj2OGodaJX9y+O5Jpi85TgA=="],
 

@@ -1,5 +1,5 @@
 {
-  "name": "@manualpilot/develop-web",
+  "name": "@manualpilot/mp-dev-web",
   "private": true,
   "license": "MIT OR Apache-2.0",
   "type": "module",
@@ -25,7 +25,7 @@
     "@hocuspocus/provider": "catalog:",
     "@mantine/core": "9.9.2",
     "@mantine/hooks": "9.9.2",
-    "@manualpilot/develop-server": "workspace:*",
+    "@manualpilot/mp-dev-server": "workspace:*",
     "@tabler/icons-react": "3.62.0",
     "dejavu-fonts-ttf": "2.37.3",
     "elysia": "catalog:",

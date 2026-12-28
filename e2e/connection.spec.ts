@@ -67,7 +67,7 @@ test("a short interruption does not show", async ({ page, workbench }) => {
   connection.interrupt();
   await reconnected;
   await page.waitForTimeout(1500);
-  await expect(page).toHaveTitle("e2e - Manualpilot Develop");
+  await expect(page).toHaveTitle("e2e - mp-dev");
 });
 
 test("the warning goes over a modal, which is still there after it", async ({ page, workbench }) => {

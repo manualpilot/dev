@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { FileNode, Files } from "@manualpilot/develop-server/files";
+import type { FileNode, Files } from "@manualpilot/mp-dev-server/files";
 import { moveNode, removeNode } from "./file-nodes.ts";
 
 const file = (path: string): FileNode => ({ name: path.replace(/.*\//, ""), path });

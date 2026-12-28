@@ -1,5 +1,5 @@
 import { Anchor, CloseButton, Stack, Switch, Text, Tooltip } from "@mantine/core";
-import type { Forward } from "@manualpilot/develop-server/forwards";
+import type { Forward } from "@manualpilot/mp-dev-server/forwards";
 import { IconArrowRight } from "@tabler/icons-react";
 import { useState } from "react";
 import { api } from "../api.ts";

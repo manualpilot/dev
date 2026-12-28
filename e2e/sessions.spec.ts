@@ -142,7 +142,7 @@ test("the page is never empty while it switches", async ({ page, workbench }) =>
     await expect(workbench.tabs(MAIN)).toHaveCount(tabs);
     await expect(workbench.sessions().nth(index)).toBeFocused();
   }
-  await expect(page).toHaveTitle("e2e - Manualpilot Develop");
+  await expect(page).toHaveTitle("e2e - mp-dev");
 });
 
 test("a loader shows until the server has sent the session", async ({ page, workbench }) => {
@@ -476,7 +476,7 @@ test.describe("adding", () => {
     await expect(branchInput).toBeFocused();
     await expect(worktreeInput).toHaveValue("");
     await page.keyboard.type("feature/a");
-    const worktree = join(root, "config/mp-develop/worktrees/e2e-feature-a");
+    const worktree = join(root, "config/mp-dev/worktrees/e2e-feature-a");
     await expect(worktreeInput).toHaveValue(worktree);
     await addButton.click();
 
@@ -524,7 +524,7 @@ test.describe("adding", () => {
     await branchOptions.filter({ hasText: /^without$/ }).click();
     await expect(branchInput).toHaveValue("without");
     await expect(branchOptions).toHaveCount(0);
-    const defaultPath = join(root, "config/mp-develop/worktrees/e2e-without");
+    const defaultPath = join(root, "config/mp-dev/worktrees/e2e-without");
     await expect(worktreeInput).toHaveValue(defaultPath);
     await expect(worktreeInput).toBeEnabled();
     await branchInput.fill("WITH");
@@ -557,7 +557,7 @@ test.describe("adding", () => {
     await expect(worktreeInput).toBeDisabled();
     await branchInput.fill("feat");
     await expect(branchOptions).toHaveText(["feature"]);
-    const worktree = join(root, "config/mp-develop/worktrees/e2e-feat");
+    const worktree = join(root, "config/mp-dev/worktrees/e2e-feat");
     await expect(worktreeInput).toHaveValue(worktree);
     await expect(worktreeInput).toBeEnabled();
     await branchInput.press("Enter");
@@ -601,7 +601,7 @@ test.describe("adding", () => {
   });
 
   test("the worktree cannot go in a directory with files", async ({ root, workbench }) => {
-    const defaultPath = join(root, "config/mp-develop/worktrees/e2e-new");
+    const defaultPath = join(root, "config/mp-dev/worktrees/e2e-new");
     const full = join(root, "full");
     const empty = join(root, "empty");
     for (const path of [defaultPath, full]) mkdirSync(join(path, "something"), { recursive: true });
