@@ -1,5 +1,6 @@
 import type { DataSource } from "@manualpilot/mp-dev-server/data-sources";
 import type { SessionDocumentName, SessionStatus } from "@manualpilot/mp-dev-server/documents";
+import type { FileLanguage } from "@manualpilot/mp-dev-server/file-languages";
 import type { Files } from "@manualpilot/mp-dev-server/files";
 import type { Forward } from "@manualpilot/mp-dev-server/forwards";
 import type { TerminalStates } from "@manualpilot/mp-dev-server/terminals";
@@ -26,6 +27,8 @@ interface CurrentSession {
   shell: string | undefined;
   /** The databases of its workspace, which it can query. They are undefined until the server has sent them. */
   dataSources: readonly DataSource[] | undefined;
+  /** The languages that were picked for files in its workspace. They are undefined until the server has sent them. */
+  languages: readonly FileLanguage[] | undefined;
 }
 
 const NONE: readonly string[] = [];
@@ -49,10 +52,10 @@ interface CurrentSessionProviderProps {
 
 export function CurrentSessionProvider(props: CurrentSessionProviderProps) {
   const { name, worktree, doc, status, children } = props;
-  const { files, unsaved = NONE, forwards, terminals, shell, dataSources } = status;
+  const { files, unsaved = NONE, forwards, terminals, shell, dataSources, languages } = status;
   const session = useMemo(
-    () => ({ name, worktree, doc, files, unsaved, forwards, terminals, shell, dataSources }),
-    [name, worktree, doc, files, unsaved, forwards, terminals, shell, dataSources],
+    () => ({ name, worktree, doc, files, unsaved, forwards, terminals, shell, dataSources, languages }),
+    [name, worktree, doc, files, unsaved, forwards, terminals, shell, dataSources, languages],
   );
   return <CurrentSessionContext value={session}>{children}</CurrentSessionContext>;
 }

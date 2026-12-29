@@ -1,0 +1,17 @@
+.markdown-preview {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 24px;
+  overflow: auto;
+  overflow-wrap: break-word;
+  outline: none;
+}
+
+.markdown-preview a[href] {
+  text-decoration: underline;
+}
+
+/* The items of a task list have a checkbox in the place of the bullet. */
+.markdown-preview li:has(> input, > p > input) {
+  list-style: none;
+}

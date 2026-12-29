@@ -9,6 +9,8 @@
     "./data-sources": "./src/data-sources.ts",
     "./databases": "./src/databases/types.ts",
     "./documents": "./src/documents.ts",
+    "./editor-files": "./src/editor-files.ts",
+    "./file-languages": "./src/file-languages.ts",
     "./file-order": "./src/file-order.ts",
     "./file-text": "./src/file-text.ts",
     "./files": "./src/files.ts",

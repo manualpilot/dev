@@ -13,7 +13,7 @@ import { DataSourcesView } from "../databases/DataSourcesView.tsx";
 import { QueryView } from "../databases/QueryView.tsx";
 import { isQueryId } from "../databases/query-views.ts";
 import { BufferView } from "../files/BufferView.tsx";
-import { FileView } from "../files/FileView.tsx";
+import { FilePage } from "../files/FilePage.tsx";
 import { isBufferId, toFilePath } from "../files/file-views.ts";
 import { ForwardsView } from "../forwards/ForwardsView.tsx";
 import { TerminalView } from "../terminal/TerminalView.tsx";
@@ -48,16 +48,17 @@ export function isSide(area: Area): area is Side {
   return area === "left" || area === "right";
 }
 
-/** Finds the view for a tab, whichever area it is in. The name is for anything but a file. */
-export function findTabView(id: string, name?: string): View | undefined {
+/** Finds the view for a tab, whichever area it is in. The name is for anything but a file, and the language for a buffer. */
+export function findTabView(id: string, name?: string, language?: string): View | undefined {
   const path = toFilePath(id);
   if (path !== undefined) {
     const title = path.replace(/.*\//s, "");
-    return { id, title, icon: IconFile, kind: "File", content: <FileView path={path} /> };
+    return { id, title, icon: IconFile, kind: "File", content: <FilePage path={path} /> };
   }
   if (isBufferId(id)) {
     const title = name ?? "Buffer";
-    return { id, title, icon: IconFile, kind: "Buffer", content: <BufferView id={id} title={title} /> };
+    const content = <BufferView id={id} title={title} language={language} />;
+    return { id, title, icon: IconFile, kind: "Buffer", content };
   }
   if (isQueryId(id)) {
     const title = name ?? "Query";

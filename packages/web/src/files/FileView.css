@@ -1,4 +1,7 @@
 .file-view {
+  /* Below the bar with the path, it only takes the rest. */
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -28,4 +31,13 @@
 /* For what is around the text, which has its own font. */
 .file-view-editor .monaco-editor {
   font-family: var(--mantine-font-family);
+}
+
+/*
+ * Tooltips and menus. The editor finds a place for them in the window, but the main section would make them narrower at
+ * its edge. A tooltip then has more lines, covers the button that it is for, and keeps closing and opening.
+ */
+.file-view-editor > .context-view {
+  /* biome-ignore lint/complexity/noImportantStyles: the editor sets it on the element itself */
+  position: fixed !important;
 }

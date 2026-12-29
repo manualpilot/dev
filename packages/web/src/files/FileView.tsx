@@ -3,24 +3,21 @@ import type { editor } from "modern-monaco/editor-core";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { MONOSPACE_FONTS, useLoadedFont } from "../fonts.ts";
 import { usePreferences } from "../preferences/PreferencesProvider.tsx";
-import { useCurrentSession } from "../sessions/CurrentSession.tsx";
+import { passFocus } from "./focus.ts";
+import { MarkdownPreview } from "./MarkdownPreview.tsx";
 import { loadMonaco, type Monaco, setColorScheme } from "./monaco.ts";
 import { type FileState, findFile, type OpenFile, type TextDocumentName } from "./open-files.ts";
-import { toName } from "./paths.ts";
 import "./FileView.css";
 
-/** The editor with a file in the worktree of the session. */
-export function FileView({ path }: { path: string }) {
-  return <TextView name={`${useCurrentSession().name}/${path}`} title={toName(path)} />;
-}
-
-interface TextViewProps {
+export interface TextViewProps {
   name: TextDocumentName;
   title: string;
   /** For when the user saves it, instead of having the server do that. */
   onSave?: () => void;
-  /** Without this, it is the one that goes with the name. */
-  language?: string;
+  /** As the editor calls it. */
+  language: string;
+  /** Shows what the text looks like in the place of the editor. This is only for Markdown. */
+  isPreview?: boolean;
   /** For the editor, other than what all of them have. */
   options?: editor.IEditorOptions;
   /** For what else the editor can do. */
@@ -58,7 +55,7 @@ interface TextContentProps extends TextViewProps {
   font: string | undefined;
 }
 
-function TextContent({ monaco, name, language, font, ...props }: TextContentProps) {
+function TextContent({ monaco, name, language, font, isPreview, ...props }: TextContentProps) {
   const [shown, setShown] = useState<{ file: OpenFile; state: FileState }>();
   const scheme = useComputedColorScheme("light", { getInitialValueInEffect: false });
 
@@ -66,12 +63,17 @@ function TextContent({ monaco, name, language, font, ...props }: TextContentProp
     if (monaco) setColorScheme(monaco, scheme);
   }, [monaco, scheme]);
 
+  // Before it shows, so that it does not have another one first.
+  useEffect(() => {
+    if (monaco) findFile(monaco, name).setLanguage(language);
+  }, [monaco, name, language]);
+
   useEffect(() => {
     if (!monaco) return;
-    const file = findFile(monaco, name, language);
+    const file = findFile(monaco, name);
     file.show((state) => setShown({ file, state }));
     return () => file.hide();
-  }, [monaco, name, language]);
+  }, [monaco, name]);
 
   // One for all that has to load, as it would start over with another.
   if (!monaco || !font || !shown) {
@@ -86,15 +88,19 @@ function TextContent({ monaco, name, language, font, ...props }: TextContentProp
   return (
     <>
       {state.saveError && <Failure>{state.saveError}</Failure>}
-      <Editor
-        key={state.model.uri.toString()}
-        {...props}
-        monaco={monaco}
-        file={file}
-        model={state.model}
-        readOnly={state.readOnly}
-        font={font}
-      />
+      {isPreview ? (
+        <MarkdownPreview model={state.model} title={props.title} />
+      ) : (
+        <Editor
+          key={state.model.uri.toString()}
+          {...props}
+          monaco={monaco}
+          file={file}
+          model={state.model}
+          readOnly={state.readOnly}
+          font={font}
+        />
+      )}
     </>
   );
 }
@@ -147,13 +153,9 @@ function Editor({ monaco, file, model, readOnly, title, font, onSave, options, o
     const created = createEditor(containerRef.current);
     editorRef.current = created;
     const detach = file.attach(created);
-    const view = containerRef.current.closest<HTMLElement>("[data-autofocus]");
-    const passFocus = () => created.focus();
-    // This is only for the focus on the view itself, and not on what is in it.
-    view?.addEventListener("focus", passFocus);
-    if (view && document.activeElement === view) passFocus();
+    const stopFocus = passFocus(containerRef.current, () => created.focus());
     return () => {
-      view?.removeEventListener("focus", passFocus);
+      stopFocus();
       detach();
       created.dispose();
     };

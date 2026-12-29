@@ -7,6 +7,8 @@ import type { Area, TabArea, View } from "./views.tsx";
 export interface OpenView extends View {
   /** For a file with text that is not on the disk yet, and for every buffer. */
   isUnsaved?: boolean;
+  /** The one that was picked for a buffer, if any. */
+  language?: string;
   /** Only a terminal has one. */
   status?: TerminalStatus;
 }
@@ -43,6 +45,8 @@ export interface TabAreas {
    * and a query that of its data source.
    */
   rename: (id: string, name: string) => void;
+  /** Picks the language of a buffer, or none. */
+  setLanguage: (id: string, language: string | undefined) => void;
   /** Puts a file in the place of a tab, which was for the buffer that it is from, or for the path that it had. */
   placeFile: (id: string, path: string) => void;
   /** For when a file or directory has another path now. The tabs of the files in it stay where they are. */

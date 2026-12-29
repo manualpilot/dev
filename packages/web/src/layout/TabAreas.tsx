@@ -35,6 +35,8 @@ import {
 interface TabPlace extends TabName {
   area: Area;
   position: number;
+  /** The one that was picked for a buffer. */
+  language?: string;
 }
 
 /** Where the icon is of a view that the side panels have at first. */
@@ -88,17 +90,17 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
     const { side, position } = iconPlaces[view.id] ?? place;
     return { ...view, area: side, position };
   });
-  const tabs = Object.entries(places).flatMap(([id, { area, position, name, number }]) => {
+  const tabs = Object.entries(places).flatMap(([id, { area, position, name, number, language }]) => {
     const sourceId = toDataSourceId(id);
     const source = dataSources?.find((source) => source.id === sourceId);
     // Another window can have removed it, or it is not known yet.
     if (sourceId !== undefined && !source) return [];
     const defaultName = source ? toQueryTitle(source.name, number) : (terminals?.[id]?.program ?? shell);
-    const view = findTabView(id, name ?? defaultName);
+    const view = findTabView(id, name ?? defaultName, language);
     const path = toFilePath(id);
     const isUnsaved = path === undefined ? isBufferId(id) : unsaved.includes(path);
     const status = view?.kind === "Terminal" ? (terminals?.[id]?.status ?? "idle") : undefined;
-    return view ? [{ ...view, isUnsaved, status, area, position }] : [];
+    return view ? [{ ...view, isUnsaved, language, status, area, position }] : [];
   });
   const toOpen = (area: Area) =>
     [...icons, ...tabs]
@@ -247,6 +249,12 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
       if (!place) return;
       const { name: _, ...unnamed } = place;
       placeMap.set(id, name ? { ...unnamed, name } : unnamed);
+    },
+    setLanguage: (id, language) => {
+      const place = places[id];
+      if (!place) return;
+      const { language: _, ...others } = place;
+      placeMap.set(id, language === undefined ? others : { ...others, language });
     },
     placeFile: (id, path) => session.transact(() => replaceTab(id, path)),
     moveFiles: (from, to) =>

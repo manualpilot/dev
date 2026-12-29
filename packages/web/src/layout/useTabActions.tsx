@@ -1,7 +1,10 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { isBufferId, toFilePath, toFileViewId } from "../files/file-views.ts";
-import { saveBuffer } from "../files/open-files.ts";
+import { PLAIN_TEXT } from "../files/languages.ts";
+import { findLanguage } from "../files/monaco.ts";
+import { saveBuffer, saveFileLanguage } from "../files/open-files.ts";
+import { toName } from "../files/paths.ts";
 import { SaveBufferModal } from "../files/SaveBufferModal.tsx";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { CloseTabModal, type StoppedClose } from "./CloseTabModal.tsx";
@@ -134,6 +137,11 @@ export function useTabActions(area: Area): TabActions {
     const { id, closes } = saved;
     const problem = await saveBuffer(`${session}:${id}`, `${session}/${path}`);
     if (problem !== undefined) return problem;
+    const language = latestTabs.current.open[area].find((tab) => tab.id === id)?.language;
+    // The name of the file goes first, if that tells what it is.
+    if (language !== undefined && findLanguage(toName(path)) === PLAIN_TEXT) {
+      await saveFileLanguage(`${session}/${path}`, language);
+    }
     const others = closes ? waiting.filter((tab) => tab.id !== id) : [];
     flushSync(() => {
       if (closes) latestTabs.current.close(id);

@@ -77,6 +77,19 @@ test("a click on a file opens it in the main section, and another click goes bac
   await expect(tabs).toHaveText(["file-1", "a, b?.md", "README.md"]);
 });
 
+test("the path of a file from the worktree is above its text", async ({ page, workbench }) => {
+  const path = workbench.view("Main section").locator(".text-page-bar [title]");
+  await row(page, "README.md").click();
+  await expect(path).toHaveText("README.md");
+  await row(page, "src").click();
+  await row(page, "app.ts").click();
+  await expect(path).toHaveText("src/app.ts");
+  await expect(text(page, "app.ts")).toBeVisible();
+  const [bar, view] = [await path.boundingBox(), await editor(page, "app.ts").boundingBox()];
+  if (!bar || !view) throw new Error("the path or the editor is not visible");
+  expect(view.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+});
+
 test("Enter opens a file or directory, and the arrow keys do not open a file", async ({
   page,
   workbench,
@@ -532,6 +545,21 @@ test("a file is scrolled to where it was when its tab shows again", async ({ pag
   await expect(text(page, "README.md")).toHaveText("Read me");
   await workbench.tabs("Main section").nth(1).click();
   await expect(text(page, "long.txt")).toContainText("line 300");
+});
+
+test("the tooltip of a button at the edge of the editor does not cover the button", async ({ page }) => {
+  await row(page, "README.md").click();
+  await text(page, "README.md").click();
+  await page.keyboard.press("Control+f");
+  const button = editor(page, "README.md").getByRole("button", { name: "Close (Escape)" });
+  // It is still on its way in at first. The mouse only goes there once it is in place.
+  await button.hover();
+  const tooltip = page.locator(".workbench-hover-container");
+  await expect(tooltip).toHaveText("Close (Escape)");
+  const [above, below] = [await tooltip.boundingBox(), await button.boundingBox()];
+  if (!above || !below) throw new Error("the tooltip or the button is not visible");
+  // The tip of its arrow can touch the button.
+  expect(above.y + above.height).toBeLessThan(below.y + 3);
 });
 
 test("a file that cannot show says why, until it can", async ({ page, repository }) => {

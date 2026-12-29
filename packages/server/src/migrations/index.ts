@@ -6,6 +6,7 @@ import forwards from "./0005_forwards.sql" with { type: "text" };
 import updates from "./0006_updates.sql" with { type: "text" };
 import buffers from "./0007_buffers.sql" with { type: "text" };
 import dataSources from "./0008_data_sources.sql" with { type: "text" };
+import fileLanguages from "./0009_file_languages.sql" with { type: "text" };
 
 /** Every change to the schema, in order. AGENTS.md says when to edit the last one and when to add one. */
 export const MIGRATIONS: readonly string[] = [
@@ -17,4 +18,5 @@ export const MIGRATIONS: readonly string[] = [
   updates,
   buffers,
   dataSources,
+  fileLanguages,
 ];

@@ -10,6 +10,7 @@ import {
   createQueriesApi,
   openDocuments,
 } from "./documents.ts";
+import { createFileLanguagesApi, openFileLanguages } from "./file-languages.ts";
 import { createForwardsApi, openForwards } from "./forwards.ts";
 import { collectIcons } from "./icons.ts" with { type: "macro" };
 import { collectLicenses } from "./licenses.ts" with { type: "macro" };
@@ -29,11 +30,13 @@ export function createApi(
   terminals = openTerminals(db),
 ) {
   const dataSources = openDataSources(db);
+  const languages = openFileLanguages(db);
   const { documents, files, buffers, queries, findLosses } = openDocuments(
     db,
     forwards,
     terminals,
     dataSources,
+    languages,
   );
   const preferences = openPreferences(db);
   const sessions = querySessions(db, documents, preferences);
@@ -55,6 +58,7 @@ export function createApi(
       .use(createSessionsApi(sessions, documents, findLosses, terminals, forwards))
       .use(createDocumentsApi(documents))
       .use(createFilesApi(files))
+      .use(createFileLanguagesApi(languages))
       .use(createBuffersApi(buffers))
       .use(createQueriesApi(queries))
       .use(createTerminalsApi(terminals))

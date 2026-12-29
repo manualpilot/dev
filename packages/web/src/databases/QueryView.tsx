@@ -4,6 +4,7 @@ import { IconPlayerPlayFilled, IconPlayerStopFilled } from "@tabler/icons-react"
 import type { editor } from "modern-monaco/editor-core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TextView } from "../files/FileView.tsx";
+import { PLAIN_TEXT } from "../files/languages.ts";
 import type { Monaco } from "../files/monaco.ts";
 import { splitterProps } from "../layout/splitter.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
@@ -92,7 +93,7 @@ export function QueryView({ id, title }: { id: QueryId; title: string }) {
         <TextView
           name={name}
           title={title}
-          language={source?.kind}
+          language={source?.kind ?? PLAIN_TEXT}
           options={EDITOR_OPTIONS}
           onCreate={setUpEditor}
         />

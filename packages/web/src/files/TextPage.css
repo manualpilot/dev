@@ -1,0 +1,33 @@
+.text-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.text-page-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 25px;
+  padding: 0 4px 0 12px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.text-page-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.text-page-language {
+  color: var(--mantine-color-dimmed);
+  font-weight: 400;
+}
+
+.text-page-languages {
+  max-height: 280px;
+  overflow-y: auto;
+}

@@ -5,6 +5,7 @@ import darkPlus from "tm-themes/themes/dark-plus.json";
 import lightPlus from "tm-themes/themes/light-plus.json";
 import { DIALECTS } from "../databases/dialects.ts";
 import { createGrammar } from "../databases/grammar.ts";
+import { PLAIN_TEXT } from "./languages.ts";
 
 /** The themes of the editor, with the background of the page. */
 const THEMES = {
@@ -53,6 +54,6 @@ export function setColorScheme(monaco: Monaco, scheme: keyof typeof THEMES) {
 export function findLanguage(name: string) {
   const extension = /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? "";
   return (
-    getLanguageIdFromPath(name) ?? MORE_EXTENSIONS.get(extension) ?? getGrammarInfo(name)?.name ?? "plaintext"
+    getLanguageIdFromPath(name) ?? MORE_EXTENSIONS.get(extension) ?? getGrammarInfo(name)?.name ?? PLAIN_TEXT
   );
 }

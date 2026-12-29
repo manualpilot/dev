@@ -13,8 +13,10 @@ import { api } from "../api.ts";
 import { connect } from "../useSharedDocument.ts";
 import { bindText } from "./binding.ts";
 import { shareCursors } from "./collaborators.ts";
+import { PLAIN_TEXT } from "./languages.ts";
 import { markLineChanges } from "./line-changes.ts";
-import { findLanguage, type Monaco } from "./monaco.ts";
+import type { Monaco } from "./monaco.ts";
+import { keepPreviews, movePreview } from "./previews.ts";
 
 /** What shows for a file: its text in the editor, or why there is none. */
 export type FileState =
@@ -28,17 +30,18 @@ const files = new Map<TextDocumentName, OpenFile>();
 let modelCount = 0;
 
 /**
- * Finds a file, buffer or query that has shown before, with what can be undone and where it was scrolled to. It has the
- * language that goes with its name, unless there is another.
+ * Finds a file, buffer or query that has shown before, with what can be undone and where it was scrolled to. A new one is
+ * plain text until it gets another language.
  */
-export function findFile(monaco: Monaco, name: TextDocumentName, language?: string) {
-  const file = files.get(name) ?? new OpenFile(monaco, name, language);
+export function findFile(monaco: Monaco, name: TextDocumentName) {
+  const file = files.get(name) ?? new OpenFile(monaco, name);
   files.set(name, file);
   return file;
 }
 
 /** Forgets the files, buffers and queries of a session other than these, as their tabs are closed. */
 export function keepFiles(session: SessionDocumentName, names: readonly TextDocumentName[]) {
+  keepPreviews(session, names);
   for (const [name, file] of files) {
     const isInSession = name.startsWith(`${session}/`) || name.startsWith(`${session}:`);
     if (!isInSession || names.includes(name)) continue;
@@ -86,6 +89,7 @@ function relocate(file: OpenFile, name: TextDocumentName, to: FileDocumentName) 
   files.get(to)?.forget();
   files.set(to, file);
   file.move(to);
+  movePreview(name, to);
 }
 
 /** The files that have shown in this window, from a place that is that of a file or a directory. */
@@ -123,6 +127,11 @@ export async function deleteFile(name: FileDocumentName) {
   if (error) return error.status === 409 ? error.value.error : "The server could not delete this";
 }
 
+/** Picks the language of a file for all sessions of the workspace. Null is for the one that goes with its name. */
+export async function saveFileLanguage(name: FileDocumentName, language: string | null) {
+  await api["file-languages"].put({ name, language });
+}
+
 /**
  * A file, buffer or query that this window has open, with the document that all windows share. It is only connected while
  * it shows, but the document stays, and gets what is new when the file shows again.
@@ -130,7 +139,7 @@ export async function deleteFile(name: FileDocumentName) {
 export class OpenFile {
   readonly #monaco: Monaco;
   #name: TextDocumentName;
-  readonly #language: string | undefined;
+  #language = PLAIN_TEXT;
   #doc = new Doc();
   #provider: HocuspocusProvider | undefined;
   #status: FileStatus | undefined;
@@ -147,10 +156,14 @@ export class OpenFile {
   #replacement: string | undefined;
   #isForgotten = false;
 
-  constructor(monaco: Monaco, name: TextDocumentName, language?: string) {
+  constructor(monaco: Monaco, name: TextDocumentName) {
     this.#monaco = monaco;
     this.#name = name;
+  }
+
+  setLanguage(language: string) {
     this.#language = language;
+    if (this.#model) this.#monaco.editor.setModelLanguage(this.#model, language);
   }
 
   /** Calls back with what shows now, if that is known, and each time that it is something else. */
@@ -204,11 +217,6 @@ export class OpenFile {
     this.#name = name;
     this.#provider?.destroy();
     this.#provider = undefined;
-    if (this.#model) this.#monaco.editor.setModelLanguage(this.#model, this.#findLanguage());
-  }
-
-  #findLanguage() {
-    return this.#language ?? findLanguage(this.#name.replace(/.*\//s, ""));
   }
 
   /** Makes an editor the one that shows this file. Returns a function to call before that one is gone. */
@@ -301,7 +309,7 @@ export class OpenFile {
     const path = `/${this.#name}`;
     // Without a URI, modern-monaco makes one that breaks the editor that shows next. No two can have the same.
     const uri = this.#monaco.Uri.from({ scheme: "file", path, query: String(modelCount++) });
-    const model = this.#monaco.editor.createModel(text.toString(), this.#findLanguage(), uri);
+    const model = this.#monaco.editor.createModel(text.toString(), this.#language, uri);
     // The places in both texts are only the same with this one, which is not what all systems have.
     model.setEOL(this.#monaco.editor.EndOfLineSequence.LF);
     // In TypeScript, modern-monaco also takes < and > for brackets, and marks those that are not as errors.

@@ -190,6 +190,7 @@ test("every browser with a session open gets the files in its worktree, now and 
     terminals: {},
     shell: expect.any(String),
     dataSources: [],
+    languages: [],
   });
 
   // A directory that opens in one browser is open in all of them.

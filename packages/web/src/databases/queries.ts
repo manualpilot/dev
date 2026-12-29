@@ -60,7 +60,7 @@ export function showRows(name: QueryDocumentName, kind: DatabaseKind, table: str
   runQuery(name, text);
   // If the editor does not load, that shows in place of the text.
   loadMonaco().then(
-    (monaco) => findFile(monaco, name, kind).replaceText(text),
+    (monaco) => findFile(monaco, name).replaceText(text),
     () => {},
   );
 }

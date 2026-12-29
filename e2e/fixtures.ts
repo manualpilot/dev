@@ -120,6 +120,27 @@ export class Workbench {
     return this.view(area).locator(".terminal-view, .monaco-editor").filter({ has: input });
   }
 
+  /** What the bar above a file or a buffer has: its path or name, and its type with the list to pick another from. */
+  textBar(area: TabArea) {
+    const bar = this.view(area).locator(".text-page-bar");
+    const typeButton = bar.locator('[aria-label^="File type: "]');
+    const typeOptions = this.page.getByRole("listbox", { name: "File type" }).getByRole("option");
+    return {
+      bar,
+      label: bar.locator("[title]"),
+      previewButton: bar.getByRole("button", { name: "Preview" }),
+      typeButton,
+      typeOptions,
+      searchInput: this.page.locator(".mantine-Combobox-dropdown input"),
+      /** Picks a type by its whole name. */
+      pickType: async (name: string) => {
+        await typeButton.click();
+        await typeOptions.getByText(name, { exact: true }).click();
+        await expect(typeButton).toHaveText(name);
+      },
+    };
+  }
+
   newTabButton(area: TabArea) {
     return this.area(area).getByRole("button", { name: "New tab" });
   }

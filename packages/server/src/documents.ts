@@ -7,6 +7,7 @@ import { applyUpdate, Doc, encodeStateAsUpdate } from "yjs";
 import { watchCommitted } from "./committed.ts";
 import type { DataSource, openDataSources } from "./data-sources.ts";
 import { isDirectory } from "./directories.ts";
+import type { FileLanguage, openFileLanguages } from "./file-languages.ts";
 import { FILE_TEXT, FILLED_IN } from "./file-text.ts";
 import { type Files, watchFiles } from "./files.ts";
 import type { Forward, openForwards } from "./forwards.ts";
@@ -46,6 +47,8 @@ export interface SessionStatus {
   shell: string;
   /** The databases that it can query, which are those of its workspace. */
   dataSources: readonly DataSource[];
+  /** The languages that were picked for files, which are those of its workspace. */
+  languages: readonly FileLanguage[];
 }
 
 /** What would be lost if a session closes. */
@@ -77,6 +80,7 @@ export function openDocuments(
   forwards: ReturnType<typeof openForwards>,
   terminals: ReturnType<typeof openTerminals>,
   dataSources: ReturnType<typeof openDataSources>,
+  languages: ReturnType<typeof openFileLanguages>,
 ) {
   const load = db.query<{ state: Uint8Array }, [{ name: string }]>(
     "SELECT state FROM documents WHERE name = $name",
@@ -188,6 +192,7 @@ export function openDocuments(
   const forwardWatchers = new WeakMap<Doc, ReturnType<typeof forwards.watch>>();
   const terminalWatchers = new WeakMap<Doc, ReturnType<typeof terminals.watch>>();
   const dataSourceWatchers = new WeakMap<Doc, ReturnType<typeof dataSources.watch>>();
+  const languageWatchers = new WeakMap<Doc, ReturnType<typeof languages.watch>>();
   /** For the documents of the files that are open. */
   const openFiles = new WeakMap<Doc, Awaited<ReturnType<typeof openFile>>>();
   const committedWatchers = new WeakMap<Doc, ReturnType<typeof watchCommitted>>();
@@ -287,6 +292,10 @@ export function openDocuments(
         document.broadcastStateless(toMessage({ dataSources })),
       );
       dataSourceWatchers.set(document, dataSourceWatcher);
+      const languageWatcher = languages.watch(id, (languages) =>
+        document.broadcastStateless(toMessage({ languages })),
+      );
+      languageWatchers.set(document, languageWatcher);
       document.getMap(TABS).observe(({ changes }) => {
         for (const [viewId, { action }] of changes.keys) {
           if (action !== "delete") continue;
@@ -300,6 +309,7 @@ export function openDocuments(
       document.on("destroy", forwardWatcher.stop);
       document.on("destroy", terminalWatcher.stop);
       document.on("destroy", dataSourceWatcher.stop);
+      document.on("destroy", languageWatcher.stop);
     },
     onStateless: async ({ document, payload }) => {
       if (payload === "save") await openFiles.get(document)?.save();
@@ -332,6 +342,7 @@ export function openDocuments(
             terminals: terminalWatchers.get(document)?.current(),
             shell: terminals.getShell(),
             dataSources: dataSourceWatchers.get(document)?.current(),
+            languages: languageWatchers.get(document)?.current(),
           };
       // What is not there yet, it gets with the others.
       if (content !== undefined) connection.sendStateless(toMessage(content));
@@ -407,6 +418,7 @@ export function openDocuments(
         }
         relocateFiles(from.id, from.path, target.path);
         dataSources.moveFiles(from.id, from.file, target.file);
+        languages.moveFiles(from.id, from.path, target.path);
         for (const oldName of [...unsaved].filter((other) => isInPlace(other, name))) {
           const newName = to + oldName.slice(name.length);
           setUnsaved(oldName, false);
