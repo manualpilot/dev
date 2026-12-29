@@ -130,8 +130,8 @@ export function querySessions(
       return row && toSession(row);
     },
     /**
-     * Its tabs, panels and buffers go with it, but its worktree is left alone. Returns the ones that are left. The last
-     * one makes way for a new one, and stays if that cannot be added.
+     * Its tabs, panels, buffers and queries go with it, but its worktree is left alone. Returns the ones that are left.
+     * The last one makes way for a new one, and stays if that cannot be added.
      */
     remove: (workspace: string, id: number) =>
       inTurn(workspace, async () => {
@@ -198,8 +198,9 @@ export function createSessionsApi(
             others: countWindows(documents, params.id, query.window),
             ...findLosses(params.id),
           };
-          const count = obstacles.others + obstacles.terminals.length + obstacles.buffers.length;
-          if (count > 0 && !query.force) return status(409, obstacles);
+          const { others, ...losses } = obstacles;
+          const isFree = others === 0 && Object.values(losses).every((names) => names.length === 0);
+          if (!isFree && !query.force) return status(409, obstacles);
           const left = await sessions.remove(params.name, params.id);
           if (!left) return status(404, { error: "Not found" });
           if ("error" in left) return status(409, { error: left.error });

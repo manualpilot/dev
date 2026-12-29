@@ -5,14 +5,15 @@ import { Hocuspocus } from "@hocuspocus/server";
 import { Elysia, t } from "elysia";
 import { applyUpdate, Doc, encodeStateAsUpdate } from "yjs";
 import { watchCommitted } from "./committed.ts";
+import type { DataSource, openDataSources } from "./data-sources.ts";
 import { isDirectory } from "./directories.ts";
-import { FILE_TEXT } from "./file-text.ts";
+import { FILE_TEXT, FILLED_IN } from "./file-text.ts";
 import { type Files, watchFiles } from "./files.ts";
 import type { Forward, openForwards } from "./forwards.ts";
 import { OPEN_DIRECTORIES } from "./open-directories.ts";
 import { createQueue } from "./queue.ts";
 import { type FileMessage, isWorktreePath, openFile, type StoredFile } from "./shared-file.ts";
-import { BUFFER_VIEW_PREFIX, TABS } from "./tabs.ts";
+import { BUFFER_VIEW_PREFIX, QUERY_VIEW_PREFIX, TABS, type TabName, toQueryTitle } from "./tabs.ts";
 import type { openTerminals, TerminalStates } from "./terminals.ts";
 
 /** The document of a session, with its id. */
@@ -20,12 +21,17 @@ export type SessionDocumentName = `session-${number}`;
 
 /**
  * The Yjs documents that there are: the one for everything, one for each session, one for each file in the worktree of
- * a session, with its path as in FileNode, and one for each buffer of a session, which is a text without a file.
+ * a session, with its path as in FileNode, one for each buffer of a session, which is a text without a file, and one for
+ * each query of a session, which is for one of the data sources of its workspace.
  */
-export type DocumentName = "layout" | SessionDocumentName | FileDocumentName | BufferDocumentName;
+export type DocumentName =
+  "layout" | SessionDocumentName | FileDocumentName | BufferDocumentName | QueryDocumentName;
 export type FileDocumentName = `${SessionDocumentName}/${string}`;
 export type BufferDocumentName = `${SessionDocumentName}:${BufferId}`;
 export type BufferId = `buffer-${string}`;
+export type QueryDocumentName = `${SessionDocumentName}:${QueryId}`;
+/** With the id of the data source. */
+export type QueryId = `query-${number}-${string}`;
 
 /** What those that have a session open get to know about it. A message has the JSON of the parts that are new. */
 export interface SessionStatus {
@@ -38,6 +44,8 @@ export interface SessionStatus {
   terminals: TerminalStates;
   /** The name of the shell that a terminal starts with. */
   shell: string;
+  /** The databases that it can query, which are those of its workspace. */
+  dataSources: readonly DataSource[];
 }
 
 /** What would be lost if a session closes. */
@@ -46,6 +54,8 @@ export interface SessionLosses {
   terminals: { name?: string; program: string }[];
   /** The names of the buffers with a text. */
   buffers: string[];
+  /** The names of the queries that someone wrote. */
+  queries: string[];
 }
 
 /**
@@ -56,15 +66,17 @@ export interface SessionLosses {
  * The document of a file has its text, which is saved in the file too, and goes along with changes to that. Those that
  * have it open get the JSON of FileMessage. The message "save" from one of them saves the text right away.
  *
- * The document of a buffer is only in the database, until it is saved to a file. Its FileStatus is always the same.
+ * The document of a buffer is only in the database, until it is saved to a file. Its FileStatus is always the same. So is
+ * that of a query, which stays there.
  *
- * A terminal closes when its tab does, and a buffer is deleted. The files and buffers are given by the names of their
- * documents.
+ * A terminal closes when its tab does, and a buffer or a query is deleted. The files, buffers and queries are given by
+ * the names of their documents.
  */
 export function openDocuments(
   db: Database,
   forwards: ReturnType<typeof openForwards>,
   terminals: ReturnType<typeof openTerminals>,
+  dataSources: ReturnType<typeof openDataSources>,
 ) {
   const load = db.query<{ state: Uint8Array }, [{ name: string }]>(
     "SELECT state FROM documents WHERE name = $name",
@@ -122,10 +134,60 @@ export function openDocuments(
     "DELETE FROM buffers WHERE session_id = $id AND id = $buffer",
   );
 
+  const loadQuery = db.query<{ state: Uint8Array | null; source: string }, [QueryKey]>(
+    `SELECT state, data_sources.name AS source FROM queries JOIN data_sources ON data_sources.id = data_source_id
+     WHERE session_id = $id AND queries.id = $query`,
+  );
+  // The data source has to be one of the workspace that the session is in.
+  const findQuerySource = db.query<{ id: number }, [{ id: number; source: number }]>(
+    `SELECT data_sources.id FROM data_sources JOIN sessions USING (workspace_id)
+     WHERE sessions.id = $id AND data_sources.id = $source`,
+  );
+  const addQuery = db.query<null, [QueryKey & { source: number }]>(
+    `INSERT INTO queries (session_id, id, data_source_id)
+     SELECT sessions.id, $query, data_sources.id FROM data_sources JOIN sessions USING (workspace_id)
+     WHERE sessions.id = $id AND data_sources.id = $source
+     ON CONFLICT (session_id, id) DO NOTHING`,
+  );
+  // This does nothing for a query that was deleted while a browser still had it open.
+  const updateQuery = db.query<null, [QueryKey & { state: Uint8Array }]>(
+    "UPDATE queries SET state = $state WHERE session_id = $id AND id = $query",
+  );
+  const removeQuery = db.query<null, [QueryKey]>(
+    "DELETE FROM queries WHERE session_id = $id AND id = $query",
+  );
+
+  /** Finds the text that a document is for, if that is one that is only in the database. */
+  const findText = (documentName: string): StoredText | undefined => {
+    const buffer = parseBufferName(documentName);
+    if (buffer) {
+      return {
+        session: buffer.id,
+        id: buffer.buffer,
+        canAdd: () => true,
+        load: () => loadBuffer.get(buffer),
+        add: () => void addBuffer.run(buffer),
+        save: (state) => void updateBuffer.run({ ...buffer, state }),
+      };
+    }
+    const query = parseQueryName(documentName);
+    if (!query) return;
+    const { source, ...key } = query;
+    return {
+      session: key.id,
+      id: key.query,
+      canAdd: () => findQuerySource.get({ id: key.id, source }) !== null,
+      load: () => loadQuery.get(key),
+      add: () => void addQuery.run(query),
+      save: (state) => void updateQuery.run({ ...key, state }),
+    };
+  };
+
   /** For the documents of the sessions that are open. */
   const watchers = new WeakMap<Doc, ReturnType<typeof watchFiles>>();
   const forwardWatchers = new WeakMap<Doc, ReturnType<typeof forwards.watch>>();
   const terminalWatchers = new WeakMap<Doc, ReturnType<typeof terminals.watch>>();
+  const dataSourceWatchers = new WeakMap<Doc, ReturnType<typeof dataSources.watch>>();
   /** For the documents of the files that are open. */
   const openFiles = new WeakMap<Doc, Awaited<ReturnType<typeof openFile>>>();
   const committedWatchers = new WeakMap<Doc, ReturnType<typeof watchCommitted>>();
@@ -157,28 +219,33 @@ export function openDocuments(
     maxDebounce: 1000,
     onConnect: async ({ documentName }) => {
       if (documentName === "layout") return;
-      const buffer = parseBufferName(documentName);
-      const { id = buffer?.id, path } = parseSessionName(documentName) ?? {};
-      if (id === undefined || !loadSession.get({ id }) || (path !== undefined && !isWorktreePath(path))) {
+      const text = findText(documentName);
+      const { id = text?.session, path } = parseSessionName(documentName) ?? {};
+      if (
+        id === undefined ||
+        !loadSession.get({ id }) ||
+        (path !== undefined && !isWorktreePath(path)) ||
+        text?.canAdd() === false
+      ) {
         throw new Error(`There is no document "${documentName}"`);
       }
     },
-    // The token is the id of the document of a file or buffer that the browser has already, if any. Yjs would put it
-    // together with one that has another id, and the text would be there twice.
+    // The token is the id of the document of a file or another text that the browser has already, if any. Yjs would put
+    // it together with one that has another id, and the text would be there twice.
     onAuthenticate: async ({ documentName, token }) => {
-      const buffer = parseBufferName(documentName);
+      const text = findText(documentName);
       // Otherwise the browser would bring back one that was deleted.
-      if (token && buffer && !loadBuffer.get(buffer)) throw new Error(`"${documentName}" was deleted`);
+      if (token && text && !text.load()) throw new Error(`"${documentName}" was deleted`);
       const { id, path } = parseSessionName(documentName) ?? {};
       if (!token || id === undefined || path === undefined) return;
       if (loadFile.get({ id, path })?.id !== token)
         throw new Error(`"${documentName}" is another document now`);
     },
     onLoadDocument: async ({ documentName, document }) => {
-      const buffer = parseBufferName(documentName);
-      if (buffer) {
-        addBuffer.run(buffer);
-        return loadBuffer.get(buffer)?.state;
+      const text = findText(documentName);
+      if (text) {
+        text.add();
+        return text.load()?.state;
       }
       const { id, path } = parseSessionName(documentName) ?? {};
       if (id === undefined) return load.get({ name: documentName })?.state;
@@ -216,10 +283,15 @@ export function openDocuments(
         document.broadcastStateless(toMessage({ terminals })),
       );
       terminalWatchers.set(document, terminalWatcher);
+      const dataSourceWatcher = dataSources.watch(id, (dataSources) =>
+        document.broadcastStateless(toMessage({ dataSources })),
+      );
+      dataSourceWatchers.set(document, dataSourceWatcher);
       document.getMap(TABS).observe(({ changes }) => {
         for (const [viewId, { action }] of changes.keys) {
           if (action !== "delete") continue;
           if (viewId.startsWith(BUFFER_VIEW_PREFIX)) removeBuffer.run({ id, buffer: viewId });
+          else if (viewId.startsWith(QUERY_VIEW_PREFIX)) removeQuery.run({ id, query: viewId });
           else terminals.close(`session-${id}/${viewId}`);
         }
       });
@@ -227,6 +299,7 @@ export function openDocuments(
       document.on("destroy", watcher.stop);
       document.on("destroy", forwardWatcher.stop);
       document.on("destroy", terminalWatcher.stop);
+      document.on("destroy", dataSourceWatcher.stop);
     },
     onStateless: async ({ document, payload }) => {
       if (payload === "save") await openFiles.get(document)?.save();
@@ -238,15 +311,15 @@ export function openDocuments(
       const { id, path } = parseSessionName(documentName) ?? {};
       if (path !== undefined) return;
       const state = encodeStateAsUpdate(document);
-      const buffer = parseBufferName(documentName);
-      if (buffer) updateBuffer.run({ ...buffer, state });
+      const text = findText(documentName);
+      if (text) text.save(state);
       else if (id === undefined) save.run({ name: documentName, state });
       else saveSession.run({ id, state });
     },
     // A window that was offline for a while also gets to know this way that it may have missed something.
     connected: async ({ connection, documentName }) => {
-      const buffer = parseBufferName(documentName);
-      if (buffer) return connection.sendStateless(toMessage({ id: buffer.buffer }));
+      const text = findText(documentName);
+      if (text) return connection.sendStateless(toMessage({ id: text.id }));
       const isFile = parseSessionName(documentName)?.path !== undefined;
       if (!isFile) announceChange(documents);
       const { document } = connection;
@@ -258,6 +331,7 @@ export function openDocuments(
             forwards: forwardWatchers.get(document)?.current(),
             terminals: terminalWatchers.get(document)?.current(),
             shell: terminals.getShell(),
+            dataSources: dataSourceWatchers.get(document)?.current(),
           };
       // What is not there yet, it gets with the others.
       if (content !== undefined) connection.sendStateless(toMessage(content));
@@ -265,7 +339,7 @@ export function openDocuments(
       if (committed !== undefined) connection.sendStateless(toMessage({ committed }));
     },
     onDisconnect: async ({ documentName }) => {
-      if (parseBufferName(documentName) || parseSessionName(documentName)?.path !== undefined) return;
+      if (findText(documentName) || parseSessionName(documentName)?.path !== undefined) return;
       announceChange(documents);
     },
   });
@@ -332,6 +406,7 @@ export function openDocuments(
           return false;
         }
         relocateFiles(from.id, from.path, target.path);
+        dataSources.moveFiles(from.id, from.file, target.file);
         for (const oldName of [...unsaved].filter((other) => isInPlace(other, name))) {
           const newName = to + oldName.slice(name.length);
           setUnsaved(oldName, false);
@@ -442,9 +517,21 @@ export function openDocuments(
     },
   };
 
+  const queries = {
+    /** Whether there is a query with a text that is not only the one that was filled in. */
+    isWritten: (name: string) => {
+      const query = parseQueryName(name);
+      const stored = query && loadQuery.get({ id: query.id, query: query.query });
+      if (!stored) return false;
+      const document = readDocument(documents, name, stored.state);
+      const text = document.getText(FILE_TEXT).toString();
+      return text.trim() !== "" && text !== document.getMap(FILLED_IN).get(FILE_TEXT);
+    },
+  };
+
   const findLosses = (id: number): SessionLosses => {
     const session = readDocument(documents, `session-${id}`, loadSession.get({ id })?.state);
-    const tabs = session.getMap<{ name?: string }>(TABS);
+    const tabs = session.getMap<TabName>(TABS);
     return {
       terminals: terminals
         .listBusy(id)
@@ -455,9 +542,15 @@ export function openDocuments(
         )
         .map(([, { name = "Buffer" }]) => name)
         .sort(),
+      queries: [...tabs]
+        .filter(([viewId]) => queries.isWritten(`session-${id}:${viewId}`))
+        .map(([query, { name, number }]) => {
+          return name ?? toQueryTitle(loadQuery.get({ id, query })?.source ?? "", number);
+        })
+        .sort(),
     };
   };
-  return { documents, files, buffers, findLosses };
+  return { documents, files, buffers, queries, findLosses };
 }
 
 /** Reads a document as it is now, from its state in the database, which can be behind while a browser has it open. */
@@ -550,6 +643,16 @@ export function createBuffersApi(buffers: ReturnType<typeof openDocuments>["buff
   );
 }
 
+/** The API for the queries of the sessions, under /queries. The names are those of their documents. */
+export function createQueriesApi(queries: ReturnType<typeof openDocuments>["queries"]) {
+  // For before its tab closes, which also deletes it.
+  return new Elysia({ prefix: "/queries" }).get(
+    "/written",
+    ({ query }) => ({ isWritten: queries.isWritten(query.name) }),
+    { query: t.Object({ name: t.String() }) },
+  );
+}
+
 /** Counts the windows that have a session open, other than the given one. */
 export function countWindows(documents: Hocuspocus, id: number, except?: string) {
   const connections =
@@ -580,6 +683,30 @@ export function parseSessionName(documentName: string) {
 
 /** A buffer in the database. */
 type BufferKey = { id: number; buffer: string };
+
+/** A query in the database. */
+type QueryKey = { id: number; query: string };
+
+/** A text that has no file, but a place in the database. */
+interface StoredText {
+  session: number;
+  /** Tells its document from another one with the same name. */
+  id: string;
+  /** Whether there can be a place for it, in a session that there is. */
+  canAdd: () => boolean;
+  /** Returns nothing if it is not there. */
+  load: () => { state: Uint8Array | null } | null;
+  /** Makes a place for it, if there is none. */
+  add: () => void;
+  save: (state: Uint8Array) => void;
+}
+
+/** Finds which session the document of a query is of, the id of the query, and that of the data source. */
+function parseQueryName(documentName: string): (QueryKey & { source: number }) | undefined {
+  const [, id, query, source] = /^session-([1-9]\d*):(query-([1-9]\d*)-\w+)$/.exec(documentName) ?? [];
+  if (id === undefined || query === undefined) return;
+  return { id: Number(id), query, source: Number(source) };
+}
 
 /** Finds which session the document of a buffer is of, and the id of the buffer. */
 function parseBufferName(documentName: string): BufferKey | undefined {

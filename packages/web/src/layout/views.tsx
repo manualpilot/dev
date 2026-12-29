@@ -1,5 +1,17 @@
-import { type Icon, IconFile, IconListTree, IconTerminal2, IconWorldShare } from "@tabler/icons-react";
+import {
+  type Icon,
+  IconDatabase,
+  IconDatabaseSearch,
+  IconFile,
+  IconListTree,
+  IconTerminal2,
+  IconWorldShare,
+} from "@tabler/icons-react";
 import type { ReactNode } from "react";
+import { AddDataSource } from "../databases/AddDataSource.tsx";
+import { DataSourcesView } from "../databases/DataSourcesView.tsx";
+import { QueryView } from "../databases/QueryView.tsx";
+import { isQueryId } from "../databases/query-views.ts";
 import { BufferView } from "../files/BufferView.tsx";
 import { FileView } from "../files/FileView.tsx";
 import { isBufferId, toFilePath } from "../files/file-views.ts";
@@ -14,8 +26,10 @@ export interface View {
   /** Stands for it in the bar of a side panel. */
   icon: Icon;
   /** What a tab is for. Undefined for the views that the side panels have at first, which are never a tab. */
-  kind?: "File" | "Buffer" | "Terminal";
+  kind?: "File" | "Buffer" | "Terminal" | "Query";
   content: ReactNode;
+  /** Goes next to the title in a side panel. */
+  action?: ReactNode;
 }
 
 /** The parts of the page that have tabs. */
@@ -34,7 +48,7 @@ export function isSide(area: Area): area is Side {
   return area === "left" || area === "right";
 }
 
-/** Finds the view for a tab, whichever area it is in. The name is for a terminal or a buffer. */
+/** Finds the view for a tab, whichever area it is in. The name is for anything but a file. */
 export function findTabView(id: string, name?: string): View | undefined {
   const path = toFilePath(id);
   if (path !== undefined) {
@@ -44,6 +58,11 @@ export function findTabView(id: string, name?: string): View | undefined {
   if (isBufferId(id)) {
     const title = name ?? "Buffer";
     return { id, title, icon: IconFile, kind: "Buffer", content: <BufferView id={id} title={title} /> };
+  }
+  if (isQueryId(id)) {
+    const title = name ?? "Query";
+    const content = <QueryView id={id} title={title} />;
+    return { id, title, icon: IconDatabaseSearch, kind: "Query", content };
   }
   const number = Number(/^terminal-([1-9]\d*)$/.exec(id)?.[1]);
   if (!number) return;
@@ -65,7 +84,16 @@ export function nextTerminalId(openIds: readonly string[]) {
  */
 export const SIDE_VIEWS: Record<Side, readonly View[]> = {
   left: [{ id: "worktree", title: "Worktree", content: <WorktreeView />, icon: IconListTree }],
-  right: [{ id: "forwards", title: "Port Forwarding", content: <ForwardsView />, icon: IconWorldShare }],
+  right: [
+    {
+      id: "data-sources",
+      title: "Data Sources",
+      content: <DataSourcesView />,
+      action: <AddDataSource />,
+      icon: IconDatabase,
+    },
+    { id: "forwards", title: "Port Forwarding", content: <ForwardsView />, icon: IconWorldShare },
+  ],
 };
 
 /** The areas that a view can be in. Only a tab can go to all of them. */

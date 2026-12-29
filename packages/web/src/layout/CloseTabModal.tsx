@@ -21,8 +21,8 @@ interface CloseTabModalProps {
 }
 
 /**
- * Asks whether to close a tab with a terminal where a program runs, with a file that cannot be saved, or with a buffer,
- * which can be saved then.
+ * Asks whether to close a tab with a terminal where a program runs, with a file that cannot be saved, with a query, or
+ * with a buffer, which can be saved then.
  */
 export function CloseTabModal({ opened, stopped, onCancel, onConfirm, onSave }: CloseTabModalProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);

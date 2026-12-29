@@ -6,6 +6,8 @@
   "exports": {
     "./about": "./src/about.ts",
     "./api": "./src/api.ts",
+    "./data-sources": "./src/data-sources.ts",
+    "./databases": "./src/databases/types.ts",
     "./documents": "./src/documents.ts",
     "./file-order": "./src/file-order.ts",
     "./file-text": "./src/file-text.ts",
@@ -18,6 +20,7 @@
     "./preferences": "./src/preferences.ts",
     "./sessions": "./src/sessions.ts",
     "./shared-file": "./src/shared-file.ts",
+    "./sql-tokens": "./src/databases/sql-tokens.ts",
     "./tabs": "./src/tabs.ts",
     "./terminal-status": "./src/terminal-status.ts",
     "./terminals": "./src/terminals.ts",

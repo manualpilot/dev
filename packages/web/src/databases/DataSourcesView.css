@@ -1,0 +1,73 @@
+.data-source-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  /* Inside the row, as the panel cuts off what sticks out. */
+  outline-offset: -2px;
+}
+
+/* The selected one has a color of its own. */
+.data-source-label:not([data-selected]):hover {
+  background-color: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6));
+}
+
+/* There is room for it in every row, so that the names line up. */
+.data-source-chevron {
+  flex: none;
+  display: flex;
+  width: 14px;
+  color: var(--mantine-color-dimmed);
+}
+
+.data-source-chevron svg {
+  transition: transform 100ms ease;
+}
+
+.data-source-chevron[data-open] svg {
+  transform: rotate(90deg);
+}
+
+.data-source-icon {
+  flex: none;
+  color: var(--mantine-color-dimmed);
+}
+
+.data-source-label[data-selected] :is(.data-source-chevron, .data-source-icon) {
+  color: inherit;
+}
+
+/* Most load so fast that it would only flicker, so it waits. */
+.data-source-loading {
+  flex: none;
+  animation: data-source-loading 100ms ease 150ms backwards;
+}
+
+@keyframes data-source-loading {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The name has the room first. */
+.data-source-detail {
+  flex-shrink: 100;
+}
+
+.data-source-error {
+  overflow-wrap: anywhere;
+}
+
+/* Takes the place of the name while it is changed, with the text where it was. */
+.data-source-name {
+  flex: 1;
+  min-width: 0;
+  margin-left: -4px;
+}
+
+.data-source-name-input {
+  height: 22px;
+  min-height: 22px;
+  padding: 0 3px;
+  font-size: var(--mantine-font-size-sm);
+}

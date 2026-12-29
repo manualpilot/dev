@@ -1,8 +1,15 @@
 import type { Database } from "bun:sqlite";
 import { Elysia, t } from "elysia";
 import { createAboutApi } from "./about.ts";
-import { expandHome, findWorktreePathError, suggestDirectories } from "./directories.ts";
-import { createBuffersApi, createDocumentsApi, createFilesApi, openDocuments } from "./documents.ts";
+import { createDataSourcesApi, openDataSources } from "./data-sources.ts";
+import { expandHome, findWorktreePathError, suggestPaths } from "./directories.ts";
+import {
+  createBuffersApi,
+  createDocumentsApi,
+  createFilesApi,
+  createQueriesApi,
+  openDocuments,
+} from "./documents.ts";
 import { createForwardsApi, openForwards } from "./forwards.ts";
 import { collectIcons } from "./icons.ts" with { type: "macro" };
 import { collectLicenses } from "./licenses.ts" with { type: "macro" };
@@ -21,13 +28,20 @@ export function createApi(
   updates = openUpdates(db),
   terminals = openTerminals(db),
 ) {
-  const { documents, files, buffers, findLosses } = openDocuments(db, forwards, terminals);
+  const dataSources = openDataSources(db);
+  const { documents, files, buffers, queries, findLosses } = openDocuments(
+    db,
+    forwards,
+    terminals,
+    dataSources,
+  );
   const preferences = openPreferences(db);
   const sessions = querySessions(db, documents, preferences);
   return (
     new Elysia({ prefix: "/api" })
       .onStop(terminals.closeAll)
       .onStop(async () => void (await forwards.stop()))
+      .onStop(dataSources.stop)
       .get("/health", () => ({ status: "ok" as const }))
       .get("/licenses", () => LICENSES)
       .get("/icons/:name", ({ params, set, status }) => {
@@ -42,14 +56,16 @@ export function createApi(
       .use(createDocumentsApi(documents))
       .use(createFilesApi(files))
       .use(createBuffersApi(buffers))
+      .use(createQueriesApi(queries))
       .use(createTerminalsApi(terminals))
       .use(createForwardsApi(forwards))
+      .use(createDataSourcesApi(dataSources))
       .use(createPreferencesApi(preferences))
       .use(createAboutApi(db, documents, terminals))
       .use(createUpdatesApi(updates))
-      // For the field where a directory is typed.
-      .get("/directories", ({ query }) => suggestDirectories(query.path), {
-        query: t.Object({ path: t.String() }),
+      // For the field where a directory is typed, or a file.
+      .get("/directories", ({ query }) => suggestPaths(query.path, query.files), {
+        query: t.Object({ path: t.String(), files: t.Optional(t.Boolean()) }),
       })
       // For the form to add a session, which shows this before it is sent.
       .get(

@@ -3,9 +3,11 @@ import type {
   BufferDocumentName,
   BufferId,
   FileDocumentName,
+  QueryDocumentName,
   SessionDocumentName,
 } from "@manualpilot/mp-dev-server/documents";
 import { BUFFER_VIEW_PREFIX, FILE_VIEW_PREFIX } from "@manualpilot/mp-dev-server/tabs";
+import { isQueryId } from "../databases/query-views.ts";
 
 /** The id of the view for a file, by its path as in FileNode. It is encoded, as the ids of elements have no spaces. */
 export function toFileViewId(path: string) {
@@ -32,12 +34,12 @@ export function nameBuffer(now: Date) {
   return `Buffer_${local.toISOString().slice(0, 19).replace("T", "_")}`;
 }
 
-/** The name of the document with the text that a view is for, if it is for a file or a buffer. */
+/** The name of the document with the text that a view is for, if it is for a file, a buffer or a query. */
 export function toTextName(
   session: SessionDocumentName,
   id: string,
-): FileDocumentName | BufferDocumentName | undefined {
-  if (isBufferId(id)) return `${session}:${id}`;
+): FileDocumentName | BufferDocumentName | QueryDocumentName | undefined {
+  if (isBufferId(id) || isQueryId(id)) return `${session}:${id}`;
   const path = toFilePath(id);
   return path === undefined ? undefined : `${session}/${path}`;
 }

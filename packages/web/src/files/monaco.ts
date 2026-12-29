@@ -3,6 +3,8 @@ import { init, type TextmateTheme } from "modern-monaco/core";
 import { getGrammarInfo, getLanguageIdFromPath, setDefaultWasmLoader } from "modern-monaco/shiki";
 import darkPlus from "tm-themes/themes/dark-plus.json";
 import lightPlus from "tm-themes/themes/light-plus.json";
+import { DIALECTS } from "../databases/dialects.ts";
+import { createGrammar } from "../databases/grammar.ts";
 
 /** The themes of the editor, with the background of the page. */
 const THEMES = {
@@ -36,7 +38,11 @@ export function loadMonaco() {
 function startMonaco() {
   // This and the grammars would come from a CDN otherwise. The editor itself is in the import map of the page.
   setDefaultWasmLoader(() => fetch("/modern-monaco/onig.wasm"));
-  return init({ cdn: window.location.origin, themes: Object.values(THEMES) as TextmateTheme[] });
+  return init({
+    cdn: window.location.origin,
+    themes: Object.values(THEMES) as TextmateTheme[],
+    langs: Object.values(DIALECTS).map(createGrammar),
+  });
 }
 
 export function setColorScheme(monaco: Monaco, scheme: keyof typeof THEMES) {

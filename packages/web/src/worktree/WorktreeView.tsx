@@ -10,6 +10,7 @@ import type { FileNode } from "@manualpilot/mp-dev-server/files";
 import { OPEN_DIRECTORIES } from "@manualpilot/mp-dev-server/open-directories";
 import { type KeyboardEvent, type SyntheticEvent, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { toDataSourceId } from "../databases/query-views.ts";
 import { toFilePath } from "../files/file-views.ts";
 import { isInPlace, movePath, putInto, toName, toParent } from "../files/paths.ts";
 import { useTabAreas } from "../layout/useTabAreas.ts";
@@ -29,18 +30,21 @@ const UNREADABLE = "\0";
 /**
  * The files in the worktree of the session, as they are now. Which directories are open is in the document of the
  * session. It is the same in every browser, and tells the server what to send. A click on a file opens it in the main
- * section, and the one that shows there is the selected one here. Files and directories can be dragged to another
- * directory, and have a context menu. What is dropped or pasted next to them goes to the top of the worktree.
+ * section, or a query if it is a database, and the one that shows there is the selected one here. Files and directories
+ * can be dragged to another directory, and have a context menu. What is dropped or pasted next to them goes to the top of
+ * the worktree.
  */
 export function WorktreeView() {
-  const { doc } = useCurrentSession();
+  const { doc, dataSources } = useCurrentSession();
   const openMap = doc.getMap<boolean>(OPEN_DIRECTORIES);
   const open = useSharedMap(openMap);
   const scheme = useComputedColorScheme("light", { getInitialValueInEffect: false });
   const { files, clipboard, ...actions } = useFileActions();
   const data = useMemo(() => files?.map(toTreeNode), [files]);
-  const { active, openFile } = useTabAreas();
-  const shownPath = active.main && toFilePath(active.main.id);
+  const { active } = useTabAreas();
+  const shownId = active.main?.id ?? "";
+  const shownSource = dataSources?.find(({ id }) => id === toDataSourceId(shownId));
+  const shownPath = toFilePath(shownId) ?? shownSource?.location;
   const tree = useTree({
     expandedState: open,
     // The tree also calls this for files.
@@ -51,7 +55,7 @@ export function WorktreeView() {
     selectedState: shownPath === undefined ? [] : [shownPath],
     // The tree also calls this for directories, and with more than one for the arrow keys with Shift.
     onSelectedStateChange: ([path, ...others]) => {
-      if (path !== undefined && others.length === 0 && isFile(path)) openFile(path);
+      if (path !== undefined && others.length === 0 && isFile(path)) actions.open(path);
     },
   });
   const handleKeyDown = ({ key, target }: KeyboardEvent) => {

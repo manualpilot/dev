@@ -49,7 +49,7 @@ export function CloseSessionModal({ opened, stopped, onCancel, onConfirm }: Clos
   );
 }
 
-function Obstacles({ others, terminals, buffers }: CloseObstacles) {
+function Obstacles({ others, terminals, buffers, queries }: CloseObstacles) {
   return (
     <Stack gap="xs">
       {others > 0 && (
@@ -57,6 +57,7 @@ function Obstacles({ others, terminals, buffers }: CloseObstacles) {
       )}
       <Losses label="Terminals" names={terminals.map(describeTerminal)} />
       <Losses label="Buffers" names={buffers} />
+      <Losses label="Queries" names={queries} />
     </Stack>
   );
 }

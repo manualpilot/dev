@@ -1,7 +1,8 @@
 import type { SessionDocumentName } from "@manualpilot/mp-dev-server/documents";
 import { api } from "../api.ts";
+import { isQueryId } from "../databases/query-views.ts";
 import { isBufferId, toFilePath } from "../files/file-views.ts";
-import { isBufferEmpty, moveFile, saveFile } from "../files/open-files.ts";
+import { isBufferEmpty, isQueryWritten, moveFile, saveFile } from "../files/open-files.ts";
 import { toParent } from "../files/paths.ts";
 
 /**
@@ -17,6 +18,7 @@ export async function saveFileName(session: SessionDocumentName, path: string, n
 
 /** Finds out what would be lost if a tab closes, if anything. If it is for a file, that is saved. */
 export async function findCloseProblem(session: SessionDocumentName, id: string) {
+  if (isQueryId(id)) return (await isQueryWritten(`${session}:${id}`)) ? "Its query will be lost" : undefined;
   if (isBufferId(id)) {
     return (await isBufferEmpty(`${session}:${id}`)) ? undefined : "This buffer is not saved";
   }

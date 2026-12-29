@@ -123,7 +123,7 @@ test("the icons are in the same order in every session", async ({ workbench }) =
   await workbench.addSession("2");
   await expectCurrent(workbench, 1);
   const names = () => workbench.icons("left").evaluateAll((icons) => icons.map((icon) => icon.ariaLabel));
-  await expect.poll(names).toEqual(["Port Forwarding", "Worktree"]);
+  await expect.poll(names).toEqual(["Data Sources", "Worktree"]);
 });
 
 test("the page is never empty while it switches", async ({ page, workbench }) => {

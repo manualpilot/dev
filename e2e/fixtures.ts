@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { spawn } from "node:child_process";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { HocuspocusProvider } from "@hocuspocus/provider";
 import { test as base, expect, type Locator, type Page, type WebSocketRoute } from "@playwright/test";
 import { createTemporaryDirectory, initRepository } from "../packages/server/src/test-repository.ts";
 
@@ -460,14 +461,15 @@ export class Workbench {
   }
 
   /**
-   * Drags the icon of the other side panel to the top of the bar of this one, which then has both, and shows the
+   * Drags the first icon of the other side panel to the top of the bar of this one, which then has both, and shows the
    * view that came with it.
    */
   async bringOtherIcon(name: SidePanelName) {
     const [side, other] = name === "Left panel" ? (["left", "right"] as const) : (["right", "left"] as const);
+    const count = await this.icons(side).count();
     await this.dragIcon([other, 0], [side, 0]);
     await this.page.mouse.up();
-    await expect(this.icons(side)).toHaveCount(2);
+    await expect(this.icons(side)).toHaveCount(count + 1);
   }
 
   /** Opens the right panel, which is closed in a new session. */
@@ -539,6 +541,36 @@ export async function controlConnection(page: Page) {
   };
 }
 
+interface TestServer {
+  url: string;
+  /** That of a login. */
+  cookie: { name: string; value: string };
+}
+
+/** Puts icons in the layout, as another browser would. */
+export async function placeIcons(
+  { url, cookie }: TestServer,
+  places: Record<string, { side: string; position: number }>,
+) {
+  const address = new URL("/api/documents", url);
+  address.protocol = "ws:";
+  const headers = { cookie: `${cookie.name}=${cookie.value}` };
+  class LoggedInWebSocket extends WebSocket {
+    constructor(address: string) {
+      super(address, { headers } as never);
+    }
+  }
+  const provider = new HocuspocusProvider({
+    url: address.href,
+    name: "layout",
+    WebSocketPolyfill: LoggedInWebSocket,
+  });
+  const icons = provider.document.getMap("icons");
+  for (const [id, place] of Object.entries(places)) icons.set(id, place);
+  await expect.poll(() => provider.isSynced && !provider.hasUnsyncedChanges).toBe(true);
+  provider.destroy();
+}
+
 interface Fixtures {
   /**
    * The name of the file that starts the shell, which is bash in any case. If it is also called that, the shell has the
@@ -547,14 +579,18 @@ interface Fixtures {
   shellName: string;
   /** How long nobody has to change a file until it is saved, in milliseconds. */
   saveDelay: number;
+  /**
+   * Whether the right bar has the icon for the data sources. Tests about icons go without, as each bar has only one then
+   * and they can do the same on both sides.
+   */
+  hasDataSources: boolean;
   /** A directory for the files of the test, which is deleted after it. */
   root: string;
   /** The Git repository of the workspace that is always there. */
   repository: string;
   /** One that is in no workspace yet, as two cannot have the same. */
   otherRepository: string;
-  /** The server of the test, with the cookie of a login. */
-  server: { url: string; cookie: { name: string; value: string } };
+  server: TestServer;
   workbench: Workbench;
   failOnPageErrors: undefined;
 }
@@ -594,6 +630,7 @@ async function startServer(databasePath: string, configHome: string, shell: stri
 export const test = base.extend<Fixtures>({
   shellName: ["shell", { option: true }],
   saveDelay: [500, { option: true }],
+  hasDataSources: [true, { option: true }],
 
   // biome-ignore lint/correctness/noEmptyPattern: Playwright needs it.
   root: async ({}, use) => {
@@ -606,7 +643,7 @@ export const test = base.extend<Fixtures>({
   otherRepository: async ({ root }, use) => use(initRepository(join(root, "other"))),
 
   // Every test has a server of its own, as all browsers that use the same one have the same layout.
-  server: async ({ root, repository, shellName, saveDelay }, use) => {
+  server: async ({ root, repository, shellName, saveDelay, hasDataSources }, use) => {
     // The profile of the user that runs the tests could do anything. So could that of the system, which some builds of
     // bash load even with another file, unless they load none at all.
     const shell = join(root, shellName);
@@ -626,7 +663,10 @@ export const test = base.extend<Fixtures>({
         body: JSON.stringify({ name: WORKSPACE.slice(1), directory: repository }),
       });
       if (!response.ok) throw new Error(`could not add the workspace: ${await response.text()}`);
-      await use({ url: server.url, cookie: { name, value } });
+      const testServer = { url: server.url, cookie: { name, value } };
+      // On no side, it is in neither bar.
+      if (!hasDataSources) await placeIcons(testServer, { "data-sources": { side: "none", position: 0 } });
+      await use(testServer);
     } finally {
       server.stop();
     }

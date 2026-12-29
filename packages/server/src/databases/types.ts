@@ -1,0 +1,66 @@
+/** The kinds of databases that can be a data source. */
+export type DatabaseKind = "sqlite";
+
+/** Something in a database that has a name, or a group of those. */
+export interface DatabaseObject {
+  type: "group" | "table" | "view" | "index" | "trigger" | "column";
+  name: string;
+  /** What else there is to know, such as the type of a column, or the table that an index is for. */
+  detail?: string;
+  /** Whether this is a column of the primary key. */
+  isKey?: true;
+  children?: readonly DatabaseObject[];
+}
+
+/** What a query can be about. */
+export interface DatabaseSchema {
+  /** As a tree, in the order that they show in. */
+  objects: readonly DatabaseObject[];
+  /** The names of the functions that a query can call. */
+  functions: readonly string[];
+  /** The names of the settings that it can change, which are pragmas in SQLite. */
+  settings: readonly string[];
+}
+
+/** A value in a row. Numbers that JSON cannot have as they are come as text, and binary data as hexadecimal digits. */
+export type Cell = null | string | number | { number: string } | { binary: string; size: number };
+
+/** What came of one statement: rows, or else how many of them it changed, if it is one that can do that. */
+export type StatementResult =
+  | {
+      columns: readonly string[];
+      rows: readonly (readonly Cell[])[];
+      /** Whether there are more rows than these. */
+      hasMore: boolean;
+    }
+  | { changes?: number };
+
+/** What came of a query, which can have more than one statement. */
+export interface QueryResult {
+  /** Those of the statements that worked, up to the first one that did not. */
+  results: readonly StatementResult[];
+  /** Why the other statements did not run. */
+  error?: string;
+  /** How long it took, in milliseconds. */
+  duration: number;
+}
+
+/** What went wrong with a database, in words that are for the user. */
+export class DatabaseError extends Error {}
+
+/**
+ * What the server can do with one kind of database. The options are what it takes to open one, and are kept as JSON. All
+ * sessions of a workspace have the same ones, but they can lead to something else in the worktree of each.
+ */
+export interface Driver<Options> {
+  /** What tells a database from others with the same name. */
+  describe: (options: Options) => string;
+  readSchema: (options: Options, worktree: string, signal: AbortSignal) => Promise<DatabaseSchema>;
+  /** Also tells whether the schema is another one than before. Stops when the signal says so. */
+  query: (
+    options: Options,
+    worktree: string,
+    text: string,
+    signal: AbortSignal,
+  ) => Promise<QueryResult & { isSchemaChanged: boolean }>;
+}

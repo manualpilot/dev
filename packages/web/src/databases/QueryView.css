@@ -1,0 +1,84 @@
+/* The text can have a height from a larger window. In a small one it shrinks to leave this much. */
+.workbench-pane.database-results-pane {
+  min-height: 80px;
+}
+
+.database-results {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.database-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 32px;
+  padding: 0 8px;
+}
+
+.database-tables {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.database-error {
+  padding: 8px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.database-caption {
+  padding: 8px 8px 4px;
+}
+
+.database-table {
+  /* The lines of the names would stay behind when these stick to the top otherwise. */
+  border-collapse: separate;
+  border-spacing: 0;
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 18px;
+}
+
+.database-table :is(th, td) {
+  max-width: 360px;
+  padding: 2px 8px;
+  border: 0 solid var(--mantine-color-default-border);
+  border-width: 0 1px 1px 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.database-table th {
+  position: sticky;
+  top: 0;
+  background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+  font-weight: 600;
+}
+
+.database-table tbody tr:hover {
+  background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+}
+
+.database-table [data-type="number"] {
+  text-align: right;
+}
+
+.database-table :is([data-type="null"], [data-type="binary"]) {
+  color: var(--mantine-color-dimmed);
+}
+
+/* All of a long text. */
+.database-table td:focus {
+  outline: 1px solid var(--mantine-primary-color-filled);
+  outline-offset: -1px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

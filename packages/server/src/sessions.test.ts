@@ -445,7 +445,7 @@ describe("while windows are open", () => {
     for (const force of [undefined, false]) {
       const { error } = await session().delete(null, { query: { ...ME.query, force } });
       expect(error?.status).toBe(409);
-      expect(error?.value).toEqual({ others: 2, terminals: [], buffers: [] });
+      expect(error?.value).toEqual({ others: 2, terminals: [], buffers: [], queries: [] });
     }
     expect(await names("one")).toEqual(["a"]);
 

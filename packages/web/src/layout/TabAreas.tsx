@@ -1,6 +1,10 @@
-import { TABS } from "@manualpilot/mp-dev-server/tabs";
+import { TABS, type TabName, toQueryTitle } from "@manualpilot/mp-dev-server/tabs";
 import { type ReactNode, useEffect } from "react";
 import type { Doc } from "yjs";
+import { keepQueries } from "../databases/queries.ts";
+import { createQueryId, isQueryId, toDataSourceId } from "../databases/query-views.ts";
+import { keepRecent, markRecent, pickRecent } from "../databases/recent-queries.ts";
+import { QUERY_HEIGHTS } from "../databases/useQueryHeight.ts";
 import {
   createBufferId,
   isBufferId,
@@ -14,7 +18,8 @@ import { isInPlace, movePath } from "../files/paths.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { useSharedMap } from "../useSharedDocument.ts";
 import { findPositions } from "./positions.ts";
-import { type OpenView, type TabAreas, TabAreasContext } from "./useTabAreas.ts";
+import { usePanels } from "./usePanels.ts";
+import { type OpenView, type QueryTab, type TabAreas, TabAreasContext } from "./useTabAreas.ts";
 import {
   AREAS,
   type Area,
@@ -27,11 +32,9 @@ import {
 } from "./views.tsx";
 
 /** Where a tab is. On a side it is an icon. */
-interface TabPlace {
+interface TabPlace extends TabName {
   area: Area;
   position: number;
-  /** For a buffer, and for a terminal that was renamed. The server uses this too. */
-  name?: string;
 }
 
 /** Where the icon is of a view that the side panels have at first. */
@@ -68,23 +71,30 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
   const iconPlaces = useSharedMap(iconMap);
   const activeIds = useSharedMap(activeMap);
   const sides = { left: useSharedMap(sideMaps.left), right: useSharedMap(sideMaps.right) };
+  const heightMap = session.getMap<number>(QUERY_HEIGHTS);
+  const { panels, update: updatePanel } = usePanels(session);
 
   // Another window can close the tab of a file too.
-  const { name, unsaved, terminals, shell } = useCurrentSession();
+  const { name: sessionName, unsaved, terminals, shell, dataSources } = useCurrentSession();
   useEffect(() => {
-    keepFiles(
-      name,
-      Object.keys(places).flatMap((id) => toTextName(name, id) ?? []),
-    );
-  }, [places, name]);
+    const names = Object.keys(places).flatMap((id) => toTextName(sessionName, id) ?? []);
+    keepFiles(sessionName, names);
+    keepQueries(sessionName, names);
+    keepRecent(sessionName, names);
+  }, [places, sessionName]);
 
   // Places of views that are gone after an update are left out.
   const icons = DEFAULT_ICONS.map(({ view, ...place }) => {
     const { side, position } = iconPlaces[view.id] ?? place;
     return { ...view, area: side, position };
   });
-  const tabs = Object.entries(places).flatMap(([id, { area, position, name }]) => {
-    const view = findTabView(id, name ?? terminals?.[id]?.program ?? shell);
+  const tabs = Object.entries(places).flatMap(([id, { area, position, name, number }]) => {
+    const sourceId = toDataSourceId(id);
+    const source = dataSources?.find((source) => source.id === sourceId);
+    // Another window can have removed it, or it is not known yet.
+    if (sourceId !== undefined && !source) return [];
+    const defaultName = source ? toQueryTitle(source.name, number) : (terminals?.[id]?.program ?? shell);
+    const view = findTabView(id, name ?? defaultName);
     const path = toFilePath(id);
     const isUnsaved = path === undefined ? isBufferId(id) : unsaved.includes(path);
     const status = view?.kind === "Terminal" ? (terminals?.[id]?.status ?? "idle") : undefined;
@@ -113,11 +123,21 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
     right: toActive("right"),
   };
 
+  const shown = AREAS.flatMap((area) =>
+    area === "main" || panels[area].open ? (active[area]?.id ?? []) : [],
+  );
+
   /** Without an id, it is for an area that has no views left. */
   const activate = (area: Area, id: string | undefined) => {
     if (isSide(area)) sideMaps[area].set("activeId", id);
     else if (id === undefined) activeMap.delete(area);
     else activeMap.set(area, id);
+  };
+
+  /** Does the same for what the user picks in this window. */
+  const select = (area: Area, id: string) => {
+    activate(area, id);
+    if (isQueryId(id)) markRecent(`${sessionName}:${id}`);
   };
 
   const put = (id: string, area: Area, index: number, place: Partial<TabPlace> | undefined = places[id]) => {
@@ -129,10 +149,10 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
     }
   };
 
-  const add = (id: string, area: Area, place?: Pick<TabPlace, "name">) =>
+  const add = (id: string, area: Area, place?: TabName) =>
     session.transact(() => {
       put(id, area, open[area].length, place);
-      activate(area, id);
+      select(area, id);
     });
 
   /** For views that leave their area: if one of them was the active one, the nearest one that stays takes over. */
@@ -146,7 +166,10 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
 
   const closeTabs = (ids: readonly string[]) =>
     session.transact(() => {
-      for (const id of ids) placeMap.delete(id);
+      for (const id of ids) {
+        placeMap.delete(id);
+        heightMap.delete(id);
+      }
       for (const area of AREAS) passOn(ids, area);
     });
 
@@ -156,6 +179,10 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
       const path = toFilePath(id);
       return path !== undefined && isInPlace(path, place);
     });
+
+  /** The ids of the tabs with a query for a data source. */
+  const findQueries = (sourceId: number) =>
+    Object.keys(places).filter((id) => toDataSourceId(id) === sourceId);
 
   /** Puts the tab of a file with another path in the place of one. */
   const replaceTab = (id: string, path: string) => {
@@ -168,22 +195,53 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
     if (active[area]?.id === id) activate(area, newId);
   };
 
+  /** Shows a view in the main section, in the tab that it has, or else in a new one. */
+  const show = (id: string) => {
+    if (id === active.main?.id) return;
+    const from = places[id]?.area;
+    session.transact(() => {
+      if (from !== "main") put(id, "main", open.main.length);
+      if (from && from !== "main") passOn([id], from);
+      activate("main", id);
+    });
+  };
+
+  const addQuery = (sourceId: number): QueryTab => {
+    const id = createQueryId(sourceId);
+    const numbers = findQueries(sourceId).map((id) => places[id]?.number);
+    let number = 1;
+    while (numbers.includes(number)) number++;
+    add(id, "main", { number });
+    return { id, area: "main" };
+  };
+
+  const openQuery = (sourceId: number) => {
+    const queries = AREAS.flatMap((area) =>
+      open[area].flatMap(({ id }): QueryTab[] =>
+        isQueryId(id) && toDataSourceId(id) === sourceId ? [{ id, area }] : [],
+      ),
+    );
+    const showing = queries.filter(({ id }) => shown.includes(id));
+    const query = pickRecent(sessionName, showing.length > 0 ? showing : queries);
+    if (!query) return addQuery(sourceId);
+    const { id, area } = query;
+    session.transact(() => {
+      if (id !== active[area]?.id) select(area, id);
+      if (area !== "main") updatePanel(area, { open: true });
+    });
+    return query;
+  };
+
   const value: TabAreas = {
     open,
     active,
-    select: activate,
+    shown,
+    select,
     addTerminal: (area) => add(nextTerminalId(Object.keys(places)), area),
     addBuffer: () => add(createBufferId(), "main", { name: nameBuffer(new Date()) }),
-    openFile: (path) => {
-      const id = toFileViewId(path);
-      if (id === active.main?.id) return;
-      const from = places[id]?.area;
-      session.transact(() => {
-        if (from !== "main") put(id, "main", open.main.length);
-        if (from && from !== "main") passOn([id], from);
-        activate("main", id);
-      });
-    },
+    openFile: (path) => show(toFileViewId(path)),
+    addQuery,
+    openQuery,
     rename: (id, name) => {
       const place = places[id];
       if (!place) return;
@@ -197,6 +255,7 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
       }),
     close: (...ids) => closeTabs(ids),
     closeFiles: (place) => closeTabs(findFileTabs(place)),
+    closeQueries: (sourceId) => closeTabs(findQueries(sourceId)),
     move: (id, area, index) => {
       const from = [...icons, ...tabs].find((view) => view.id === id)?.area;
       // Another browser can close a tab while it is dragged.
@@ -206,7 +265,7 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
           put(id, area, index);
           if (from === area) return;
           passOn([id], from);
-          activate(area, id);
+          select(area, id);
         }),
       );
     },

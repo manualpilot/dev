@@ -7,20 +7,22 @@ interface DirectoryInputProps extends AutocompleteProps {
   value: string;
   /** The directory that the path starts from, as an absolute path. Without one, the path is a full one. */
   root?: string;
+  /** Whether it is for a file, which is suggested too. */
+  isFile?: boolean;
 }
 
 /**
- * A field for a directory on the server, which suggests the ones that exist while its path is typed. Picking
- * one goes on with the directories in it.
+ * A field for a directory or a file on the server, which suggests the ones that exist while its path is typed. Picking
+ * a directory goes on with what is in it.
  */
-export function DirectoryInput({ value, root, onBlur, ...props }: DirectoryInputProps) {
+export function DirectoryInput({ value, root, isFile, onBlur, ...props }: DirectoryInputProps) {
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [opened, setOpened] = useState(false);
 
   useEffect(() => {
     let outdated = false;
     const start = root === undefined ? "" : `${root}/`;
-    api.directories.get({ query: { path: start + value } }).then(({ data }) => {
+    api.directories.get({ query: { path: start + value, files: isFile } }).then(({ data }) => {
       if (outdated) return;
       // With a .. they can be outside of the root.
       const inRoot = data?.filter((path) => path.startsWith(start)) ?? [];
@@ -29,7 +31,7 @@ export function DirectoryInput({ value, root, onBlur, ...props }: DirectoryInput
     return () => {
       outdated = true;
     };
-  }, [value, root]);
+  }, [value, root, isFile]);
 
   return (
     <Autocomplete
@@ -42,9 +44,9 @@ export function DirectoryInput({ value, root, onBlur, ...props }: DirectoryInput
       onDropdownOpen={() => setOpened(true)}
       // Not onDropdownClose, which is also for when a suggestion is picked. With Enter that comes after
       // onKeyDown, so the dropdown is open again.
-      onOptionSubmit={() => {
+      onOptionSubmit={(path) => {
         setSuggestions([]);
-        setOpened(true);
+        setOpened(path.endsWith("/"));
       }}
       onBlur={(event) => {
         setOpened(false);

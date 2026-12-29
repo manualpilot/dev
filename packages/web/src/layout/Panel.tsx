@@ -22,18 +22,23 @@ export function Panel({ label, side, children }: PanelProps) {
 
 interface PanelContentProps {
   title: string;
+  /** Goes at the right end of the title. */
+  action?: ReactNode;
   /** Whether the content goes up to the edges of the panel. */
   fills: boolean;
   children?: ReactNode;
 }
 
 /** A title with scrollable content below it, for a panel without tabs. */
-export function PanelContent({ title, fills, children }: PanelContentProps) {
+export function PanelContent({ title, action, fills, children }: PanelContentProps) {
   return (
     <>
-      <Text className="panel-title" size="xs" fw={600} c="dimmed" truncate>
-        {title}
-      </Text>
+      <div className="panel-title">
+        <Text size="xs" fw={600} c="dimmed" truncate>
+          {title}
+        </Text>
+        {action}
+      </div>
       <div className="panel-body" data-fills={fills || undefined}>
         {children}
       </div>

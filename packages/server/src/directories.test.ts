@@ -26,8 +26,8 @@ afterAll(() => {
 });
 
 /** The suggestions, without the directory that they are all in. */
-async function suggest(path: string) {
-  const { data } = await directories.get({ query: { path } });
+async function suggest(path: string, files?: boolean) {
+  const { data } = await directories.get({ query: { path, files } });
   return data?.map((suggestion) => {
     expect(suggestion).toStartWith(`${root}/`);
     return suggestion.slice(root.length + 1);
@@ -43,6 +43,12 @@ test("the start of a name suggests the directories that go with it, in upper or 
   expect(await suggest(`${root}/AP`)).toEqual(["apple/", "Apricot/"]);
   expect(await suggest(`${root}/a&b c+d #1%`)).toEqual(["a&b c+d #1%20/"]);
   expect(await suggest(`${root}/x`)).toEqual([]);
+});
+
+test("files are only suggested when they are asked for, and links to one", async () => {
+  expect(await suggest(`${root}/a`, true)).toEqual(["a-file", "a&b c+d #1%20/", "apple/", "Apricot/"]);
+  expect(await suggest(`${root}/lin`, true)).toEqual(["link-to-file", "link/"]);
+  expect(await suggest(`${root}/a-f`)).toEqual([]);
 });
 
 test("a name that is complete is not suggested again", async () => {

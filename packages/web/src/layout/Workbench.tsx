@@ -14,6 +14,7 @@ import { useSharedDocument } from "../useSharedDocument.ts";
 import { EdgeBar } from "./EdgeBar.tsx";
 import { focusView } from "./focus.ts";
 import { Panel, PanelContent } from "./Panel.tsx";
+import { splitterProps } from "./splitter.ts";
 import { TabAreasProvider } from "./TabAreas.tsx";
 import { TopMenu } from "./TopMenu.tsx";
 import { type PanelName, usePanels } from "./usePanels.ts";
@@ -32,17 +33,6 @@ const COLUMNS = [
   { name: "right", pane: 2 },
 ] as const;
 const ROWS = [{ name: "bottom", pane: 1 }] as const;
-
-const splitterProps = {
-  lineSize: 1,
-  handleColor: "var(--mantine-color-default-border)",
-  withHandle: false,
-  step: "16px",
-  shiftStep: "64px",
-  // The built-in reset scales by the ratio of the defaults, which is wrong next to a flexible pane.
-  resetOnDoubleClick: false,
-  classNames: { pane: "workbench-pane", handle: "workbench-handle" },
-} as const;
 
 /**
  * The application frame: a fixed bar on each edge of the page, and inside them the main section with
@@ -189,7 +179,7 @@ function Middle({ session, inert, children }: MiddleProps) {
     return (
       <Panel label={label} side={side}>
         {view && (
-          <PanelContent key={view.id} title={view.title} fills={view.kind !== undefined}>
+          <PanelContent key={view.id} title={view.title} action={view.action} fills={view.kind !== undefined}>
             <SaveBufferContext value={() => sideActions[side].save(view)}>{view.content}</SaveBufferContext>
           </PanelContent>
         )}

@@ -1,0 +1,29 @@
+import { useSyncExternalStore } from "react";
+
+/** States by a key, which stay when what shows them is gone for a while. */
+export class SharedStates<Key, State> {
+  #states: ReadonlyMap<Key, State> = new Map();
+  readonly #listeners = new Set<() => void>();
+
+  /** This is another map after every change. */
+  getAll = () => this.#states;
+
+  /** Without a state, this forgets the key. */
+  set(key: Key, state: State | undefined) {
+    const states = new Map(this.#states);
+    if (state === undefined) states.delete(key);
+    else states.set(key, state);
+    this.#states = states;
+    for (const listener of this.#listeners) listener();
+  }
+
+  subscribe = (listener: () => void) => {
+    this.#listeners.add(listener);
+    return () => void this.#listeners.delete(listener);
+  };
+}
+
+/** Reads the states, again on every change. */
+export function useSharedStates<Key, State>(states: SharedStates<Key, State>) {
+  return useSyncExternalStore(states.subscribe, states.getAll);
+}

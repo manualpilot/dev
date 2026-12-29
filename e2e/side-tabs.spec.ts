@@ -1,5 +1,7 @@
 import { expect, SHELL, tabTitle, test, type Workbench } from "./fixtures.ts";
 
+test.use({ hasDataSources: false });
+
 const SIDES = [
   { side: "left", panel: "Left panel", own: "Worktree" },
   { side: "right", panel: "Right panel", own: "Port Forwarding" },

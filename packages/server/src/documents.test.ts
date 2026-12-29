@@ -189,6 +189,7 @@ test("every browser with a session open gets the files in its worktree, now and 
     forwards: [],
     terminals: {},
     shell: expect.any(String),
+    dataSources: [],
   });
 
   // A directory that opens in one browser is open in all of them.
@@ -831,7 +832,7 @@ describe("a buffer of a session", () => {
         .workspaces({ name: "one" })
         .sessions({ id: 1 })
         .delete(null, { query: { window: "me", force } });
-    const obstacles = { others: 1, terminals: [], buffers: ["Buffer 2", "mine"] };
+    const obstacles = { others: 1, terminals: [], buffers: ["Buffer 2", "mine"], queries: [] };
     expect((await close()).error?.value).toEqual(obstacles);
     // Also when no window has the session open.
     for (const provider of providers) provider.destroy();

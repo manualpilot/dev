@@ -458,7 +458,7 @@ test("a session with a program that runs only closes with force", async () => {
   while ((await process.get({ query: { name: "session-1/terminal-1" } })).data?.process !== "sleep") {
     await Bun.sleep(20);
   }
-  const obstacles = { others: 0, terminals: [{ program: "sleep" }], buffers: [] };
+  const obstacles = { others: 0, terminals: [{ program: "sleep" }], buffers: [], queries: [] };
   expect((await close(false)).error?.value).toEqual(obstacles);
   // It has the name of its tab too, if that has one. The other terminal has nothing to lose.
   await show("session-1/terminal-2");

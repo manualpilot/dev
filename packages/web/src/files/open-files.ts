@@ -2,9 +2,10 @@ import type { HocuspocusProvider } from "@hocuspocus/provider";
 import type {
   BufferDocumentName,
   FileDocumentName,
+  QueryDocumentName,
   SessionDocumentName,
 } from "@manualpilot/mp-dev-server/documents";
-import { FILE_TEXT } from "@manualpilot/mp-dev-server/file-text";
+import { FILE_TEXT, FILLED_IN } from "@manualpilot/mp-dev-server/file-text";
 import type { FileMessage, FileStatus } from "@manualpilot/mp-dev-server/shared-file";
 import type { editor } from "modern-monaco/editor-core";
 import { Doc } from "yjs";
@@ -20,20 +21,23 @@ export type FileState =
   { model: editor.ITextModel; readOnly: boolean; saveError?: string } | { error: string };
 
 /** The document of something that the editor can show. */
-export type TextDocumentName = FileDocumentName | BufferDocumentName;
+export type TextDocumentName = FileDocumentName | BufferDocumentName | QueryDocumentName;
 
-/** The files and buffers that have a tab, once they have shown in this window. */
+/** The files, buffers and queries that have a tab, once they have shown in this window. */
 const files = new Map<TextDocumentName, OpenFile>();
 let modelCount = 0;
 
-/** Finds a file or buffer that has shown before, with what can be undone and where it was scrolled to. */
-export function findFile(monaco: Monaco, name: TextDocumentName) {
-  const file = files.get(name) ?? new OpenFile(monaco, name);
+/**
+ * Finds a file, buffer or query that has shown before, with what can be undone and where it was scrolled to. It has the
+ * language that goes with its name, unless there is another.
+ */
+export function findFile(monaco: Monaco, name: TextDocumentName, language?: string) {
+  const file = files.get(name) ?? new OpenFile(monaco, name, language);
   files.set(name, file);
   return file;
 }
 
-/** Forgets the files and buffers of a session other than these, as their tabs are closed. */
+/** Forgets the files, buffers and queries of a session other than these, as their tabs are closed. */
 export function keepFiles(session: SessionDocumentName, names: readonly TextDocumentName[]) {
   for (const [name, file] of files) {
     const isInSession = name.startsWith(`${session}/`) || name.startsWith(`${session}:`);
@@ -67,6 +71,13 @@ export async function isBufferEmpty(name: BufferDocumentName) {
   await files.get(name)?.flush();
   const { data } = await api.buffers.empty.get({ query: { name } });
   return data?.isEmpty ?? false;
+}
+
+/** Finds out whether someone wrote a query, also in another window. It counts as written if that is not known. */
+export async function isQueryWritten(name: QueryDocumentName) {
+  await files.get(name)?.flush();
+  const { data } = await api.queries.written.get({ query: { name } });
+  return data?.isWritten ?? true;
 }
 
 /** Puts a file or buffer in the place of what this window has there, which can be from before. */
@@ -113,12 +124,13 @@ export async function deleteFile(name: FileDocumentName) {
 }
 
 /**
- * A file or buffer that this window has open, with the document that all windows share. It is only connected while it
- * shows, but the document stays, and gets what is new when the file shows again.
+ * A file, buffer or query that this window has open, with the document that all windows share. It is only connected while
+ * it shows, but the document stays, and gets what is new when the file shows again.
  */
 export class OpenFile {
   readonly #monaco: Monaco;
   #name: TextDocumentName;
+  readonly #language: string | undefined;
   #doc = new Doc();
   #provider: HocuspocusProvider | undefined;
   #status: FileStatus | undefined;
@@ -131,11 +143,14 @@ export class OpenFile {
   /** Where the editor was the last time that it showed the file. */
   #viewState: editor.ICodeEditorViewState | null = null;
   #onChange: ((state: FileState) => void) | undefined;
+  /** What the whole text is going to be, once it is there. */
+  #replacement: string | undefined;
   #isForgotten = false;
 
-  constructor(monaco: Monaco, name: TextDocumentName) {
+  constructor(monaco: Monaco, name: TextDocumentName, language?: string) {
     this.#monaco = monaco;
     this.#name = name;
+    this.#language = language;
   }
 
   /** Calls back with what shows now, if that is known, and each time that it is something else. */
@@ -156,7 +171,15 @@ export class OpenFile {
     this.#finish();
   }
 
-  /** Has the server save the text right away. That does nothing for a buffer. */
+  /**
+   * Fills in another text in the place of the whole one, which can be undone. If it does not show yet, that waits for it.
+   */
+  replaceText(text: string) {
+    this.#replacement = text;
+    this.#replace();
+  }
+
+  /** Has the server save the text right away. That does nothing for a buffer or a query. */
   save() {
     this.#provider?.sendStateless("save");
   }
@@ -185,7 +208,7 @@ export class OpenFile {
   }
 
   #findLanguage() {
-    return findLanguage(this.#name.replace(/.*\//s, ""));
+    return this.#language ?? findLanguage(this.#name.replace(/.*\//s, ""));
   }
 
   /** Makes an editor the one that shows this file. Returns a function to call before that one is gone. */
@@ -222,6 +245,7 @@ export class OpenFile {
       },
       onSynced: () => {
         this.#model ??= this.#createModel();
+        this.#replace();
         this.#update();
       },
       onUnsyncedChanges: () => this.#finish(),
@@ -237,6 +261,15 @@ export class OpenFile {
       const { readOnly = false, saveError } = this.#status;
       this.#onChange({ model: this.#model, readOnly, saveError });
     }
+  }
+
+  /** Until the text is the one that the server has, there can be more in it from other windows. */
+  #replace() {
+    const [model, text] = [this.#model, this.#replacement];
+    if (text === undefined || !model || !this.#provider?.isSynced) return;
+    this.#replacement = undefined;
+    this.#doc.getMap(FILLED_IN).set(FILE_TEXT, text);
+    if (text !== model.getValue()) model.applyEdits([{ range: model.getFullModelRange(), text }]);
   }
 
   /** Leaves the server once the file does not show, and the server has all changes. */

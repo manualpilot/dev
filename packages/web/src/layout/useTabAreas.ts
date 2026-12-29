@@ -1,5 +1,6 @@
+import type { QueryId } from "@manualpilot/mp-dev-server/documents";
 import type { TerminalStatus } from "@manualpilot/mp-dev-server/terminal-status";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useLayoutEffect, useRef } from "react";
 import type { Area, TabArea, View } from "./views.tsx";
 
 /** A view that is in an area, where it has a tab or an icon. */
@@ -10,11 +11,19 @@ export interface OpenView extends View {
   status?: TerminalStatus;
 }
 
+/** Where the tab of a query is. */
+export interface QueryTab {
+  id: QueryId;
+  area: Area;
+}
+
 export interface TabAreas {
   /** The views, in the order of their tabs or icons. A view is in one area at most. */
   open: Record<Area, readonly OpenView[]>;
   /** The view that is showing, or that would if the panel was open. There is none in an area without views. */
   active: Record<Area, OpenView | undefined>;
+  /** The ids of the views that are showing, which leaves out those of closed panels. That of the main section is first. */
+  shown: readonly string[];
   select: (area: Area, id: string) => void;
   /** Opens a new terminal in a tab at the end of the row, and selects it. */
   addTerminal: (area: TabArea) => void;
@@ -22,16 +31,28 @@ export interface TabAreas {
   addBuffer: () => void;
   /** Shows a file in the main section, in the tab that it has, or else in a new one. */
   openFile: (path: string) => void;
-  /** Gives the tab of a terminal or a buffer a name. Without one, a terminal has that of the program that runs. */
+  /** Opens a new query for a data source, by the id of that, in a tab at the end of the main section, and selects it. */
+  addQuery: (sourceId: number) => QueryTab;
+  /**
+   * Shows a query for a data source, wherever its tab is. If there are more, those that are showing come first, and then
+   * the one that had the focus last. If there is none, it opens a new one.
+   */
+  openQuery: (sourceId: number) => QueryTab;
+  /**
+   * Gives the tab of a terminal, a buffer or a query a name. Without one, a terminal has that of the program that runs,
+   * and a query that of its data source.
+   */
   rename: (id: string, name: string) => void;
   /** Puts a file in the place of a tab, which was for the buffer that it is from, or for the path that it had. */
   placeFile: (id: string, path: string) => void;
   /** For when a file or directory has another path now. The tabs of the files in it stay where they are. */
   moveFiles: (from: string, to: string) => void;
-  /** Closes one or more tabs, in any area. The terminals end with them, and the buffers are deleted. */
+  /** Closes one or more tabs, in any area. The terminals end with them, and the buffers and queries are deleted. */
   close: (...ids: string[]) => void;
   /** Closes the tab of a file, or those of all files in a directory. */
   closeFiles: (place: string) => void;
+  /** Closes the tabs of all queries for a data source. */
+  closeQueries: (sourceId: number) => void;
   /**
    * Puts a tab or an icon in a place in an area, counted without itself. In another area than its own it becomes the
    * active one. A tab is an icon in the bar of a side panel. The other icons only go from one bar to the other.
@@ -45,4 +66,14 @@ export function useTabAreas() {
   const areas = useContext(TabAreasContext);
   if (!areas) throw new Error("useTabAreas needs a TabAreasProvider around it");
   return areas;
+}
+
+/** Does the same for what waits for the server, and goes on with the tabs as they are by then. */
+export function useLatestTabAreas() {
+  const areas = useTabAreas();
+  const latest = useRef(areas);
+  useLayoutEffect(() => {
+    latest.current = areas;
+  });
+  return latest;
 }

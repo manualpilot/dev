@@ -37,11 +37,11 @@ export async function isDirectory(path: string) {
 }
 
 /**
- * Finds the directories that a path can go on to while it is being typed. What follows its last / is the start
- * of a name, in upper or lower case. They are full paths, or start with ~ if the typed one does, with a / at the
- * end to go on from.
+ * Finds the directories that a path can go on to while it is being typed, and also the files if it can be for one. What
+ * follows its last / is the start of a name, in upper or lower case. They are full paths, or start with ~ if the typed
+ * one does. Those of directories have a / at the end to go on from.
  */
-export async function suggestDirectories(typed: string) {
+export async function suggestPaths(typed: string, withFiles = false) {
   const path = expandHome(typed === "~" ? "~/" : typed);
   if (!isAbsolute(path)) return [];
   const nameIndex = path.lastIndexOf("/") + 1;
@@ -61,9 +61,10 @@ export async function suggestDirectories(typed: string) {
   const found = await Promise.all(
     matches.map(async (entry) => {
       const child = join(parent, entry.name);
-      // It can also be a link to a directory.
-      if (!entry.isDirectory() && (entry.isFile() || !(await isDirectory(child)))) return [];
-      return [`${typed.startsWith("~") ? shortenHome(child) : child}/`];
+      // It can also be a link to one of them.
+      const target = entry.isDirectory() || entry.isFile() ? entry : await stat(child).catch(() => null);
+      if (!target?.isDirectory() && !(withFiles && target?.isFile())) return [];
+      return [`${typed.startsWith("~") ? shortenHome(child) : child}${target.isDirectory() ? "/" : ""}`];
     }),
   );
   return found

@@ -1,4 +1,5 @@
 import { Loader, Text, useComputedColorScheme } from "@mantine/core";
+import type { editor } from "modern-monaco/editor-core";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { MONOSPACE_FONTS, useLoadedFont } from "../fonts.ts";
 import { usePreferences } from "../preferences/PreferencesProvider.tsx";
@@ -18,13 +19,19 @@ interface TextViewProps {
   title: string;
   /** For when the user saves it, instead of having the server do that. */
   onSave?: () => void;
+  /** Without this, it is the one that goes with the name. */
+  language?: string;
+  /** For the editor, other than what all of them have. */
+  options?: editor.IEditorOptions;
+  /** For what else the editor can do. */
+  onCreate?: (editor: editor.IStandaloneCodeEditor, monaco: Monaco) => void;
 }
 
 /**
- * The editor with a file or a buffer. Everyone that has it open works on the same text. The view passes the focus on to
- * the editor, also if that is not there yet.
+ * The editor with a file, a buffer or a query. Everyone that has it open works on the same text. The view passes the focus
+ * on to the editor, also if that is not there yet.
  */
-export function TextView({ name, title, onSave }: TextViewProps) {
+export function TextView(props: TextViewProps) {
   const [monaco, setMonaco] = useState<Monaco | "failed">();
   // The editor measures the characters when it gets the font, so that has to be there by then.
   const font = useLoadedFont(MONOSPACE_FONTS[usePreferences().fonts.editor].name);
@@ -38,7 +45,7 @@ export function TextView({ name, title, onSave }: TextViewProps) {
       {monaco === "failed" ? (
         <Failure>The server did not send the editor</Failure>
       ) : (
-        <TextContent key={name} monaco={monaco} name={name} title={title} font={font} onSave={onSave} />
+        <TextContent key={props.name} {...props} monaco={monaco} font={font} />
       )}
     </div>
   );
@@ -51,7 +58,7 @@ interface TextContentProps extends TextViewProps {
   font: string | undefined;
 }
 
-function TextContent({ monaco, name, title, font, onSave }: TextContentProps) {
+function TextContent({ monaco, name, language, font, ...props }: TextContentProps) {
   const [shown, setShown] = useState<{ file: OpenFile; state: FileState }>();
   const scheme = useComputedColorScheme("light", { getInitialValueInEffect: false });
 
@@ -61,10 +68,10 @@ function TextContent({ monaco, name, title, font, onSave }: TextContentProps) {
 
   useEffect(() => {
     if (!monaco) return;
-    const file = findFile(monaco, name);
+    const file = findFile(monaco, name, language);
     file.show((state) => setShown({ file, state }));
     return () => file.hide();
-  }, [monaco, name]);
+  }, [monaco, name, language]);
 
   // One for all that has to load, as it would start over with another.
   if (!monaco || !font || !shown) {
@@ -81,29 +88,26 @@ function TextContent({ monaco, name, title, font, onSave }: TextContentProps) {
       {state.saveError && <Failure>{state.saveError}</Failure>}
       <Editor
         key={state.model.uri.toString()}
+        {...props}
         monaco={monaco}
         file={file}
         model={state.model}
         readOnly={state.readOnly}
-        title={title}
         font={font}
-        onSave={onSave}
       />
     </>
   );
 }
 
-interface EditorProps {
+interface EditorProps extends Pick<TextViewProps, "title" | "onSave" | "options" | "onCreate"> {
   monaco: Monaco;
   file: OpenFile;
   model: Extract<FileState, { model: unknown }>["model"];
   readOnly: boolean;
-  title: string;
   font: string;
-  onSave: TextViewProps["onSave"];
 }
 
-function Editor({ monaco, file, model, readOnly, title, font, onSave }: EditorProps) {
+function Editor({ monaco, file, model, readOnly, title, font, onSave, options, onCreate }: EditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<ReturnType<Monaco["editor"]["create"]>>(null);
 
@@ -112,8 +116,14 @@ function Editor({ monaco, file, model, readOnly, title, font, onSave }: EditorPr
   const save = useEffectEvent(() => (onSave ? onSave() : file.save()));
   const createEditor = useEffectEvent((container: HTMLElement) => {
     // It would ask what to do with characters that only few take for the end of a line.
-    const options = { model, readOnly, ariaLabel: title, fontFamily, unusualLineTerminators: "off" } as const;
-    const created = monaco.editor.create(container, options);
+    const created = monaco.editor.create(container, {
+      ...options,
+      model,
+      readOnly,
+      ariaLabel: title,
+      fontFamily,
+      unusualLineTerminators: "off",
+    });
     created.addAction({
       id: "save",
       label: "Save",
@@ -121,6 +131,7 @@ function Editor({ monaco, file, model, readOnly, title, font, onSave }: EditorPr
       keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
       run: () => save(),
     });
+    onCreate?.(created, monaco);
     return created;
   });
 

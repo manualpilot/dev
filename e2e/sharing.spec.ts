@@ -35,7 +35,9 @@ test("other browsers show changes to the icons and the side panels right away", 
   await workbench.dragIcon(["left", 0], ["right", 0], { x: 0, y: 200 });
   await page.mouse.up();
   await expect.poll(() => names(other.workbench, "left")).toEqual([]);
-  await expect.poll(() => names(other.workbench, "right")).toEqual(["Port Forwarding", "Worktree"]);
+  await expect
+    .poll(() => names(other.workbench, "right"))
+    .toEqual(["Data Sources", "Port Forwarding", "Worktree"]);
   await expect(other.workbench.panel("Right panel")).toContainText("Worktree");
   await expect(other.workbench.panel("Left panel")).toHaveCount(0);
 
@@ -85,8 +87,8 @@ test("changes that two browsers make at the same time both stay", async ({ page,
   await other.workbench.dragIcon(["right", 0], ["left", 0]);
   await Promise.all([page.mouse.up(), other.page.mouse.up()]);
   for (const viewer of [workbench, other.workbench]) {
-    await expect.poll(() => names(viewer, "left")).toEqual(["Port Forwarding"]);
-    await expect.poll(() => names(viewer, "right")).toEqual(["Worktree"]);
+    await expect.poll(() => names(viewer, "left")).toEqual(["Data Sources"]);
+    await expect.poll(() => names(viewer, "right")).toEqual(["Worktree", "Port Forwarding"]);
   }
 });
 
