@@ -15,3 +15,17 @@
 .markdown-preview li:has(> input, > p > input) {
   list-style: none;
 }
+
+/* Only code in a line of text has a box of its own. In a block, that would be around each line. */
+.markdown-preview pre code {
+  padding: 0;
+  background: none;
+}
+
+/* A part of a block of code. Both themes have the same styles, and only other colors. */
+.markdown-preview pre span {
+  color: light-dark(var(--shiki-light), var(--shiki-dark));
+  font-style: var(--shiki-light-font-style);
+  font-weight: var(--shiki-light-font-weight);
+  text-decoration: var(--shiki-light-text-decoration);
+}

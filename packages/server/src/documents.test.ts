@@ -560,6 +560,28 @@ describe("a file in the worktree of a session", () => {
     expect(readFileSync(file, "utf8")).toBe("one\n");
   });
 
+  test("is sent as a data URI if it is an image in the worktree", async () => {
+    const read = (name: string) => files().image.get({ query: { name } });
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+    writeFileSync(join(worktree, "src/a, b?.svg"), svg);
+    const { data } = await read("session-1/src/a, b?.svg");
+    expect(data).toEqual({ uri: `data:image/svg+xml;base64,${btoa(svg)}` });
+
+    mkdirSync(join(worktree, "directory.png"));
+    writeFileSync(join(worktree, "../outside.png"), "");
+    for (const path of [
+      "src/a, b?.ts",
+      "nope.png",
+      "directory.png",
+      "../outside.png",
+      ".git/a.png",
+      "a\0.png",
+    ]) {
+      expect((await read(`session-1/${path}`)).status).toBe(404);
+    }
+    expect((await read("session-9/src/a, b?.svg")).status).toBe(404);
+  });
+
   test("shows as unsaved in every browser with the session open, until it is saved", async () => {
     const one = collectStatus((await open("session-1")).provider);
     const { text } = await openFile();

@@ -1,34 +1,52 @@
 import { Typography } from "@mantine/core";
-import DOMPurify, { type Config } from "dompurify";
-import { marked } from "marked";
 import type { editor } from "modern-monaco/editor-core";
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
+import { flushSync } from "react-dom";
+import { focusView } from "../layout/focus.ts";
+import { useTabAreas } from "../layout/useTabAreas.ts";
+import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { passFocus } from "./focus.ts";
+import { renderMarkdown } from "./markdown.ts";
+import { readImage, type TextDocumentName } from "./open-files.ts";
+import { toParent } from "./paths.ts";
 import "./MarkdownPreview.css";
 
-/** A file can have any HTML, from anyone. It must not run anything, or change what is around the preview. */
-const SAFE_HTML = {
-  USE_PROFILES: { html: true },
-  FORBID_TAGS: ["style", "form", "button", "select", "textarea"],
-  FORBID_ATTR: ["style", "class", "id", "name"],
-  ALLOW_DATA_ATTR: false,
-} satisfies Config;
-
 interface MarkdownPreviewProps {
+  name: TextDocumentName;
   model: editor.ITextModel;
   title: string;
 }
 
 /** Shows what a Markdown text looks like, also while it changes in another window. */
-export function MarkdownPreview({ model, title }: MarkdownPreviewProps) {
+export function MarkdownPreview({ name, model, title }: MarkdownPreviewProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const { name: session } = useCurrentSession();
+  const tabs = useTabAreas();
+
+  const openFile = useEffectEvent((path: string) => {
+    flushSync(() => tabs.openFile(path));
+    // The link that had it is gone.
+    focusView("main");
+  });
 
   useEffect(() => {
-    const render = () => ref.current?.replaceChildren(renderMarkdown(model.getValue()));
+    // A buffer is not in a directory, and starts from the worktree.
+    const directory = name.startsWith(`${session}/`) ? toParent(name.slice(session.length + 1)) : "";
+    /** By path, so that they do not load again with each change of the text. */
+    const images = new Map<string, ReturnType<typeof readImage>>();
+    const findImage = (path: string) => {
+      const image = images.get(path) ?? readImage(`${session}/${path}`);
+      images.set(path, image);
+      return image;
+    };
+    const render = () => {
+      const content = renderMarkdown(model.getValue(), { directory, onOpen: openFile, readImage: findImage });
+      ref.current?.replaceChildren(content);
+    };
     render();
     const listener = model.onDidChangeContent(render);
     return () => listener.dispose();
-  }, [model]);
+  }, [name, session, model]);
 
   useEffect(() => {
     const element = ref.current;
@@ -39,24 +57,4 @@ export function MarkdownPreview({ model, title }: MarkdownPreviewProps) {
   return (
     <Typography ref={ref} className="markdown-preview" role="document" aria-label={title} tabIndex={0} />
   );
-}
-
-function renderMarkdown(text: string) {
-  const html = marked.parse(text, { async: false });
-  const content = DOMPurify.sanitize(html, { ...SAFE_HTML, RETURN_DOM_FRAGMENT: true });
-  if (!content) return "";
-  for (const link of content.querySelectorAll("[href]")) {
-    if (/^(https?|mailto):/i.test(link.getAttribute("href") ?? "")) {
-      link.setAttribute("target", "_blank");
-      link.setAttribute("rel", "noreferrer");
-    } else {
-      // It would be a page of the app, and not the file next to this one.
-      link.removeAttribute("href");
-    }
-  }
-  for (const image of content.querySelectorAll("img[src]")) {
-    // The same here. Without it, the text for the image shows.
-    if (!/^(https?|data):/i.test(image.getAttribute("src") ?? "")) image.removeAttribute("src");
-  }
-  return content;
 }

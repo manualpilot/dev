@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { cp, lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, parse } from "node:path";
 import { Hocuspocus } from "@hocuspocus/server";
 import { Elysia, t } from "elysia";
@@ -16,6 +16,9 @@ import { createQueue } from "./queue.ts";
 import { type FileMessage, isWorktreePath, openFile, type StoredFile } from "./shared-file.ts";
 import { BUFFER_VIEW_PREFIX, QUERY_VIEW_PREFIX, TABS, type TabName, toQueryTitle } from "./tabs.ts";
 import type { openTerminals, TerminalStates } from "./terminals.ts";
+
+/** In bytes. The preview of a text has the whole image in the page. */
+const MAX_IMAGE_SIZE = 20 * 1024 * 1024;
 
 /** The document of a session, with its id. */
 export type SessionDocumentName = `session-${number}`;
@@ -398,6 +401,18 @@ export function openDocuments(
       }
       return !unsaved.has(name);
     },
+    /** Reads an image as a data URI. Returns undefined if the file is not one that can show. */
+    readImage: async (name: string) => {
+      const file = locate(name)?.file;
+      if (file === undefined) return;
+      try {
+        const { type } = Bun.file(file);
+        if (!type.startsWith("image/")) return;
+        const stats = await stat(file);
+        if (!stats.isFile() || stats.size > MAX_IMAGE_SIZE) return;
+        return `data:${type};base64,${(await readFile(file)).toString("base64")}`;
+      } catch {}
+    },
     /**
      * Gives a file or directory another path in the same worktree, and the documents of the files go along. Returns
      * what went wrong, if anything.
@@ -605,6 +620,14 @@ export function createDocumentsApi(documents: Hocuspocus) {
 export function createFilesApi(files: ReturnType<typeof openDocuments>["files"]) {
   const name = t.String();
   return new Elysia({ prefix: "/files" })
+    .get(
+      "/image",
+      async ({ query, status }) => {
+        const uri = await files.readImage(query.name);
+        return uri === undefined ? status(404, { error: "The server could not read this image" }) : { uri };
+      },
+      { query: t.Object({ name }) },
+    )
     .post(
       "/save",
       async ({ body, status }) =>

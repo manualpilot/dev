@@ -36,3 +36,30 @@ export function putInto(path: string, directory: string) {
 export function canMoveInto(path: string, directory: string) {
   return toParent(path) !== directory && !isInPlace(directory, path);
 }
+
+/**
+ * The path of the file that a link in a directory leads to. One with a / at the start is from the worktree. Returns
+ * undefined if it leads to something else, such as a website, a directory, or a place outside of the worktree.
+ */
+export function followLink(link: string, directory: string) {
+  if (/^([a-z][a-z\d+.-]*:|\/\/)/i.test(link)) return;
+  const target = decode(link.replace(/[?#].*$/s, ""));
+  if (/(^|\/)\.{0,2}$/.test(target)) return;
+  const names: string[] = [];
+  for (const name of (target.startsWith("/") ? target : directory + target).split("/")) {
+    if (name === "..") {
+      if (names.pop() === undefined) return;
+    } else if (name !== "" && name !== ".") names.push(name);
+  }
+  // The server does not show what Git keeps there.
+  return names.includes(".git") ? undefined : names.join("/");
+}
+
+/** A link can also have a % that is only that. */
+function decode(link: string) {
+  try {
+    return decodeURIComponent(link);
+  } catch {
+    return link;
+  }
+}

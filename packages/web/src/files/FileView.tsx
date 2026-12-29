@@ -89,7 +89,7 @@ function TextContent({ monaco, name, language, font, isPreview, ...props }: Text
     <>
       {state.saveError && <Failure>{state.saveError}</Failure>}
       {isPreview ? (
-        <MarkdownPreview model={state.model} title={props.title} />
+        <MarkdownPreview name={name} model={state.model} title={props.title} />
       ) : (
         <Editor
           key={state.model.uri.toString()}

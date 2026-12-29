@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { findLanguage } from "./monaco.ts";
+import { findCodeLanguage, findLanguage } from "./monaco.ts";
 
 test.each([
   ["app.ts", "typescript"],
@@ -19,4 +19,16 @@ test.each([
   ["file.constructor", "plaintext"],
 ])("the language of the file %s is %s", (name, language) => {
   expect(findLanguage(name)).toBe(language);
+});
+
+test.each([
+  ["ts", "typescript"],
+  ["TypeScript", "typescript"],
+  ["bash", "shellscript"],
+  ["c++", "cpp"],
+  ["h", "c"],
+  ["text", undefined],
+  ["constructor", undefined],
+])("the language of a block of code with the name %s is %s", (name, language) => {
+  expect(findCodeLanguage(name)).toBe(language);
 });

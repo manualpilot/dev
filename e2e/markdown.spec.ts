@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test, Workbench } from "./fixtures.ts";
@@ -79,7 +79,7 @@ test("a preview does not run or restyle anything, and links leave the app alone"
     "<style>body { display: none }</style>",
     '<p id="root" class="workbench-loading" style="position: fixed">raw</p>',
     "",
-    "[web](https://example.com) [script](javascript:window.isUnsafe=true) [file](other.md)",
+    "[web](https://example.com) [script](javascript:window.isUnsafe=true) [outside](../other.md)",
     "",
     "![picture](picture.png)",
   ].join("\n");
@@ -92,7 +92,67 @@ test("a preview does not run or restyle anything, and links leave the app alone"
   await expect(shown.locator("script, style, [onerror], [style], [class], [id]")).toHaveCount(0);
   await expect(shown.locator("a[href]")).toHaveCount(1);
   await expect(shown.getByRole("link", { name: "web" })).toHaveAttribute("target", "_blank");
-  await expect(shown.getByText("file", { exact: true })).toBeVisible();
+  await expect(shown.getByText("outside", { exact: true })).toBeVisible();
   await expect(shown.getByAltText("picture")).not.toHaveAttribute("src");
   expect(await page.evaluate(() => "isUnsafe" in window)).toBe(false);
+});
+
+test("a preview opens linked files in tabs, and has the images and the colors of code", async ({
+  page,
+  repository,
+  workbench,
+}) => {
+  const svg = (width: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="10"/>`;
+  mkdirSync(join(repository, "docs"));
+  writeFileSync(join(repository, "app.ts"), "const a = 1;");
+  writeFileSync(join(repository, "docs/a b.svg"), svg(30));
+  writeFileSync(join(repository, "wide.svg"), svg(50));
+  const text = [
+    "[code](../app.ts#L1) [other](other.md)",
+    "",
+    "![near](<a b.svg>) ![far](/wide.svg) ![missing](missing.png)",
+    "",
+    '<picture><source srcset="../wide.svg 1x, nope.svg 2x"><img src="a b.svg" alt="picked"></picture>',
+    "",
+    "```ts",
+    'const a = "<b>";',
+    "",
+    "// end",
+    "```",
+    "",
+    "```",
+    "const plain = 1;",
+    "```",
+  ].join("\n");
+  writeFileSync(join(repository, "docs/notes.md"), text);
+  writeFileSync(join(repository, "docs/other.md"), "# Other");
+  await workbench.open();
+  await openFile(page, "docs");
+  await openFile(page, "notes.md");
+  await workbench.textBar(MAIN).previewButton.click();
+  const shown = preview(workbench, "notes.md");
+
+  const widthOf = (alt: string) =>
+    shown.getByAltText(alt).evaluate((image: HTMLImageElement) => image.naturalWidth);
+  await expect(shown.getByAltText("near")).toHaveAttribute("src", /^data:image\/svg\+xml;base64,/);
+  await expect.poll(() => widthOf("near")).toBe(30);
+  await expect.poll(() => widthOf("far")).toBe(50);
+  await expect.poll(() => widthOf("picked")).toBe(50);
+  await expect(shown.getByAltText("missing")).not.toHaveAttribute("src");
+
+  const [code, plain] = [shown.locator("pre").first(), shown.locator("pre").last()];
+  const keyword = code.locator("span", { hasText: /^const$/ });
+  await expect(keyword).toHaveCSS("color", "rgb(0, 0, 255)");
+  await expect(code).toHaveText('const a = "<b>";\n\n// end\n', { useInnerText: false });
+  await expect(plain.locator("span")).toHaveCount(0);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(keyword).toHaveCSS("color", "rgb(86, 156, 214)");
+
+  await shown.getByRole("link", { name: "code" }).click();
+  await expect(workbench.tabs(MAIN)).toHaveText(["notes.md", "app.ts"]);
+  await expect(workbench.viewInput(MAIN, "app.ts")).toBeFocused();
+  await workbench.tabs(MAIN).first().click();
+  await shown.getByRole("link", { name: "other" }).click({ button: "middle" });
+  await expect(workbench.tabs(MAIN)).toHaveText(["notes.md", "app.ts", "other.md"]);
+  expect(page.context().pages()).toHaveLength(1);
 });

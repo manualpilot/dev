@@ -1,5 +1,14 @@
 import { expect, test } from "bun:test";
-import { canMoveInto, isInPlace, movePath, putInto, toDirectory, toName, toParent } from "./paths.ts";
+import {
+  canMoveInto,
+  followLink,
+  isInPlace,
+  movePath,
+  putInto,
+  toDirectory,
+  toName,
+  toParent,
+} from "./paths.ts";
 
 test.each([
   ["a.ts", "", "a.ts"],
@@ -42,4 +51,29 @@ test("something can move to any other directory, but not into itself", () => {
     expect(canMoveInto("src/web/", directory)).toBe(false);
   }
   expect(canMoveInto("a", "")).toBe(false);
+});
+
+test.each([
+  ["b.md", "docs/b.md"],
+  ["./b.md#part", "docs/b.md"],
+  ["web/b.md?raw=true", "docs/web/b.md"],
+  ["../src/a.ts", "src/a.ts"],
+  ["/src/a.ts", "src/a.ts"],
+  ["a%20b%3F.md", "docs/a b?.md"],
+  ["100%.md", "docs/100%.md"],
+  ["..a", "docs/..a"],
+  // Those that do not lead to a file in the worktree.
+  ["", undefined],
+  ["#part", undefined],
+  ["web/", undefined],
+  [".", undefined],
+  ["..", undefined],
+  ["../../a.ts", undefined],
+  ["/../a.ts", undefined],
+  ["../.git/config", undefined],
+  ["https://example.com/a.ts", undefined],
+  ["//example.com/a.ts", undefined],
+  ["mailto:a@example.com", undefined],
+])("the link %j in docs/ leads to %j", (link, path) => {
+  expect(followLink(link, "docs/")).toBe(path);
 });

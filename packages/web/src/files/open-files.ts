@@ -127,6 +127,12 @@ export async function deleteFile(name: FileDocumentName) {
   if (error) return error.status === 409 ? error.value.error : "The server could not delete this";
 }
 
+/** Reads an image in the worktree as a data URI. Returns undefined if that did not work. */
+export async function readImage(name: FileDocumentName) {
+  const { data } = await api.files.image.get({ query: { name } });
+  return data?.uri;
+}
+
 /** Picks the language of a file for all sessions of the workspace. Null is for the one that goes with its name. */
 export async function saveFileLanguage(name: FileDocumentName, language: string | null) {
   await api["file-languages"].put({ name, language });
