@@ -1,10 +1,13 @@
-import { ActionIcon, Anchor, Button, Group, Modal, Table, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Button, Group, Modal, Text, Title, Tooltip } from "@mantine/core";
+import { useClipboard } from "@mantine/hooks";
 import type { About } from "@manualpilot/mp-dev-server/about";
-import { IconRefresh } from "@tabler/icons-react";
+import type { Updates } from "@manualpilot/mp-dev-server/updates";
+import { IconArrowUpRight, IconCheck, IconCopy } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { api } from "../api.ts";
 import { DOCUMENTATION, REPOSITORY } from "./links.ts";
 import { useUpdates } from "./useUpdates.ts";
+import "./AboutModal.css";
 
 interface AboutModalProps {
   opened: boolean;
@@ -17,15 +20,12 @@ interface AboutModalProps {
  */
 export function AboutModal({ opened, onClose }: AboutModalProps) {
   return (
-    <Modal
-      title="mp-dev"
-      size={360}
-      opened={opened}
-      onClose={onClose}
-      closeButtonProps={{ "aria-label": "Close" }}
-    >
-      <Details />
-    </Modal>
+    <Modal.Root size={460} opened={opened} onClose={onClose}>
+      <Modal.Overlay />
+      <Modal.Content>
+        <Details />
+      </Modal.Content>
+    </Modal.Root>
   );
 }
 
@@ -40,78 +40,140 @@ function Details() {
 
   const error = failed ? "The server did not send its details" : problem;
   const canInstall = updates?.isService && updates.isAvailable;
-  // The rows are there while it loads too, so that the modal keeps its size.
-  const rows = [
-    ["Version", about && (about.version ?? "Development")],
-    ["Commit", about && (about.commit?.slice(0, 7) ?? "Unknown")],
-    ["Latest version", updates && (updates.latestVersion ?? "Unknown")],
-    ["Last checked", updates && (updates.checkedAt === null ? "Never" : formatTime(updates.checkedAt))],
+  // What depends on the server has its place while it loads too, so that the modal keeps its size.
+  const counts = [
     ["Workspaces", about?.workspaces],
     ["Worktrees", about?.worktrees],
-    ["Connected sessions", about?.connectedSessions],
+    ["Sessions", about?.connectedSessions],
     ["Open files", about?.openFiles],
-    ["Open terminals", about?.openTerminals],
-    ["Busy terminals", about?.busyTerminals],
-  ];
+    ["Terminals", about?.openTerminals],
+    ["Busy", about?.busyTerminals],
+  ] as const;
   return (
     <>
-      <Table horizontalSpacing={0}>
-        <Table.Tbody>
-          {rows.map(([name, value]) => (
-            <Table.Tr key={name}>
-              <Table.Th scope="row" fw="normal" c="dimmed">
-                {name}
-              </Table.Th>
-              <Table.Td ta="right">{value}</Table.Td>
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
-      {error && (
-        <Text size="sm" c="red" role="alert" mt="md" style={{ overflowWrap: "anywhere" }}>
-          {error}
-        </Text>
-      )}
-      <Group justify="space-between" mt="md">
-        <Group gap="md">
-          <Anchor size="sm" href={REPOSITORY} target="_blank" rel="noreferrer">
-            Repository
-          </Anchor>
-          <Anchor size="sm" href={DOCUMENTATION} target="_blank" rel="noreferrer">
-            Documentation
-          </Anchor>
+      <Modal.Header className="about-header">
+        <div>
+          <Modal.Title>mp-dev</Modal.Title>
+          <Group className="about-build" gap={4}>
+            {about && <Build version={about.version} commit={about.commit} />}
+          </Group>
+        </div>
+        <Modal.CloseButton aria-label="Close" />
+      </Modal.Header>
+      <Modal.Body p={0}>
+        <section className="about-section" aria-label="Updates">
+          <Group justify="space-between" wrap="nowrap">
+            <div>
+              <Text size="sm" fw={500}>
+                {updates ? describeLatest(updates) : "\u00a0"}
+              </Text>
+              <Text size="xs" c="dimmed">
+                {updates ? describeCheck(updates) : "\u00a0"}
+              </Text>
+            </div>
+            <Group gap={8} wrap="nowrap">
+              <Button
+                variant="default"
+                size="xs"
+                loading={checking}
+                disabled={!updates || updates.isInstalling}
+                onClick={check}
+              >
+                Refresh
+              </Button>
+              <Tooltip
+                label="Auto update is only supported when running as a service"
+                position="bottom"
+                events={{ hover: true, focus: true, touch: true }}
+                disabled={!updates || updates.isService}
+              >
+                {/* Without the disabled attribute, as a button that has it does not get the events for the tooltip. */}
+                <Button
+                  size="xs"
+                  data-disabled={!canInstall || undefined}
+                  aria-disabled={!canInstall}
+                  loading={updates?.isInstalling}
+                  onClick={canInstall ? install : undefined}
+                >
+                  Update
+                </Button>
+              </Tooltip>
+            </Group>
+          </Group>
+          {error && (
+            <Text size="sm" c="red" role="alert" mt="xs" style={{ overflowWrap: "anywhere" }}>
+              {error}
+            </Text>
+          )}
+        </section>
+        <section className="about-section" aria-labelledby="about-runtime">
+          <Title id="about-runtime" order={3} size="sm" mb="xs">
+            Runtime & Workspace
+          </Title>
+          <dl className="about-counts">
+            {counts.map(([name, count]) => (
+              <div key={name}>
+                <dt>{name}</dt>
+                <dd>{count ?? "\u00a0"}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+        <Group className="about-section" gap={8}>
+          <LinkButton href={REPOSITORY}>Repository</LinkButton>
+          <LinkButton href={DOCUMENTATION}>Documentation</LinkButton>
         </Group>
-        <Group gap={8}>
-          <ActionIcon
-            variant="default"
-            size="input-sm"
-            aria-label="Check for Updates"
-            loading={checking}
-            disabled={!updates || updates.isInstalling}
-            onClick={check}
-          >
-            <IconRefresh size={18} />
-          </ActionIcon>
-          <Tooltip
-            label="Auto update is only supported when running as a service"
-            position="bottom"
-            events={{ hover: true, focus: true, touch: true }}
-            disabled={!updates || updates.isService}
-          >
-            {/* Without the disabled attribute, as a button that has it does not get the events for the tooltip. */}
-            <Button
-              data-disabled={!canInstall || undefined}
-              aria-disabled={!canInstall}
-              loading={updates?.isInstalling}
-              onClick={canInstall ? install : undefined}
-            >
-              Update
-            </Button>
-          </Tooltip>
-        </Group>
-      </Group>
+      </Modal.Body>
     </>
   );
+}
+
+function Build({ version, commit }: Pick<About, "version" | "commit">) {
+  const { copy, copied } = useClipboard();
+  return (
+    <>
+      <Text size="xs" c="dimmed">
+        {version === null ? "Development build" : `v${version}`} · {commit?.slice(0, 7) ?? "Unknown commit"}
+      </Text>
+      {commit && (
+        <ActionIcon
+          variant="subtle"
+          color="gray"
+          size="xs"
+          aria-label={copied ? "Copied" : "Copy commit"}
+          onClick={() => copy(commit)}
+        >
+          {copied ? <IconCheck size={12} /> : <IconCopy size={12} />}
+        </ActionIcon>
+      )}
+    </>
+  );
+}
+
+function LinkButton({ href, children }: { href: string; children: string }) {
+  return (
+    <Button
+      component="a"
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      variant="default"
+      size="xs"
+      rightSection={<IconArrowUpRight size={14} />}
+    >
+      {children}
+    </Button>
+  );
+}
+
+function describeLatest({ version, latestVersion, isAvailable }: Updates) {
+  if (latestVersion === null) return "Latest version unknown";
+  // A development build has no version to compare with, so for that any release counts.
+  return isAvailable || version === null ? `Update available: v${latestVersion}` : "Up to date";
+}
+
+function describeCheck({ checkedAt }: Updates) {
+  return checkedAt === null ? "Never checked" : `Last checked ${formatTime(checkedAt)}`;
 }
 
 function formatTime(time: number) {

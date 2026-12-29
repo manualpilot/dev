@@ -15,6 +15,11 @@ export interface Preferences {
   "terminal.unfocusedCursorStyle": Static<typeof UNFOCUSED_CURSOR_STYLE>;
   /** Whether text goes on the clipboard as soon as it is selected, and not only with a key. */
   "terminal.copyOnSelect": boolean;
+  /** Which spaces and tabs the editor shows. */
+  "editor.renderWhitespace": Static<typeof RENDER_WHITESPACE>;
+  /** Where the editor wraps lines: at its own width, at the column below, or at the first of both ("bounded"). */
+  "editor.wordWrap": Static<typeof WORD_WRAP>;
+  "editor.wordWrapColumn": Static<typeof WORD_WRAP_COLUMN>;
   "font.ui": Static<typeof UI_FONT>;
   "font.editor": Static<typeof MONOSPACE_FONT>;
   "font.terminal": Static<typeof MONOSPACE_FONT>;
@@ -22,6 +27,21 @@ export interface Preferences {
 
 const CURSOR_STYLE = t.Union([t.Literal("block"), t.Literal("bar"), t.Literal("underline")]);
 const UNFOCUSED_CURSOR_STYLE = t.Union([CURSOR_STYLE, t.Literal("outline")]);
+/** The editor has the same names for these, and for how it wraps lines. */
+const RENDER_WHITESPACE = t.Union([
+  t.Literal("none"),
+  t.Literal("boundary"),
+  t.Literal("selection"),
+  t.Literal("trailing"),
+  t.Literal("all"),
+]);
+const WORD_WRAP = t.Union([
+  t.Literal("off"),
+  t.Literal("on"),
+  t.Literal("wordWrapColumn"),
+  t.Literal("bounded"),
+]);
+const WORD_WRAP_COLUMN = t.Integer({ minimum: 1, maximum: 1000 });
 /** These have a variant for the interface and a monospace one. */
 const UI_FONT = t.Union([t.Literal("roboto"), t.Literal("ibm-plex"), t.Literal("fira"), t.Literal("noto")]);
 const MONOSPACE_FONT = t.Union([UI_FONT, t.Literal("jetbrains-mono"), t.Literal("cascadia-code")]);
@@ -42,6 +62,9 @@ export function openPreferences(db: Database) {
     "terminal.cursorBlink": true,
     "terminal.unfocusedCursorStyle": "bar",
     "terminal.copyOnSelect": false,
+    "editor.renderWhitespace": "all",
+    "editor.wordWrap": "on",
+    "editor.wordWrapColumn": 80,
     "font.ui": "roboto",
     "font.editor": "jetbrains-mono",
     "font.terminal": "jetbrains-mono",
@@ -57,6 +80,7 @@ export function openPreferences(db: Database) {
         ...saved,
         "terminal.cursorBlink": saved["terminal.cursorBlink"] === "true",
         "terminal.copyOnSelect": saved["terminal.copyOnSelect"] === "true",
+        "editor.wordWrapColumn": Number(saved["editor.wordWrapColumn"]),
       };
     },
     set: <Key extends keyof Preferences>(key: Key, value: Preferences[Key]) =>
@@ -112,6 +136,30 @@ export function createPreferencesApi(preferences: ReturnType<typeof openPreferen
           return preferences.get();
         },
         { body: t.Object({ value: t.Boolean() }) },
+      )
+      .put(
+        "/editor.renderWhitespace",
+        ({ body }) => {
+          preferences.set("editor.renderWhitespace", body.value);
+          return preferences.get();
+        },
+        { body: t.Object({ value: RENDER_WHITESPACE }) },
+      )
+      .put(
+        "/editor.wordWrap",
+        ({ body }) => {
+          preferences.set("editor.wordWrap", body.value);
+          return preferences.get();
+        },
+        { body: t.Object({ value: WORD_WRAP }) },
+      )
+      .put(
+        "/editor.wordWrapColumn",
+        ({ body }) => {
+          preferences.set("editor.wordWrapColumn", body.value);
+          return preferences.get();
+        },
+        { body: t.Object({ value: WORD_WRAP_COLUMN }) },
       )
       .put(
         "/font.ui",

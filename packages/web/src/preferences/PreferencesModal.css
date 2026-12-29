@@ -6,8 +6,14 @@
 /* The size is fixed, so that the modal stays as it is whatever it shows. Each side scrolls on its own. */
 .preferences {
   display: grid;
-  grid-template-columns: 180px minmax(0, 1fr);
-  height: min(480px, 70dvh);
+  grid-template: auto minmax(0, 1fr) / 180px minmax(0, 1fr);
+  height: min(528px, 70dvh);
+}
+
+.preferences-search {
+  grid-column: 1 / -1;
+  padding: 8px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
 }
 
 .preferences-categories {
@@ -20,7 +26,17 @@
   outline-offset: -2px;
 }
 
-.preferences-content {
+/* The places of the sections are relative to this. */
+.preferences-list {
+  position: relative;
   overflow-y: auto;
+}
+
+.preferences-list > section {
   padding: 16px;
+}
+
+/* So that the list can also scroll until this one is at the top. */
+.preferences-list:not([data-searching]) > :last-child {
+  min-height: 100%;
 }

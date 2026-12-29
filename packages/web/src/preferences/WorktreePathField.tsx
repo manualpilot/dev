@@ -1,17 +1,12 @@
-import { Button, Group, Stack, Title } from "@mantine/core";
-import type { Preferences } from "@manualpilot/mp-dev-server/preferences";
+import { Box, Button, Group } from "@mantine/core";
 import { type SubmitEvent, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { DirectoryInput } from "../workspaces/DirectoryInput.tsx";
+import type { FieldProps } from "./fields.tsx";
 
 const KEY = "git.defaultWorktreePath";
 
-interface GitPreferencesProps {
-  preferences: Preferences;
-  onSaved: (preferences: Preferences) => void;
-}
-
-export function GitPreferences({ preferences, onSaved }: GitPreferencesProps) {
+export function WorktreePathField({ label, preferences, onSaved }: FieldProps) {
   const [path, setPath] = useState(preferences[KEY]);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -37,27 +32,25 @@ export function GitPreferences({ preferences, onSaved }: GitPreferencesProps) {
 
   return (
     <form onSubmit={submit}>
-      <Stack>
-        {/* The button is up here because the suggestions for the directory cover what is below the field. */}
-        <Group justify="space-between" wrap="nowrap">
-          <Title order={3} size="h4">
-            Git
-          </Title>
-          <Button type="submit" loading={saving} disabled={path === preferences[KEY]} flex="none">
-            Save
-          </Button>
-        </Group>
-        <DirectoryInput
-          ref={inputRef}
-          label="Default Worktree Path"
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          value={path}
-          onChange={setPath}
-          error={error}
-        />
-      </Stack>
+      <DirectoryInput
+        ref={inputRef}
+        label={label}
+        autoComplete="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        value={path}
+        onChange={setPath}
+        error={error}
+        // The button is next to the field because the suggestions for the directory cover what is below that.
+        inputContainer={(input) => (
+          <Group gap="xs" wrap="nowrap">
+            <Box flex={1}>{input}</Box>
+            <Button type="submit" loading={saving} disabled={path === preferences[KEY]} flex="none">
+              Save
+            </Button>
+          </Group>
+        )}
+      />
     </form>
   );
 }

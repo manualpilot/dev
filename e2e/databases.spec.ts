@@ -448,7 +448,7 @@ test("a query stays where its tab is when a table shows its rows there, and a cl
   await expect(panel).toHaveCount(0);
   await workbench.closeButton("Bottom panel").click();
   await databases.row("posts").dblclick();
-  await expect(panel.locator(".view-line")).toHaveText("SELECT * FROM posts LIMIT 100");
+  await expect(panel.locator(".view-lines")).toHaveText("SELECT * FROM posts LIMIT 100");
   await expect(workbench.tabs("Bottom panel")).toHaveCount(0);
 });
 

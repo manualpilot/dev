@@ -31,18 +31,19 @@ test("the Help menu opens what there is to know about the server, which can be c
 }) => {
   await workbench.open();
   const modal = await openAbout(page, workbench);
-  await expect(modal.getByRole("row")).toHaveText([
-    "VersionDevelopment",
-    `Commit${git(".", "rev-parse", "HEAD").slice(0, 7)}`,
-    "Latest versionUnknown",
-    "Last checkedNever",
-    "Workspaces1",
-    "Worktrees1",
-    "Connected sessions1",
-    "Open files0",
-    "Open terminals1",
-    "Busy terminals0",
+  const commit = git(".", "rev-parse", "HEAD").trim();
+  await expect(modal.getByText("Development build")).toHaveText(`Development build · ${commit.slice(0, 7)}`);
+  await expect(modal.getByText("Latest version unknown")).toBeVisible();
+  await expect(modal.getByText("Never checked")).toBeVisible();
+  await expect(modal.getByRole("term")).toHaveText([
+    "Workspaces",
+    "Worktrees",
+    "Sessions",
+    "Open files",
+    "Terminals",
+    "Busy",
   ]);
+  await expect(modal.getByRole("definition")).toHaveText(["1", "1", "1", "0", "1", "0"]);
   await expect(modal.getByRole("link", { name: "Repository" })).toHaveAttribute(
     "href",
     "https://github.com/manualpilot/dev",
@@ -56,16 +57,24 @@ test("the Help menu opens what there is to know about the server, which can be c
   await expect(modal).toHaveCount(0);
 });
 
+test("the whole hash of the commit can be copied", async ({ page, context, workbench }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await workbench.open();
+  const modal = await openAbout(page, workbench);
+  await modal.getByRole("button", { name: "Copy commit" }).click();
+  await expect(modal.getByRole("button", { name: "Copied" })).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toBe(git(".", "rev-parse", "HEAD").trim());
+});
+
 test("it counts what is open each time that it opens", async ({ page, workbench }) => {
   await workbench.open();
   await workbench.addTab("Main section", 1);
   await workbench.addTab("Main section", 2);
   await workbench.addTab("Bottom panel", 1);
   const modal = await openAbout(page, workbench);
-  const row = (name: string) => modal.getByRole("row").filter({ hasText: name });
-  await expect(row("Open files")).toHaveText("Open files2");
-  await expect(row("Open terminals")).toHaveText("Open terminals1");
-  await expect(row("Busy terminals")).toHaveText("Busy terminals0");
+  const counts = modal.getByRole("definition");
+  await expect(counts).toHaveText(["1", "1", "1", "2", "1", "0"]);
   await modal.getByRole("button", { name: "Close" }).click();
   await expect(modal).toHaveCount(0);
 
@@ -75,7 +84,7 @@ test("it counts what is open each time that it opens", async ({ page, workbench 
   await expect(async () => {
     await openAbout(page, workbench);
     try {
-      await expect(row("Busy terminals")).toHaveText("Busy terminals1", { timeout: 500 });
+      await expect(counts.last()).toHaveText("1", { timeout: 500 });
     } finally {
       await modal.getByRole("button", { name: "Close" }).click();
       await expect(modal).toHaveCount(0);

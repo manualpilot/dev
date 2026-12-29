@@ -266,6 +266,7 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
           if (from === area) return;
           passOn([id], from);
           select(area, id);
+          if (isSide(area)) updatePanel(area, { open: true });
         }),
       );
     },

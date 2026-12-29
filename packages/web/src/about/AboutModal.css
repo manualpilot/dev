@@ -1,0 +1,41 @@
+.about-header {
+  padding: 12px 8px 12px 16px;
+}
+
+/* As high as the button to copy the commit, also while there is none. */
+.about-build {
+  min-height: 18px;
+}
+
+.about-section {
+  padding: 16px;
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.about-counts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+/* The number is above its name. */
+.about-counts > div {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.about-counts dt {
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+}
+
+.about-counts dd {
+  margin: 0;
+  font-size: var(--mantine-font-size-xl);
+  font-weight: 500;
+}

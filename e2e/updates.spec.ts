@@ -46,9 +46,9 @@ async function openUpdates(page: Page, workbench: Workbench) {
   const modal = page.getByRole("dialog", { name: "mp-dev" });
   return {
     modal,
-    latestVersion: modal.getByRole("row", { name: "Latest version" }),
-    lastChecked: modal.getByRole("row", { name: "Last checked" }),
-    checkButton: modal.getByRole("button", { name: "Check for Updates" }),
+    latestVersion: modal.getByText(/^(Update available|Up to date)/),
+    lastChecked: modal.getByText("Last checked"),
+    checkButton: modal.getByRole("button", { name: "Refresh" }),
     updateButton: modal.getByRole("button", { name: "Update", exact: true }),
     problem: modal.getByRole("alert"),
   };
@@ -63,8 +63,8 @@ test("a server that is not a service checks, but cannot update itself", async ({
   });
   await workbench.open();
   const { modal, latestVersion, lastChecked, updateButton } = await openUpdates(page, workbench);
-  await expect(latestVersion).toHaveText("Latest version1.1");
-  await expect(lastChecked).toHaveText(/^Last checkedJan 2, 2026, 3:04\sPM$/);
+  await expect(latestVersion).toHaveText("Update available: v1.1");
+  await expect(lastChecked).toHaveText(/^Last checked Jan 2, 2026, 3:04\sPM$/);
   expect(checks).toBe(1);
 
   await expect(updateButton).toBeDisabled();
@@ -91,7 +91,7 @@ test("the last check shows while the next one goes on", async ({ page, workbench
   await expect(checkButton).toBeDisabled();
   await expect(updateButton).toBeDisabled();
   resolve();
-  await expect(latestVersion).toHaveText("Latest version1.1");
+  await expect(latestVersion).toHaveText("Update available: v1.1");
   await expect(lastChecked).toHaveText(/Jan 3, 2026, 9:30\sAM$/);
   await expect(checkButton).toBeEnabled();
   await expect(updateButton).toBeEnabled();
@@ -110,11 +110,11 @@ test("within a day, only the button checks again", async ({ page, workbench }) =
 
   await checkButton.click();
   await expect(problem).toHaveText("GitHub is down");
-  await expect(latestVersion).toHaveText("Latest version1.0");
+  await expect(latestVersion).toHaveText("Up to date");
 
   server.found = OUTDATED;
   await checkButton.click();
-  await expect(latestVersion).toHaveText("Latest version1.1");
+  await expect(latestVersion).toHaveText("Update available: v1.1");
   await expect(problem).toHaveCount(0);
   await expect(updateButton).toBeEnabled();
   expect(server.checks).toBe(2);

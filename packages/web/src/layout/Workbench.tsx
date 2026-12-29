@@ -40,8 +40,8 @@ const ROWS = [{ name: "bottom", pane: 1 }] as const;
  * and the active one closes it. They can be dragged into another order or from one bar to the other, which
  * takes the view along. A bar without icons has no panel until it gets one again. The main section and the bottom
  * panel have tabs instead, which can be opened, closed, and dragged in the same way. A tab can also be dragged to a side
- * panel, where it is an icon, and back. The main section itself is always open; the bottom panel has a close button, and
- * an icon in the main section reopens it.
+ * panel, where it is an icon, and back. A side panel that is closed opens for what is dragged there. The main section
+ * itself is always open; the bottom panel has a close button, and an icon in the main section reopens it.
  * Panels resize by dragging their edge, and collapse when dragged shut.
  *
  * The top bar has the sessions of the workspace, each with its own tabs and panels. The icons that are not for a tab are

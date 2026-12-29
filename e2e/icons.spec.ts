@@ -102,27 +102,33 @@ for (const { side, other, panel, otherPanel } of SIDES) {
       await expect(workbench.panel(otherPanel)).toContainText(title);
     });
 
-    test("dragging an icon neither opens nor closes a panel", async ({ page, workbench }) => {
+    test("dragging an icon to another place in its bar neither opens nor closes the panel", async ({
+      page,
+      workbench,
+    }) => {
       await workbench.bringOtherIcon(panel);
       await workbench.dragIcon([side, 0], [side, 1]);
       await page.mouse.up();
       await expectIcons(workbench, side, [title, otherTitle]);
       await expect(workbench.panel(panel)).toContainText(otherTitle);
 
-      await dragAcross(page, workbench, side);
-      await expectIcons(workbench, other, [title]);
-      await workbench.icon(panel).click();
+      await workbench.icon(otherPanel).click();
+      await expect(workbench.panel(panel)).toHaveCount(0);
+      await workbench.dragIcon([side, 0], [side, 1]);
+      await page.mouse.up();
+      await expectIcons(workbench, side, [otherTitle, title]);
+      await expect(workbench.panel(panel)).toHaveCount(0);
+    });
+
+    test("a closed panel opens when an icon is dropped on its bar", async ({ page, workbench }) => {
+      await workbench.icon(otherPanel).click();
       await expect(workbench.panel(otherPanel)).toHaveCount(0);
       await workbench.dragIcon([side, 0], [other, 0]);
+      // Not before the drop.
+      await expect(workbench.panel(otherPanel)).toHaveCount(0);
       await page.mouse.up();
-      await expectIcons(workbench, other, [otherTitle, title]);
-      await expect(workbench.panel(otherPanel)).toHaveCount(0);
-
-      await dragAcross(page, workbench, other);
-      await expectIcons(workbench, side, [otherTitle]);
-      await expect(workbench.panel(otherPanel)).toHaveCount(0);
-      await expect(workbench.panel(panel)).toContainText(otherTitle);
-      await workbench.icon(panel).click();
+      await expectIcons(workbench, other, [title, otherTitle]);
+      await expect(workbench.icon(panel)).toHaveAttribute("aria-pressed", "true");
       await expect(workbench.panel(otherPanel)).toContainText(title);
     });
 
@@ -188,7 +194,7 @@ for (const { side, other, panel, otherPanel } of SIDES) {
       await expect.poll(() => workbench.size(otherPanel)).toBe(otherSize + 40);
     });
 
-    test("a closed panel is still closed when its bar gets an icon again", async ({ page, workbench }) => {
+    test("a closed panel opens when its empty bar gets an icon again", async ({ page, workbench }) => {
       await workbench.icon(panel).click();
       await expect(workbench.panel(panel)).toHaveCount(0);
       await workbench.dragIcon([side, 0], [other, 0]);
@@ -197,8 +203,6 @@ for (const { side, other, panel, otherPanel } of SIDES) {
 
       await dragAcross(page, workbench, other);
       await expectIcons(workbench, side, [title]);
-      await expect(workbench.panel(panel)).toHaveCount(0);
-      await workbench.icon(panel).click();
       await expect(workbench.panel(panel)).toContainText(title);
     });
   });

@@ -107,6 +107,29 @@ test("the terminal only copies what is selected right away once that is turned o
   expect((await preferences[KEY].put({ value: false })).data).toMatchObject({ [KEY]: false });
 });
 
+test("what the editor shows for whitespace and where it wraps lines can be changed", async () => {
+  const editor = (whitespace: string, wrap: string, column: number) => ({
+    "editor.renderWhitespace": whitespace,
+    "editor.wordWrap": wrap,
+    "editor.wordWrapColumn": column,
+  });
+  const preferences = start();
+  expect((await preferences.get()).data).toMatchObject(editor("all", "on", 80));
+  await preferences["editor.renderWhitespace"].put({ value: "trailing" });
+  await preferences["editor.wordWrap"].put({ value: "bounded" });
+  const { data } = await preferences["editor.wordWrapColumn"].put({ value: 120 });
+  expect(data).toMatchObject(editor("trailing", "bounded", 120));
+  expect((await start().get()).data).toMatchObject(editor("trailing", "bounded", 120));
+  // @ts-expect-error There is no such way.
+  expect((await preferences["editor.renderWhitespace"].put({ value: "some" })).status).toBe(422);
+  // @ts-expect-error There is no such way.
+  expect((await preferences["editor.wordWrap"].put({ value: "column" })).status).toBe(422);
+  for (const value of [0, 1001, 80.5]) {
+    expect((await preferences["editor.wordWrapColumn"].put({ value })).status).toBe(422);
+  }
+  expect((await preferences.get()).data).toMatchObject(editor("trailing", "bounded", 120));
+});
+
 test("the fonts can be changed", async () => {
   const fonts = (ui: string, editor: string, terminal: string) => ({
     "font.ui": ui,

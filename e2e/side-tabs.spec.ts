@@ -91,19 +91,15 @@ for (const { side, panel, own } of SIDES) {
     await expect(input).toBeFocused();
   });
 
-  test(`a tab in the closed ${side} panel is only an icon until that is clicked`, async ({
-    page,
-    workbench,
-  }) => {
+  test(`the closed ${side} panel opens when a tab is dropped on its bar`, async ({ page, workbench }) => {
     await workbench.icon(panel).click();
     await expect(workbench.panel(panel)).toHaveCount(0);
     await workbench.dragTabToIcon(["Bottom panel", 0], [side, 0]);
+    // Not before the drop.
+    await expect(workbench.panel(panel)).toHaveCount(0);
     await page.mouse.up();
     await expectIcons(workbench, side, [`${SHELL} (Terminal)`, own]);
-    await expect(workbench.panel(panel)).toHaveCount(0);
-    const icon = workbench.icons(side).nth(0);
-    await expect(icon).toBeFocused();
-    await icon.click();
+    await expect(workbench.icons(side).nth(0)).toHaveAttribute("aria-pressed", "true");
     await expect(workbench.sideInput(panel, SHELL)).toBeFocused();
   });
 

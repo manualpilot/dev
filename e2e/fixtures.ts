@@ -304,17 +304,24 @@ export class Workbench {
   /** The modal with the preferences, and what is in it. */
   preferences() {
     const modal = this.page.getByRole("dialog", { name: "Preferences" });
+    const section = (name: string) => modal.getByRole("region", { name, exact: true });
     return {
       modal,
+      searchInput: modal.getByRole("textbox", { name: "Search" }),
+      /** The part of the list with the settings in a category. */
+      section,
       categories: modal.getByRole("navigation", { name: "Categories" }).getByRole("button"),
       worktreeInput: modal.getByRole("combobox", { name: "Default Worktree Path" }),
       cursorStyleInput: modal.getByRole("combobox", { name: "Cursor Style", exact: true }),
       unfocusedCursorStyleInput: modal.getByRole("combobox", { name: "Unfocused Cursor Style" }),
       cursorBlinkSwitch: modal.getByRole("switch", { name: "Blinking Cursor" }),
       copyOnSelectSwitch: modal.getByRole("switch", { name: "Copy on Select" }),
-      interfaceFontInput: modal.getByRole("combobox", { name: "Interface" }),
-      editorFontInput: modal.getByRole("combobox", { name: "Editor" }),
-      terminalFontInput: modal.getByRole("combobox", { name: "Terminal" }),
+      interfaceFontInput: section("Interface").getByRole("combobox", { name: "Font" }),
+      editorFontInput: section("Editor").getByRole("combobox", { name: "Font" }),
+      terminalFontInput: section("Terminal").getByRole("combobox", { name: "Font" }),
+      whitespaceInput: modal.getByRole("combobox", { name: "Render Whitespace" }),
+      wordWrapInput: modal.getByRole("combobox", { name: "Word Wrap", exact: true }),
+      wordWrapLimitInput: modal.getByRole("textbox", { name: "Word Wrap Limit" }),
       saveButton: modal.getByRole("button", { name: "Save" }),
       closeButton: modal.getByRole("button", { name: "Close" }),
     };

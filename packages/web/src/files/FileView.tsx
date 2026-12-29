@@ -112,6 +112,10 @@ function Editor({ monaco, file, model, readOnly, title, font, onSave, options, o
   const editorRef = useRef<ReturnType<Monaco["editor"]["create"]>>(null);
 
   const fontFamily = `"${font}", monospace`;
+  const { preferences } = usePreferences();
+  const renderWhitespace = preferences?.["editor.renderWhitespace"] ?? "all";
+  const wordWrap = preferences?.["editor.wordWrap"] ?? "on";
+  const wordWrapColumn = preferences?.["editor.wordWrapColumn"] ?? 80;
 
   const save = useEffectEvent(() => (onSave ? onSave() : file.save()));
   const createEditor = useEffectEvent((container: HTMLElement) => {
@@ -122,6 +126,9 @@ function Editor({ monaco, file, model, readOnly, title, font, onSave, options, o
       readOnly,
       ariaLabel: title,
       fontFamily,
+      renderWhitespace,
+      wordWrap,
+      wordWrapColumn,
       unusualLineTerminators: "off",
     });
     created.addAction({
@@ -155,6 +162,11 @@ function Editor({ monaco, file, model, readOnly, title, font, onSave, options, o
   useEffect(() => editorRef.current?.updateOptions({ readOnly }), [readOnly]);
 
   useEffect(() => editorRef.current?.updateOptions({ fontFamily }), [fontFamily]);
+
+  useEffect(
+    () => editorRef.current?.updateOptions({ renderWhitespace, wordWrap, wordWrapColumn }),
+    [renderWhitespace, wordWrap, wordWrapColumn],
+  );
 
   useEffect(() => editorRef.current?.updateOptions({ ariaLabel: title }), [title]);
 

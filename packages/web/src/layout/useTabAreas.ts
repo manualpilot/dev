@@ -55,7 +55,8 @@ export interface TabAreas {
   closeQueries: (sourceId: number) => void;
   /**
    * Puts a tab or an icon in a place in an area, counted without itself. In another area than its own it becomes the
-   * active one. A tab is an icon in the bar of a side panel. The other icons only go from one bar to the other.
+   * active one, and a side panel that is closed opens for it. A tab is an icon in the bar of a side panel. The other
+   * icons only go from one bar to the other.
    */
   move: (id: string, area: Area, index: number) => void;
 }

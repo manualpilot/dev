@@ -60,10 +60,10 @@ export function TopMenu() {
         <Menubar.Menu shadow="md">
           <Menubar.Target>Help</Menubar.Target>
           <Menubar.Dropdown>
+            <Menu.Item onClick={() => setAboutOpened(true)}>About</Menu.Item>
             <Menu.Item component="a" href={DOCUMENTATION} target="_blank" rel="noreferrer">
               Documentation
             </Menu.Item>
-            <Menu.Item onClick={() => setAboutOpened(true)}>About</Menu.Item>
             <Menu.Item onClick={() => setLicensesOpened(true)}>Licenses</Menu.Item>
           </Menubar.Dropdown>
         </Menubar.Menu>
