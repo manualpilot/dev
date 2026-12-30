@@ -1,0 +1,28 @@
+.image-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: auto;
+  /* The browser would go back a page at the end. */
+  overscroll-behavior: contain;
+  outline: none;
+}
+
+/* The squares are for where it is transparent, and have colors on which both black and white can be seen. */
+.image-view img {
+  --square: light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-2));
+  --other-square: light-dark(var(--mantine-color-white), var(--mantine-color-dark-3));
+
+  flex: none;
+  /* It stays in the middle, but not so that its start would be out of reach. */
+  margin: auto;
+  background: repeating-conic-gradient(var(--square) 0 25%, var(--other-square) 0 50%) 0 0 / 16px 16px;
+}
+
+.image-view img[data-overflows] {
+  cursor: grab;
+}
+
+.image-view img[data-dragged] {
+  cursor: grabbing;
+}

@@ -113,8 +113,12 @@ async function expectDisk(text: string) {
 }
 
 async function expectStatus(status: object) {
-  const expected = { id: expect.any(String), ...status };
-  await until(() => Bun.deepEquals({ ...statuses.at(-1), id: "" }, { ...status, id: "" }));
+  const version = "error" in status ? { version: expect.any(String) } : {};
+  const expected = { id: expect.any(String), ...version, ...status };
+  await until(() => {
+    const { id: _, version, ...now } = { id: "", version: "", ...statuses.at(-1) };
+    return Bun.deepEquals(now, status);
+  });
   expect(opened?.status()).toEqual(expected as FileStatus);
   expect(statuses.at(-1)).toEqual(expected as FileStatus);
 }
@@ -159,6 +163,24 @@ describe("the text of the document", () => {
       await expectStatus({ error: UNREADABLE });
     }
   });
+});
+
+test("the status of a file that is not text has another version after each change", async () => {
+  const readVersion = () => {
+    const status = opened?.status();
+    return status && "version" in status ? status.version : undefined;
+  };
+  writeFileSync(file, new Uint8Array([0, 1]));
+  await start();
+  const first = readVersion();
+  expect(first).toBeString();
+  await Bun.sleep(PAUSE);
+  expect(statuses).toHaveLength(1);
+  // It is as long as before.
+  writeFileSync(file, new Uint8Array([0, 2]));
+  await until(() => statuses.length > 1);
+  expect(readVersion()).toBeString();
+  expect(readVersion()).not.toBe(first);
 });
 
 describe("what a browser changes", () => {

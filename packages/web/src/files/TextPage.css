@@ -22,9 +22,16 @@
   gap: 4px;
 }
 
-.text-page-language {
+.text-page-language,
+.text-page-zoom {
   color: var(--mantine-color-dimmed);
   font-weight: 400;
+}
+
+/* The buttons next to it stay where they are. */
+.text-page-zoom {
+  min-width: 48px;
+  font-variant-numeric: tabular-nums;
 }
 
 .text-page-languages {

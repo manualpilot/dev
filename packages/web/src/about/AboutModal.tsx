@@ -5,6 +5,7 @@ import type { Updates } from "@manualpilot/mp-dev-server/updates";
 import { IconArrowUpRight, IconCheck, IconCopy } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { api } from "../api.ts";
+import { Logo } from "../logo/Logo.tsx";
 import { DOCUMENTATION, REPOSITORY } from "./links.ts";
 import { useUpdates } from "./useUpdates.ts";
 import "./AboutModal.css";
@@ -52,12 +53,15 @@ function Details() {
   return (
     <>
       <Modal.Header className="about-header">
-        <div>
-          <Modal.Title>mp-dev</Modal.Title>
-          <Group className="about-build" gap={4}>
-            {about && <Build version={about.version} commit={about.commit} />}
-          </Group>
-        </div>
+        <Group gap={12} wrap="nowrap">
+          <Logo size={40} />
+          <div>
+            <Modal.Title>mp-dev</Modal.Title>
+            <Group className="about-build" gap={4}>
+              {about && <Build version={about.version} commit={about.commit} />}
+            </Group>
+          </div>
+        </Group>
         <Modal.CloseButton aria-label="Close" />
       </Modal.Header>
       <Modal.Body p={0}>

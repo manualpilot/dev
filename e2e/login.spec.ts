@@ -23,6 +23,16 @@ test.describe("without a login", () => {
     expect(size).toBeLessThan(10_000);
   });
 
+  test("the page has icons that load", async ({ page }) => {
+    await page.goto(WORKSPACE);
+    const icons = page.locator('link[rel="icon"], link[rel="apple-touch-icon"]');
+    const urls = await icons.evaluateAll((links) => links.map((link) => (link as HTMLLinkElement).href));
+    const types = await Promise.all(
+      urls.map(async (url) => (await page.request.get(url)).headers()["content-type"]),
+    );
+    expect(types).toEqual(["image/png", "image/svg+xml", "image/png"]);
+  });
+
   test("the right password opens the page that was asked for", async ({ page, context }) => {
     await page.goto(WORKSPACE);
     await logIn(page, "wrong");

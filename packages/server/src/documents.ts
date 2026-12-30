@@ -17,7 +17,7 @@ import { type FileMessage, isWorktreePath, openFile, type StoredFile } from "./s
 import { BUFFER_VIEW_PREFIX, QUERY_VIEW_PREFIX, TABS, type TabName, toQueryTitle } from "./tabs.ts";
 import type { openTerminals, TerminalStates } from "./terminals.ts";
 
-/** In bytes. The preview of a text has the whole image in the page. */
+/** In bytes. What shows an image has all of it in the page. */
 const MAX_IMAGE_SIZE = 20 * 1024 * 1024;
 
 /** The document of a session, with its id. */

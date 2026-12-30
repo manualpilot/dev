@@ -1,12 +1,14 @@
-import { Loader, Text, useComputedColorScheme } from "@mantine/core";
+import { useComputedColorScheme } from "@mantine/core";
 import type { editor } from "modern-monaco/editor-core";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { MONOSPACE_FONTS, useLoadedFont } from "../fonts.ts";
 import { usePreferences } from "../preferences/PreferencesProvider.tsx";
 import { passFocus } from "./focus.ts";
+import { SvgPreview } from "./ImageView.tsx";
 import { MarkdownPreview } from "./MarkdownPreview.tsx";
 import { loadMonaco, type Monaco, setColorScheme } from "./monaco.ts";
 import { type FileState, findFile, type OpenFile, type TextDocumentName } from "./open-files.ts";
+import { Failure, Loading } from "./placeholders.tsx";
 import "./FileView.css";
 
 export interface TextViewProps {
@@ -16,8 +18,8 @@ export interface TextViewProps {
   onSave?: () => void;
   /** As the editor calls it. */
   language: string;
-  /** Shows what the text looks like in the place of the editor. This is only for Markdown. */
-  isPreview?: boolean;
+  /** Shows what the text looks like in the place of the editor, as one of these. */
+  preview?: "markdown" | "svg";
   /** For the editor, other than what all of them have. */
   options?: editor.IEditorOptions;
   /** For what else the editor can do. */
@@ -55,7 +57,7 @@ interface TextContentProps extends TextViewProps {
   font: string | undefined;
 }
 
-function TextContent({ monaco, name, language, font, isPreview, ...props }: TextContentProps) {
+function TextContent({ monaco, name, language, font, preview, ...props }: TextContentProps) {
   const [shown, setShown] = useState<{ file: OpenFile; state: FileState }>();
   const scheme = useComputedColorScheme("light", { getInitialValueInEffect: false });
 
@@ -76,20 +78,16 @@ function TextContent({ monaco, name, language, font, isPreview, ...props }: Text
   }, [monaco, name]);
 
   // One for all that has to load, as it would start over with another.
-  if (!monaco || !font || !shown) {
-    return (
-      <div className="file-view-loading" role="status" aria-label="Loading file">
-        <Loader />
-      </div>
-    );
-  }
+  if (!monaco || !font || !shown) return <Loading />;
   const { file, state } = shown;
   if ("error" in state) return <Failure>{state.error}</Failure>;
   return (
     <>
       {state.saveError && <Failure>{state.saveError}</Failure>}
-      {isPreview ? (
+      {preview === "markdown" ? (
         <MarkdownPreview name={name} model={state.model} title={props.title} />
+      ) : preview === "svg" ? (
+        <SvgPreview name={name} model={state.model} title={props.title} />
       ) : (
         <Editor
           key={state.model.uri.toString()}
@@ -173,12 +171,4 @@ function Editor({ monaco, file, model, readOnly, title, font, onSave, options, o
   useEffect(() => editorRef.current?.updateOptions({ ariaLabel: title }), [title]);
 
   return <div ref={containerRef} className="file-view-editor" />;
-}
-
-function Failure({ children }: { children: string }) {
-  return (
-    <Text size="sm" c="red" p={12} role="alert">
-      {children}
-    </Text>
-  );
 }

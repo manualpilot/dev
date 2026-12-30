@@ -1,0 +1,4 @@
+.logo {
+  flex: none;
+  border-radius: var(--mantine-radius-sm);
+}

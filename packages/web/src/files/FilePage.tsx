@@ -1,20 +1,25 @@
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
+import { ImagePage } from "./ImagePage.tsx";
+import { isImage, isSvg } from "./images.ts";
 import { findLanguage } from "./monaco.ts";
 import { saveFileLanguage } from "./open-files.ts";
 import { toName } from "./paths.ts";
 import { TextPage } from "./TextPage.tsx";
 
-/** The editor with a file in the worktree of the session, below its path from there. */
+/** The editor with a file in the worktree of the session, or the image that it is, below its path from there. */
 export function FilePage({ path }: { path: string }) {
   const { name: session, languages } = useCurrentSession();
   const name = `${session}/${path}` as const;
   const title = toName(path);
+  // Another one starts over.
+  if (isImage(path)) return <ImagePage key={name} name={name} title={title} label={path} />;
   const ownLanguage = findLanguage(title);
   return (
     <TextPage
       name={name}
       title={title}
       label={path}
+      isSvg={isSvg(path)}
       language={languages?.find((file) => file.path === path)?.language ?? ownLanguage}
       onPickLanguage={(picked) => saveFileLanguage(name, picked === ownLanguage ? null : picked)}
     />

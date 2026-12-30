@@ -22,6 +22,11 @@
   border-bottom-width: 1px;
 }
 
+/* In the middle above the icons in the left bar. */
+.workbench-header > .logo {
+  margin: 0 6px 0 2px;
+}
+
 /* The sessions next to the menus scroll instead. */
 .workbench-header > [role="menubar"] {
   flex: none;

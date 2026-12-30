@@ -4,12 +4,13 @@ import { useState } from "react";
 import { AboutModal } from "../about/AboutModal.tsx";
 import { DOCUMENTATION } from "../about/links.ts";
 import { LicensesModal } from "../licenses/LicensesModal.tsx";
+import { Logo } from "../logo/Logo.tsx";
 import { PreferencesModal } from "../preferences/PreferencesModal.tsx";
 import { useWorkspaces } from "../workspaces/WorkspacesProvider.tsx";
 
 const RECENT_WORKSPACES = 10;
 
-/** The menus in the top bar. */
+/** The logo and the menus in the top bar. */
 export function TopMenu() {
   const workspaces = useWorkspaces();
   const recent = workspaces.list.slice(0, RECENT_WORKSPACES);
@@ -19,6 +20,7 @@ export function TopMenu() {
 
   return (
     <>
+      <Logo size={24} />
       <Menubar
         aria-label="Application menu"
         onOpenChange={(index) => {

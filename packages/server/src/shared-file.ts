@@ -12,7 +12,12 @@ export type FileStatus = {
   /** Tells the document from another one for the same file. */
   id: string;
 } & (
-  | { /** Why the text does not show. */ error: string }
+  | {
+      /** Why the text does not show. */
+      error: string;
+      /** Changes with the file, for what shows it in another way, such as an image. */
+      version: string;
+    }
   | {
       /** For a file that cannot be saved. */
       readOnly?: true;
@@ -110,7 +115,7 @@ export async function openFile(
   };
 
   let status: FileStatus | undefined;
-  let state: { error: string } | { readOnly?: true } = UNREADABLE;
+  let state: { error: string; version: string } | { readOnly?: true } = { ...UNREADABLE, version: "" };
   let saveError: string | undefined;
   const updateStatus = () => {
     const now = { id, ...state, ...(saveError === undefined || "error" in state ? {} : { saveError }) };
@@ -155,7 +160,7 @@ export async function openFile(
     if (stopped) return;
     stamp = stampNow;
     if ("error" in now) {
-      state = now;
+      state = { ...now, version: stampNow };
       // There is nowhere to save it.
       setUnsaved(false);
     } else {

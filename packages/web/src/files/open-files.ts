@@ -17,6 +17,7 @@ import { PLAIN_TEXT } from "./languages.ts";
 import { markLineChanges } from "./line-changes.ts";
 import type { Monaco } from "./monaco.ts";
 import { keepPreviews, movePreview } from "./previews.ts";
+import { keepZooms } from "./zooms.ts";
 
 /** What shows for a file: its text in the editor, or why there is none. */
 export type FileState =
@@ -42,6 +43,7 @@ export function findFile(monaco: Monaco, name: TextDocumentName) {
 /** Forgets the files, buffers and queries of a session other than these, as their tabs are closed. */
 export function keepFiles(session: SessionDocumentName, names: readonly TextDocumentName[]) {
   keepPreviews(session, names);
+  keepZooms(session, names);
   for (const [name, file] of files) {
     const isInSession = name.startsWith(`${session}/`) || name.startsWith(`${session}:`);
     if (!isInSession || names.includes(name)) continue;
