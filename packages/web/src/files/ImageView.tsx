@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "re
 import { passFocus } from "./focus.ts";
 import type { TextDocumentName } from "./open-files.ts";
 import { Failure } from "./placeholders.tsx";
+import { getViewState, updateViewState } from "./view-states.ts";
 import { findFit, keepInPlace, setZoom, useZoom, zoomByWheel } from "./zooms.ts";
 import "./ImageView.css";
 
@@ -44,8 +45,11 @@ function Canvas({ name, src, title, onError }: ImageViewProps & { onError: () =>
   /** The size that the image has itself, once it has loaded. */
   const [size, setSize] = useState<{ width: number; height: number }>();
   const { scale, fits } = useZoom(name) ?? { scale: 1, fits: true };
-  /** What showed before the scale changed. The browser already scrolls to another place when the image gets smaller. */
-  const shownRef = useRef({ scale, left: 0, top: 0 });
+  /**
+   * What showed before the scale changed, or the last time. The browser already scrolls to another place when the image
+   * gets smaller.
+   */
+  const shownRef = useRef({ scale, ...(getViewState(name).scroll ?? { left: 0, top: 0 }) });
   /** The point of the view that stays where it is when the scale changes, if that is not the middle. */
   const pointRef = useRef<{ x: number; y: number }>(undefined);
   /** Whether the image is larger than the view. */
@@ -135,6 +139,7 @@ function Canvas({ name, src, title, onError }: ImageViewProps & { onError: () =>
       tabIndex={0}
       onScroll={({ currentTarget: { scrollLeft: left, scrollTop: top } }) => {
         shownRef.current = { ...shownRef.current, left, top };
+        updateViewState(name, { scroll: { left, top } });
       }}
     >
       <img

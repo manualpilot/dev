@@ -1,7 +1,7 @@
 import type { Locator } from "@playwright/test";
 import { expect, sideViewTitle, test, WORKSPACE } from "./fixtures.ts";
 
-test.use({ hasDataSources: false });
+test.use({ hasAllIcons: false });
 
 // `outward` is the direction that grows the panel when its edge is dragged: 1 is right or down.
 const PANELS = [

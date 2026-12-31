@@ -20,6 +20,7 @@ import { DeleteFileModal } from "./DeleteFileModal.tsx";
 import { FileLabel } from "./FileLabel.tsx";
 import { FileMenu } from "./FileMenu.tsx";
 import { type FileProblem, FileProblemModal } from "./FileProblemModal.tsx";
+import { useRevealed } from "./reveal.ts";
 import { useFileActions } from "./useFileActions.ts";
 import { useFileDrag } from "./useFileDrag.ts";
 import "./WorktreeView.css";
@@ -35,7 +36,7 @@ const UNREADABLE = "\0";
  * the worktree.
  */
 export function WorktreeView() {
-  const { doc, dataSources } = useCurrentSession();
+  const { name: session, doc, dataSources } = useCurrentSession();
   const openMap = doc.getMap<boolean>(OPEN_DIRECTORIES);
   const open = useSharedMap(openMap);
   const scheme = useComputedColorScheme("light", { getInitialValueInEffect: false });
@@ -73,7 +74,9 @@ export function WorktreeView() {
     const rows = findRows();
     const found = paths.flatMap((path) => rows.find((row) => row.dataset.value === path) ?? []);
     found[0]?.focus();
+    return found.length > 0;
   };
+  useRevealed(session, focusRow);
 
   // What these are about stays the same while they fade out.
   const [menuPath, setMenuPath] = useState("");

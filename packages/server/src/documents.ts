@@ -732,6 +732,12 @@ export function parseSessionName(documentName: string) {
   return id === undefined ? undefined : { id: Number(id), path };
 }
 
+/** The id of the session that has a document, which is not that of one of its files. */
+export function toSessionId(documentName: string) {
+  const { id, path } = parseSessionName(documentName) ?? {};
+  return path === undefined ? id : undefined;
+}
+
 /** A buffer in the database. */
 type BufferKey = { id: number; buffer: string };
 

@@ -1,10 +1,10 @@
 import { Loader, Text } from "@mantine/core";
 import "./FileView.css";
 
-/** Takes the place of a file until it is there. */
-export function Loading() {
+/** Takes the place of a file until it is there, or of something else with a label of its own. */
+export function Loading({ label = "Loading file" }: { label?: string }) {
   return (
-    <div className="file-view-loading" role="status" aria-label="Loading file">
+    <div className="file-view-loading" role="status" aria-label={label}>
       <Loader />
     </div>
   );

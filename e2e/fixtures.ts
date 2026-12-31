@@ -612,10 +612,10 @@ interface Fixtures {
   /** How long nobody has to change a file until it is saved, in milliseconds. */
   saveDelay: number;
   /**
-   * Whether the right bar has the icon for the data sources. Tests about icons go without, as each bar has only one then
-   * and they can do the same on both sides.
+   * Whether the bars have the icons for the search and the data sources. Tests about icons go without, as each bar has
+   * only one then and they can do the same on both sides.
    */
-  hasDataSources: boolean;
+  hasAllIcons: boolean;
   /**
    * Whether the workspaces have sandboxes, as they usually do. Most tests are about something else, and go without, so
    * that they also run where there can be none.
@@ -672,7 +672,7 @@ async function startServer(
 export const test = base.extend<Fixtures>({
   shellName: ["shell", { option: true }],
   saveDelay: [500, { option: true }],
-  hasDataSources: [true, { option: true }],
+  hasAllIcons: [true, { option: true }],
   hasSandboxes: [false, { option: true }],
 
   // biome-ignore lint/correctness/noEmptyPattern: Playwright needs it.
@@ -686,7 +686,7 @@ export const test = base.extend<Fixtures>({
   otherRepository: async ({ root }, use) => use(initRepository(join(root, "other"))),
 
   // Every test has a server of its own, as all browsers that use the same one have the same layout.
-  server: async ({ root, repository, shellName, saveDelay, hasDataSources, hasSandboxes }, use) => {
+  server: async ({ root, repository, shellName, saveDelay, hasAllIcons, hasSandboxes }, use) => {
     // The profile of the user that runs the tests could do anything. So could that of the system, which some builds of
     // bash load even with another file, unless they load none at all.
     const shell = join(root, shellName);
@@ -713,7 +713,8 @@ export const test = base.extend<Fixtures>({
       if (!response.ok) throw new Error(`could not add the workspace: ${await response.text()}`);
       const testServer = { url: server.url, cookie: { name, value } };
       // On no side, it is in neither bar.
-      if (!hasDataSources) await placeIcons(testServer, { "data-sources": { side: "none", position: 0 } });
+      const hidden = { side: "none", position: 0 };
+      if (!hasAllIcons) await placeIcons(testServer, { search: hidden, "data-sources": hidden });
       await use(testServer);
     } finally {
       server.stop();

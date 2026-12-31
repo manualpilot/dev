@@ -4,6 +4,7 @@ import { isQueryId } from "../databases/query-views.ts";
 import { isBufferId, toFilePath } from "../files/file-views.ts";
 import { isBufferEmpty, isQueryWritten, moveFile, saveFile } from "../files/open-files.ts";
 import { toParent } from "../files/paths.ts";
+import { SEARCH_RESULTS_VIEW } from "../search/searches.ts";
 
 /**
  * Has the server give a file another name, in the directory that it is in. Returns the path that it has now, or
@@ -18,6 +19,7 @@ export async function saveFileName(session: SessionDocumentName, path: string, n
 
 /** Finds out what would be lost if a tab closes, if anything. If it is for a file, that is saved. */
 export async function findCloseProblem(session: SessionDocumentName, id: string) {
+  if (id === SEARCH_RESULTS_VIEW) return;
   if (isQueryId(id)) return (await isQueryWritten(`${session}:${id}`)) ? "Its query will be lost" : undefined;
   if (isBufferId(id)) {
     return (await isBufferEmpty(`${session}:${id}`)) ? undefined : "This buffer is not saved";

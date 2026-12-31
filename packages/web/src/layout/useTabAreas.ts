@@ -42,6 +42,10 @@ export interface TabAreas {
    * the one that had the focus last. If there is none, it opens a new one.
    */
   openQuery: (sourceId: number) => QueryTab;
+  /** Shows the results of the last search, in the tab that they have, or else in a new one in the main section. */
+  showSearchResults: () => void;
+  /** Shows one of the views that the side panels have at first, wherever its icon is. */
+  showIcon: (id: string) => void;
   /**
    * Gives the tab of a terminal, a buffer or a query a name. Without one, a terminal has that of the program that runs,
    * and a query that of its data source.

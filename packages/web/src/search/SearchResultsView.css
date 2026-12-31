@@ -1,0 +1,78 @@
+.search-results {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 0;
+  overflow: auto;
+  outline: none;
+}
+
+.search-results :is(.search-results-file, .search-results-line) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: pre;
+  cursor: pointer;
+  /* Inside the row, as the list cuts off what sticks out. */
+  outline-offset: -2px;
+}
+
+.search-results :is(.search-results-file, .search-results-line):is(:hover, [data-opened]) {
+  background-color: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6));
+}
+
+.search-results .search-results-file {
+  height: 24px;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.search-results .search-results-line {
+  gap: 12px;
+  height: 20px;
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-xs);
+}
+
+.search-results-file > * {
+  flex: none;
+}
+
+.search-results-file > .search-results-parent {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+  text-overflow: ellipsis;
+}
+
+.search-results-number {
+  flex: none;
+  min-width: 6ch;
+  color: var(--mantine-color-dimmed);
+  text-align: right;
+}
+
+.search-results-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  tab-size: 4;
+}
+
+.search-results mark {
+  background-color: color-mix(in srgb, var(--mantine-color-yellow-5) 40%, transparent);
+  color: inherit;
+}
+
+/* The lines of one file are apart from the next. */
+.search-results > :has(> .search-results-line) + *,
+.search-results > * + :has(> .search-results-line) {
+  margin-top: 6px;
+}

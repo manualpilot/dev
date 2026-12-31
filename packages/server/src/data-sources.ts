@@ -4,7 +4,7 @@ import { basename, isAbsolute, relative, resolve } from "node:path";
 import { Elysia, t } from "elysia";
 import { findSqliteFile, type SqliteOptions, sqlite } from "./databases/sqlite.ts";
 import { DatabaseError, type DatabaseKind, type Driver } from "./databases/types.ts";
-import { parseSessionName } from "./documents.ts";
+import { toSessionId } from "./documents.ts";
 import { SandboxError } from "./sandbox/bubblewrap.ts";
 import type { openSandboxes } from "./sandbox/sandboxes.ts";
 
@@ -280,12 +280,6 @@ export function createDataSourcesApi(dataSources: ReturnType<typeof openDataSour
         { params, body: t.Object({ session, text: t.String() }) },
       )
   );
-}
-
-/** The id of the session that has a document, which is not that of one of its files. */
-function toSessionId(name: string) {
-  const { id, path } = parseSessionName(name) ?? {};
-  return path === undefined ? id : undefined;
 }
 
 function toMessage(error: unknown) {

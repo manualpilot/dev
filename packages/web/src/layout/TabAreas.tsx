@@ -16,6 +16,7 @@ import {
 import { keepFiles } from "../files/open-files.ts";
 import { isInPlace, movePath } from "../files/paths.ts";
 import { needsUser, SANDBOX_VIEW } from "../sandbox/status.ts";
+import { forgetSearch, SEARCH_RESULTS_VIEW } from "../search/searches.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { useSharedMap } from "../useSharedDocument.ts";
 import { findPositions } from "./positions.ts";
@@ -84,6 +85,7 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
     keepFiles(sessionName, names);
     keepQueries(sessionName, names);
     keepRecent(sessionName, names);
+    if (!(SEARCH_RESULTS_VIEW in places)) forgetSearch(sessionName);
   }, [places, sessionName]);
 
   // Places of views that are gone after an update are left out.
@@ -98,7 +100,8 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
     const source = dataSources?.find((source) => source.id === sourceId);
     // Another window can have removed it, or it is not known yet.
     if (sourceId !== undefined && !source) return [];
-    const defaultName = source ? toQueryTitle(source.name, number) : (terminals?.[id]?.program ?? shell);
+    const terminalName = id === SEARCH_RESULTS_VIEW ? undefined : (terminals?.[id]?.program ?? shell);
+    const defaultName = source ? toQueryTitle(source.name, number) : terminalName;
     const view = findTabView(id, name ?? defaultName, language);
     const path = toFilePath(id);
     const isUnsaved = path === undefined ? isBufferId(id) : unsaved.includes(path);
@@ -211,6 +214,13 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
     });
   };
 
+  /** Selects a view, and opens the panel that it is in. */
+  const reveal = (id: string, area: Area) =>
+    session.transact(() => {
+      if (id !== active[area]?.id) select(area, id);
+      if (area !== "main") updatePanel(area, { open: true });
+    });
+
   const addQuery = (sourceId: number): QueryTab => {
     const id = createQueryId(sourceId);
     const numbers = findQueries(sourceId).map((id) => places[id]?.number);
@@ -230,10 +240,7 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
     const query = pickRecent(sessionName, showing.length > 0 ? showing : queries);
     if (!query) return addQuery(sourceId);
     const { id, area } = query;
-    session.transact(() => {
-      if (id !== active[area]?.id) select(area, id);
-      if (area !== "main") updatePanel(area, { open: true });
-    });
+    reveal(id, area);
     return query;
   };
 
@@ -247,6 +254,15 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
     openFile: (path) => show(toFileViewId(path)),
     addQuery,
     openQuery,
+    showSearchResults: () => {
+      const area = places[SEARCH_RESULTS_VIEW]?.area;
+      if (area) reveal(SEARCH_RESULTS_VIEW, area);
+      else add(SEARCH_RESULTS_VIEW, "main");
+    },
+    showIcon: (id) => {
+      const area = icons.find((icon) => icon.id === id)?.area;
+      if (area) reveal(id, area);
+    },
     rename: (id, name) => {
       const place = places[id];
       if (!place) return;

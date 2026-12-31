@@ -9,6 +9,7 @@ import { passFocus } from "./focus.ts";
 import { renderMarkdown } from "./markdown.ts";
 import { readImage, type TextDocumentName } from "./open-files.ts";
 import { toParent } from "./paths.ts";
+import { rememberScroll } from "./scroll.ts";
 import "./MarkdownPreview.css";
 
 interface MarkdownPreviewProps {
@@ -47,6 +48,11 @@ export function MarkdownPreview({ name, model, title }: MarkdownPreviewProps) {
     const listener = model.onDidChangeContent(render);
     return () => listener.dispose();
   }, [name, session, model]);
+
+  // After there is something to scroll.
+  useEffect(() => {
+    if (ref.current) return rememberScroll(ref.current, name);
+  }, [name]);
 
   useEffect(() => {
     const element = ref.current;

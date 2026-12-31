@@ -2,8 +2,12 @@ import { useSyncExternalStore } from "react";
 
 /** States by a key, which stay when what shows them is gone for a while. */
 export class SharedStates<Key, State> {
-  #states: ReadonlyMap<Key, State> = new Map();
+  #states: ReadonlyMap<Key, State>;
   readonly #listeners = new Set<() => void>();
+
+  constructor(states: Iterable<readonly [Key, State]> = []) {
+    this.#states = new Map(states);
+  }
 
   /** This is another map after every change. */
   getAll = () => this.#states;

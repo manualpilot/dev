@@ -68,6 +68,64 @@ test("a Markdown file switches between its text and a preview", async ({
   await expect(workbench.viewInput(MAIN, "others.md")).toBeAttached();
 });
 
+test("a preview stays after a reload, and is scrolled to where it was", async ({
+  page,
+  repository,
+  workbench,
+}) => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="2000"/>';
+  const lines = Array.from({ length: 100 }, (_, index) => `Line ${index + 1}\n`);
+  writeFileSync(join(repository, "tall.svg"), svg);
+  // It is only this long once it has the images.
+  writeFileSync(join(repository, "notes.md"), `![one](tall.svg)\n\n${lines.join("\n")}\n![two](tall.svg)\n`);
+  writeFileSync(join(repository, "app.ts"), "const a = 1;");
+  await workbench.open();
+  await openFile(page, "notes.md");
+  const { previewButton } = workbench.textBar(MAIN);
+  const input = workbench.viewInput(MAIN, "notes.md");
+  const editorText = workbench.viewContent(MAIN, "notes.md").locator(".view-lines");
+  await input.focus();
+  await input.press("Control+End");
+  await expect(editorText).toContainText("Line 100");
+
+  await previewButton.click();
+  const shown = preview(workbench, "notes.md");
+  const readTop = () => shown.evaluate(({ scrollTop }) => scrollTop);
+  const scrollFromEnd = async (distance: number) => {
+    await expect.poll(() => shown.evaluate(({ scrollHeight }) => scrollHeight)).toBeGreaterThan(6000);
+    return shown.evaluate(async (element, distance) => {
+      // The page only knows of it with the next frame.
+      const scrolled = new Promise((resolve) => element.addEventListener("scroll", resolve, { once: true }));
+      element.scrollTop = element.scrollHeight - element.clientHeight - distance;
+      await scrolled;
+      return element.scrollTop;
+    }, distance);
+  };
+  const top = await scrollFromEnd(100);
+  await page.reload();
+  await expect(previewButton).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(readTop).toBe(top);
+  // Nobody scrolled since then.
+  await page.reload();
+  await expect.poll(readTop).toBe(top);
+
+  await openFile(page, "app.ts");
+  await expect(shown).toHaveCount(0);
+  await openFile(page, "notes.md");
+  await expect.poll(readTop).toBe(top);
+  const nextTop = await scrollFromEnd(2500);
+  expect(nextTop).toBeLessThan(top);
+
+  // The editor has a place of its own.
+  await previewButton.click();
+  await expect(editorText).toContainText("Line 100");
+  await page.reload();
+  await expect(previewButton).toHaveAttribute("aria-pressed", "false");
+  await expect(editorText).toContainText("Line 100");
+  await previewButton.click();
+  await expect.poll(readTop).toBe(nextTop);
+});
+
 test("a preview does not run or restyle anything, and links leave the app alone", async ({
   page,
   repository,

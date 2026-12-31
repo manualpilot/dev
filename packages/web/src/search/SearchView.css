@@ -1,0 +1,35 @@
+.search-advanced {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+}
+
+.search-advanced svg {
+  transition: transform 100ms ease;
+}
+
+.search-advanced[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.search-excluded {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.search-excluded li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+/* The button stays in view, whatever the pattern is. */
+.search-excluded li > :first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

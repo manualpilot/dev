@@ -34,12 +34,12 @@ test("other browsers show changes to the icons and the side panels right away", 
 }) => {
   await workbench.dragIcon(["left", 0], ["right", 0], { x: 0, y: 200 });
   await page.mouse.up();
-  await expect.poll(() => names(other.workbench, "left")).toEqual([]);
+  await expect.poll(() => names(other.workbench, "left")).toEqual(["Search"]);
   await expect
     .poll(() => names(other.workbench, "right"))
     .toEqual(["Data Sources", "Port Forwarding", "Worktree"]);
   await expect(other.workbench.panel("Right panel")).toContainText("Worktree");
-  await expect(other.workbench.panel("Left panel")).toHaveCount(0);
+  await expect(other.workbench.panel("Left panel")).toContainText("Search");
 
   await other.workbench.icon("Right panel").click();
   await expect(workbench.panel("Right panel")).toContainText("Port Forwarding");
@@ -87,7 +87,7 @@ test("changes that two browsers make at the same time both stay", async ({ page,
   await other.workbench.dragIcon(["right", 0], ["left", 0]);
   await Promise.all([page.mouse.up(), other.page.mouse.up()]);
   for (const viewer of [workbench, other.workbench]) {
-    await expect.poll(() => names(viewer, "left")).toEqual(["Data Sources"]);
+    await expect.poll(() => names(viewer, "left")).toEqual(["Data Sources", "Search"]);
     await expect.poll(() => names(viewer, "right")).toEqual(["Worktree", "Port Forwarding"]);
   }
 });
@@ -157,9 +157,9 @@ test("the layout is not in the browser", async ({ page, workbench }) => {
   await workbench.icon("Left panel").click();
   await workbench.drag("Right panel", -40);
   await workbench.bringOtherIcon("Right panel");
-  // Only which session it shows.
+  // Only which session it shows, and where its files are scrolled to.
   const keys = await page.evaluate(() =>
-    [localStorage, sessionStorage].map((storage) => Object.keys(storage)),
+    [localStorage, sessionStorage].map((storage) => Object.keys(storage).sort()),
   );
-  expect(keys).toEqual([["mp-dev:session:e2e"], ["mp-dev:session:e2e"]]);
+  expect(keys).toEqual([["mp-dev:session:e2e"], ["mp-dev:session:e2e", "mp-dev:views"]]);
 });

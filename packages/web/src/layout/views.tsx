@@ -3,7 +3,9 @@ import {
   IconDatabase,
   IconDatabaseSearch,
   IconFile,
+  IconListSearch,
   IconListTree,
+  IconSearch,
   IconShieldLock,
   IconTerminal2,
   IconWorldShare,
@@ -19,7 +21,11 @@ import { isBufferId, toFilePath } from "../files/file-views.ts";
 import { ForwardsView } from "../forwards/ForwardsView.tsx";
 import { SandboxView } from "../sandbox/SandboxView.tsx";
 import { SANDBOX_VIEW } from "../sandbox/status.ts";
+import { SearchResultsView } from "../search/SearchResultsView.tsx";
+import { SearchView } from "../search/SearchView.tsx";
+import { SEARCH_RESULTS_VIEW } from "../search/searches.ts";
 import { TerminalView } from "../terminal/TerminalView.tsx";
+import { WORKTREE_VIEW } from "../worktree/reveal.ts";
 import { WorktreeView } from "../worktree/WorktreeView.tsx";
 
 /** Something the main section or a panel can show. */
@@ -29,7 +35,7 @@ export interface View {
   /** Stands for it in the bar of a side panel. */
   icon: Icon;
   /** What a tab is for. Undefined for the views that the side panels have at first, which are never a tab. */
-  kind?: "File" | "Buffer" | "Terminal" | "Query";
+  kind?: "File" | "Buffer" | "Terminal" | "Query" | "Search";
   content: ReactNode;
   /** Goes next to the title in a side panel. */
   action?: ReactNode;
@@ -68,6 +74,11 @@ export function findTabView(id: string, name?: string, language?: string): View 
     const content = <QueryView id={id} title={title} />;
     return { id, title, icon: IconDatabaseSearch, kind: "Query", content };
   }
+  if (id === SEARCH_RESULTS_VIEW) {
+    const title = name ?? "Search Results";
+    const content = <SearchResultsView title={title} />;
+    return { id, title, icon: IconListSearch, kind: "Search", content };
+  }
   const number = Number(/^terminal-([1-9]\d*)$/.exec(id)?.[1]);
   if (!number) return;
   const title = name ?? "Terminal";
@@ -87,7 +98,10 @@ export function nextTerminalId(openIds: readonly string[]) {
  * icon can move to the other side, so no two views have the same id.
  */
 export const SIDE_VIEWS: Record<Side, readonly View[]> = {
-  left: [{ id: "worktree", title: "Worktree", content: <WorktreeView />, icon: IconListTree }],
+  left: [
+    { id: WORKTREE_VIEW, title: "Worktree", content: <WorktreeView />, icon: IconListTree },
+    { id: "search", title: "Search", content: <SearchView />, icon: IconSearch },
+  ],
   right: [
     {
       id: "data-sources",

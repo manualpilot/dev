@@ -149,7 +149,7 @@ test("the data sources are on the right, above the forwarded ports, and can go t
   page,
   workbench,
 }) => {
-  expect(await workbench.iconNames("left")).toEqual(["Worktree"]);
+  expect(await workbench.iconNames("left")).toEqual(["Worktree", "Search"]);
   expect(await workbench.iconNames("right")).toEqual(["Data Sources", "Port Forwarding"]);
   // It is what the panel has at first, also if it opens in another way.
   await workbench.handle("Right panel").press("Enter");
@@ -160,7 +160,7 @@ test("the data sources are on the right, above the forwarded ports, and can go t
 
   await workbench.dragIcon(["right", 0], ["left", 0]);
   await page.mouse.up();
-  await expect.poll(() => workbench.iconNames("left")).toEqual(["Data Sources", "Worktree"]);
+  await expect.poll(() => workbench.iconNames("left")).toEqual(["Data Sources", "Worktree", "Search"]);
   const panel = workbench.panel("Left panel");
   await expect(panel.getByRole("button", { name: "Add data source" })).toBeVisible();
   await expect(panel.getByRole("tree", { name: "Data sources" })).toBeVisible();
@@ -439,7 +439,7 @@ test("a query stays where its tab is when a table shows its rows there, and a cl
   await databases.pickFromMenu("app.db", "New Query");
   await workbench.dragTabToIcon([MAIN, 0], ["left", 0]);
   await page.mouse.up();
-  await expect.poll(() => workbench.iconNames("left")).toEqual(["app.db 2 (Query)", "Worktree"]);
+  await expect.poll(() => workbench.iconNames("left")).toEqual(["app.db 2 (Query)", "Worktree", "Search"]);
   await expect(workbench.icons("left").first().locator("svg")).toHaveClass(/icon-database-search/);
   await expect(workbench.icons("right").first().locator("svg")).toHaveClass(/icon-database(?!-)/);
   const panel = workbench.panel("Left panel");

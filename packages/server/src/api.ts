@@ -18,6 +18,7 @@ import { collectLicenses } from "./licenses.ts" with { type: "macro" };
 import { createPreferencesApi, openPreferences } from "./preferences.ts";
 import { createSandboxesApi, createSandboxSettingsApi } from "./sandbox/api.ts";
 import { openSandboxes } from "./sandbox/sandboxes.ts";
+import { createSearchApi, openSearch } from "./search/search.ts";
 import { createSessionsApi, querySessions } from "./sessions.ts";
 import { createTerminalsApi, openTerminals } from "./terminals.ts";
 import { createUpdatesApi, openUpdates } from "./updates.ts";
@@ -46,6 +47,7 @@ export function createApi(
 ) {
   const dataSources = openDataSources(db, sandboxes);
   const languages = openFileLanguages(db);
+  const search = openSearch(db, sandboxes);
   const { documents, files, buffers, queries, findLosses } = openDocuments(
     db,
     forwards,
@@ -73,6 +75,7 @@ export function createApi(
       .onStop(terminals.closeAll)
       .onStop(async () => void (await forwards.stop()))
       .onStop(dataSources.stop)
+      .onStop(search.stop)
       .onStop(clones.stop)
       .onStop(sandboxes.stopAll)
       .get("/health", () => ({ status: "ok" as const }))
@@ -90,6 +93,7 @@ export function createApi(
       .use(createSandboxesApi(sandboxServices))
       .use(createDocumentsApi(documents))
       .use(createFilesApi(files))
+      .use(createSearchApi(search))
       .use(createFileLanguagesApi(languages))
       .use(createBuffersApi(buffers))
       .use(createQueriesApi(queries))

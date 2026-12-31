@@ -21,6 +21,8 @@
     "./open-directories": "./src/open-directories.ts",
     "./preferences": "./src/preferences.ts",
     "./sandboxes": "./src/sandbox/sandboxes.ts",
+    "./search": "./src/search/types.ts",
+    "./search-pattern": "./src/search/pattern.ts",
     "./sessions": "./src/sessions.ts",
     "./shared-file": "./src/shared-file.ts",
     "./sql-tokens": "./src/databases/sql-tokens.ts",

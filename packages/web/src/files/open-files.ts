@@ -7,7 +7,7 @@ import type {
 } from "@manualpilot/mp-dev-server/documents";
 import { FILE_TEXT, FILLED_IN } from "@manualpilot/mp-dev-server/file-text";
 import type { FileMessage, FileStatus } from "@manualpilot/mp-dev-server/shared-file";
-import type { editor } from "modern-monaco/editor-core";
+import type { editor, IRange } from "modern-monaco/editor-core";
 import { Doc } from "yjs";
 import { api } from "../api.ts";
 import { connect } from "../useSharedDocument.ts";
@@ -16,8 +16,7 @@ import { shareCursors } from "./collaborators.ts";
 import { PLAIN_TEXT } from "./languages.ts";
 import { markLineChanges } from "./line-changes.ts";
 import type { Monaco } from "./monaco.ts";
-import { keepPreviews, movePreview } from "./previews.ts";
-import { keepZooms } from "./zooms.ts";
+import { getViewState, keepViewStates, moveViewState, updateViewState } from "./view-states.ts";
 
 /** What shows for a file: its text in the editor, or why there is none. */
 export type FileState =
@@ -31,8 +30,8 @@ const files = new Map<TextDocumentName, OpenFile>();
 let modelCount = 0;
 
 /**
- * Finds a file, buffer or query that has shown before, with what can be undone and where it was scrolled to. A new one is
- * plain text until it gets another language.
+ * Finds a file, buffer or query that has shown before, with what can be undone. A new one is plain text until it gets
+ * another language.
  */
 export function findFile(monaco: Monaco, name: TextDocumentName) {
   const file = files.get(name) ?? new OpenFile(monaco, name);
@@ -42,8 +41,7 @@ export function findFile(monaco: Monaco, name: TextDocumentName) {
 
 /** Forgets the files, buffers and queries of a session other than these, as their tabs are closed. */
 export function keepFiles(session: SessionDocumentName, names: readonly TextDocumentName[]) {
-  keepPreviews(session, names);
-  keepZooms(session, names);
+  keepViewStates(session, names);
   for (const [name, file] of files) {
     const isInSession = name.startsWith(`${session}/`) || name.startsWith(`${session}:`);
     if (!isInSession || names.includes(name)) continue;
@@ -91,7 +89,7 @@ function relocate(file: OpenFile, name: TextDocumentName, to: FileDocumentName) 
   files.get(to)?.forget();
   files.set(to, file);
   file.move(to);
-  movePreview(name, to);
+  moveViewState(name, to);
 }
 
 /** The files that have shown in this window, from a place that is that of a file or a directory. */
@@ -157,11 +155,11 @@ export class OpenFile {
   #model: editor.ITextModel | undefined;
   #lineMarks: ReturnType<typeof markLineChanges> | undefined;
   #editor: editor.ICodeEditor | undefined;
-  /** Where the editor was the last time that it showed the file. */
-  #viewState: editor.ICodeEditorViewState | null = null;
   #onChange: ((state: FileState) => void) | undefined;
   /** What the whole text is going to be, once it is there. */
   #replacement: string | undefined;
+  /** What the editor is going to select, once it is there. */
+  #selection: IRange | undefined;
   #isForgotten = false;
 
   constructor(monaco: Monaco, name: TextDocumentName) {
@@ -200,6 +198,12 @@ export class OpenFile {
     this.#replace();
   }
 
+  /** Selects a part of the text, and scrolls to it. If it does not show yet, that waits for it. */
+  select(range: IRange) {
+    this.#selection = range;
+    this.#select();
+  }
+
   /** Has the server save the text right away. That does nothing for a buffer or a query. */
   save() {
     this.#provider?.sendStateless("save");
@@ -230,17 +234,28 @@ export class OpenFile {
   /** Makes an editor the one that shows this file. Returns a function to call before that one is gone. */
   attach(editor: editor.ICodeEditor) {
     this.#editor = editor;
-    editor.restoreViewState(this.#viewState);
+    editor.restoreViewState(getViewState(this.#name).editor ?? null);
+    this.#select();
     const awareness = this.#provider?.awareness;
     const stopSharing =
       awareness && shareCursors(this.#monaco, editor, this.#doc.getText(FILE_TEXT), awareness);
     const blurListener = editor.onDidBlurEditorWidget(() => this.save());
+    // The last thing that the page gets to know before it is gone, as with a reload.
+    const handleVisibility = () => this.#rememberView();
+    document.addEventListener("visibilitychange", handleVisibility);
     return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
       blurListener.dispose();
       stopSharing?.();
-      this.#viewState = editor.saveViewState();
+      this.#rememberView();
       this.#editor = undefined;
     };
+  }
+
+  /** Keeps where the editor is, for the next time that it shows the file. */
+  #rememberView() {
+    const viewState = this.#editor?.saveViewState();
+    if (viewState) updateViewState(this.#name, { editor: viewState });
   }
 
   #connect() {
@@ -262,6 +277,7 @@ export class OpenFile {
       onSynced: () => {
         this.#model ??= this.#createModel();
         this.#replace();
+        this.#select();
         this.#update();
       },
       onUnsyncedChanges: () => this.#finish(),
@@ -288,6 +304,15 @@ export class OpenFile {
     if (text !== model.getValue()) model.applyEdits([{ range: model.getFullModelRange(), text }]);
   }
 
+  /** Until the text is the one that the server has, the place can be another one. */
+  #select() {
+    const [editor, range] = [this.#editor, this.#selection];
+    if (!range || !editor || !this.#provider?.isSynced) return;
+    this.#selection = undefined;
+    editor.setSelection(range);
+    editor.revealRangeInCenter(range);
+  }
+
   /** Leaves the server once the file does not show, and the server has all changes. */
   #finish() {
     if (this.#onChange || this.#provider?.hasUnsyncedChanges) return;
@@ -303,6 +328,8 @@ export class OpenFile {
     const isKnown = this.#status !== undefined;
     this.#provider?.destroy();
     this.#provider = undefined;
+    // Without its text, the editor does not know that anymore.
+    this.#rememberView();
     this.#model?.dispose();
     this.#model = undefined;
     this.#doc.destroy();

@@ -2,12 +2,13 @@ import { Button, Splitter, Text } from "@mantine/core";
 import type { QueryId } from "@manualpilot/mp-dev-server/documents";
 import { IconPlayerPlayFilled, IconPlayerStopFilled } from "@tabler/icons-react";
 import type { editor } from "modern-monaco/editor-core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { TextView } from "../files/FileView.tsx";
 import { PLAIN_TEXT } from "../files/languages.ts";
 import type { Monaco } from "../files/monaco.ts";
 import { splitterProps } from "../layout/splitter.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
+import { useDelay } from "../useDelay.ts";
 import { setUpDialects } from "./language.ts";
 import { QueryResults } from "./QueryResults.tsx";
 import { runQuery, stopQuery, useQuery } from "./queries.ts";
@@ -120,15 +121,4 @@ export function QueryView({ id, title }: { id: QueryId; title: string }) {
       </Splitter.Pane>
     </Splitter>
   );
-}
-
-/** Whether something has been there for this long, in milliseconds, without another taking its place. */
-function useDelay(value: object | undefined, delay: number) {
-  const [waited, setWaited] = useState<object>();
-  useEffect(() => {
-    if (!value) return;
-    const timer = setTimeout(() => setWaited(value), delay);
-    return () => clearTimeout(timer);
-  }, [value, delay]);
-  return value !== undefined && waited === value;
 }

@@ -657,6 +657,22 @@ describeSandboxes("a workspace with a sandbox", () => {
     expect(result).toMatchObject({ error: `unable to open database: ${outside}` });
   });
 
+  test("a search only gets to the files of the clone, also with a link out of it", async () => {
+    const clone = await open();
+    symlinkSync(join(root, "outside"), join(clone, "link"));
+    symlinkSync(join(root, "outside/secret"), join(clone, "secret"));
+    writeFileSync(join(clone, "b.txt"), "outside\n");
+    const { data } = await api.search.post({
+      session: "session-1",
+      ...{ pattern: "outside|secret", isRegex: true, isCaseSensitive: false },
+      ...{ excluded: [], includesIgnored: false },
+    });
+    expect(data?.files.map(({ path, lines }) => [path, lines.length])).toEqual([
+      ["b.txt", 1],
+      ["secret", 0],
+    ]);
+  });
+
   test("without the sandbox, the sessions make way for one with a worktree, and the other way around", async () => {
     const clone = await open();
     const sandbox = api.workspaces({ name: "one" }).sandbox;

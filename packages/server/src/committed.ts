@@ -1,7 +1,7 @@
 import { basename, dirname } from "node:path";
 import { findCommitted, readCommitted } from "./git.ts";
 import type { Run } from "./run.ts";
-import { decode, isText, MAX_SIZE } from "./shared-file.ts";
+import { decode, isText, MAX_SIZE } from "./text-format.ts";
 
 /** In milliseconds. This is how long it can take until another last commit shows. */
 const INTERVAL = 1000;

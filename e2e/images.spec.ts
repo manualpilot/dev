@@ -313,3 +313,36 @@ test("an SVG shows as an image at first, and has its text", async ({
   await expect(workbench.viewInput(MAIN, "icon.svg")).toBeAttached();
   await expect(workbench.viewContent(MAIN, "icon.svg").locator(".view-lines")).toHaveText(/^svg/);
 });
+
+test("a reload keeps how an SVG shows", async ({ page, repository, workbench }) => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1500"/>';
+  writeFileSync(join(repository, "a.svg"), svg);
+  writeFileSync(join(repository, "b.svg"), svg);
+  await workbench.open();
+  await openFile(page, "a.svg");
+  const { view, image, scaleButton, previewButton } = findImage(workbench, "a.svg");
+  await expect(image).toBeVisible();
+  await scaleButton.click();
+  await expect(scaleButton).toHaveText("100%");
+  await view.evaluate(async (element) => {
+    // The page only knows of it with the next frame.
+    const scrolled = new Promise((resolve) => element.addEventListener("scroll", resolve, { once: true }));
+    element.scrollTo({ left: 70, top: 130, behavior: "instant" });
+    await scrolled;
+  });
+  await page.reload();
+  await expect(scaleButton).toHaveText("100%");
+  await expect.poll(() => readScroll(view)).toMatchObject({ left: 70, top: 130 });
+
+  await openFile(page, "b.svg");
+  await expect(findImage(workbench, "b.svg").image).toBeVisible();
+  await expect(scaleButton).not.toHaveText("100%");
+  await openFile(page, "a.svg");
+  await expect.poll(() => readScroll(view)).toMatchObject({ left: 70, top: 130 });
+
+  await previewButton.click();
+  await expect(workbench.viewInput(MAIN, "a.svg")).toBeAttached();
+  await page.reload();
+  await expect(workbench.viewInput(MAIN, "a.svg")).toBeAttached();
+  await expect(previewButton).toHaveAttribute("aria-pressed", "false");
+});

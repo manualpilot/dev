@@ -547,6 +547,52 @@ test("a file is scrolled to where it was when its tab shows again", async ({ pag
   await expect(text(page, "long.txt")).toContainText("line 300");
 });
 
+test("a reload keeps where files are scrolled to, until their tab is closed", async ({ page, workbench }) => {
+  const tabs = workbench.tabs("Main section");
+  const firstLine = (name: string) =>
+    text(page, name).evaluate((lines) => {
+      const { top } = lines.closest(".monaco-editor")?.getBoundingClientRect() ?? { top: 0 };
+      const places = [...lines.children].map((line) => ({
+        text: line.textContent,
+        top: line.getBoundingClientRect().top - top,
+      }));
+      return places.filter((line) => line.top >= 0).sort((a, b) => a.top - b.top)[0];
+    });
+  const scroll = async (name: string, distance: number) => {
+    await expect(text(page, name)).toContainText("line 1");
+    const before = await firstLine(name);
+    await text(page, name).hover();
+    await page.mouse.wheel(0, distance);
+    await expect.poll(() => firstLine(name)).not.toEqual(before);
+    // It can move over more than one frame.
+    await page.waitForTimeout(300);
+    return firstLine(name);
+  };
+  await row(page, "long.txt").click();
+  const place = await scroll("long.txt", 1505);
+  await page.reload();
+  await expect.poll(() => firstLine("long.txt")).toEqual(place);
+
+  // Also while another file shows.
+  await row(page, "README.md").click();
+  await expect(text(page, "README.md")).toHaveText("Read me");
+  await page.reload();
+  await expect(text(page, "README.md")).toHaveText("Read me");
+  await tabs.nth(0).click();
+  await expect.poll(() => firstLine("long.txt")).toEqual(place);
+
+  // And with another name.
+  await workbench.renameTab("Main section", 0, "longer.txt");
+  await expect.poll(() => firstLine("longer.txt")).toEqual(place);
+  await page.reload();
+  await expect.poll(() => firstLine("longer.txt")).toEqual(place);
+
+  await (await workbench.openTabMenu("Main section", 0)).close.click();
+  await expect(tabs).toHaveText(["README.md"]);
+  await row(page, "longer.txt").click();
+  await expect(text(page, "longer.txt")).toContainText("line 1line 2");
+});
+
 test("the tooltip of a button at the edge of the editor does not cover the button", async ({ page }) => {
   await row(page, "README.md").click();
   await text(page, "README.md").click();

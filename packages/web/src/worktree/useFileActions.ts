@@ -3,12 +3,12 @@ import type { Files } from "@manualpilot/mp-dev-server/files";
 import { OPEN_DIRECTORIES } from "@manualpilot/mp-dev-server/open-directories";
 import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { addSqlite, mayBeSqlite } from "../databases/data-source-actions.ts";
 import { copyFile, deleteFile, moveFile } from "../files/open-files.ts";
 import { canMoveInto, isInPlace, movePath, putInto, toDirectory, toParent } from "../files/paths.ts";
 import { useTabAreas } from "../layout/useTabAreas.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { moveNode, removeNode } from "./file-nodes.ts";
+import { useOpenFile } from "./useOpenFile.ts";
 
 /** What was cut or copied. */
 interface Clipboard {
@@ -57,14 +57,6 @@ export function useFileActions() {
   };
   /** The server does not take the / at the end of a directory. */
   const toDocumentName = (path: string) => `${session}/${path.replace(/\/$/, "")}` as const;
-
-  /** Shows a file in the main section, or a query for a database, which is added to the data sources for that. */
-  const open = async (path: string) => {
-    const source = mayBeSqlite(path) ? await addSqlite(session, path) : undefined;
-    // Something else can have such a name too.
-    if (typeof source === "object") latest.current.tabs.openQuery(source.id);
-    else latest.current.tabs.openFile(path);
-  };
 
   /** Gives a file or directory another path. */
   const move = async (from: string, to: string) => {
@@ -133,7 +125,7 @@ export function useFileActions() {
   return {
     /** Undefined until the server has sent the files, and null if it cannot read them. */
     files: changed && changed.from === files ? changed.files : files,
-    open,
+    open: useOpenFile(),
     move,
     moveInto,
     remove,

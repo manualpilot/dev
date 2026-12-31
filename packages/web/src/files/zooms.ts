@@ -1,9 +1,8 @@
-import type { SessionDocumentName } from "@manualpilot/mp-dev-server/documents";
-import { SharedStates, useSharedStates } from "../databases/shared-states.ts";
 import type { TextDocumentName } from "./open-files.ts";
+import { updateViewState, useViewState } from "./view-states.ts";
 
 /** How large an image shows. */
-interface Zoom {
+export interface Zoom {
   /** This is 1 for the size that it has itself. */
   scale: number;
   /** Whether the scale goes along with the size of the view, so that all of the image shows. */
@@ -17,23 +16,13 @@ const [MIN_SCALE, MAX_SCALE] = [0.05, 32];
 /** In pixels, on each side of an image that fits. */
 const MARGIN = 16;
 
-/** The images that have shown in this window, also while their tab shows something else. */
-const zooms = new SharedStates<TextDocumentName, Zoom>();
-
 /** It is undefined until the image shows. */
 export function useZoom(name: TextDocumentName) {
-  return useSharedStates(zooms).get(name);
+  return useViewState(name, "zoom");
 }
 
 export function setZoom(name: TextDocumentName, zoom: Zoom) {
-  zooms.set(name, zoom);
-}
-
-/** Forgets the images of a session other than these, as their tabs are closed. */
-export function keepZooms(session: SessionDocumentName, names: readonly TextDocumentName[]) {
-  for (const name of zooms.getAll().keys()) {
-    if (name.startsWith(`${session}/`) && !names.includes(name)) zooms.set(name, undefined);
-  }
+  updateViewState(name, { zoom });
 }
 
 /** The scale at which all of an image shows, without making it larger than it is. */
