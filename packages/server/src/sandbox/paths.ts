@@ -282,8 +282,9 @@ function isDirectory(path: string) {
   return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
 }
 
+/** For a normalized path, which has one slash at its end at most. */
 function trimSlash(path: string) {
-  return path.length > 1 ? path.replace(/\/+$/, "") : path;
+  return path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
 }
 
 /** The links that make what is in the real home directory show up in that of the sandbox: from there, to the target. */

@@ -49,6 +49,17 @@ test.each(["", "localhost", "mysql://localhost/app", "postgres://a,b/app", "post
   },
 );
 
+test.each([
+  ["brackets", "@[".repeat(50_000)],
+  ["parameters and a line break", `${"@?a".repeat(50_000)}\nx`],
+])("a long URL with many %s does not take long to read", (_, rest) => {
+  const start = performance.now();
+  try {
+    parseConnectionUrl(`postgres://:${rest}`);
+  } catch {}
+  expect(performance.now() - start).toBeLessThan(500);
+});
+
 test("a parameter that is about the safety of the connection cannot be wrong", () => {
   expect(() => parseConnectionUrl("postgres://localhost/app?sslmode=on")).toThrow(
     "The sslmode cannot be 'on'",

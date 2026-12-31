@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  TEST_POSTGRES_URL: postgres://postgres:test@127.0.0.1:5432/postgres
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -22,15 +25,35 @@ jobs:
   unit:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services: &services
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fish zsh
       - run: bun install --frozen-lockfile
-      - run: bun run test
+      - run: bun run test --reporter=junit --reporter-outfile=test-results/junit.xml
+      # A test that is skipped here would not run anywhere.
+      - &no-skips
+        name: Check that no test was skipped
+        run: |
+          if ! grep -m 1 '<testsuites ' test-results/junit.xml | grep -q ' skipped="0"'; then
+            echo "::error::Some tests were skipped, see the log of the tests"
+            exit 1
+          fi
 
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services: *services
     strategy:
       fail-fast: false
       matrix:
@@ -41,6 +64,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
       - run: bun run e2e --shard=${{ matrix.shard }}/4
+      - *no-skips
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

@@ -30,7 +30,7 @@ export interface PostgresOptions {
 
 /** A password can have any character in it, also those that should be written in another way. */
 const CONNECTION_URL =
-  /^postgres(?:ql)?:\/\/(?:(?<user>[^:@/?]*)(?::(?<password>.*?))?@)?(?<host>\[[^\]]*\]|[^:@/?,]*)(?::(?<port>\d{1,5}))?(?:\/(?<database>[^@/?]*))?(?:\?(?<parameters>.*))?$/i;
+  /^postgres(?:ql)?:\/\/(?:(?<user>[^:@/?]*)(?::(?<password>.*?))?@)?(?<host>\[[^\]@]*\]|[^:@/?,]*)(?::(?<port>\d{1,5}))?(?:\/(?<database>[^@/?]*))?(?:\?(?<parameters>.*))?$/is;
 
 /** The databases on a Postgres server. Each request has a process of its own, as it says there. */
 export const postgres: Driver<PostgresOptions> = {
