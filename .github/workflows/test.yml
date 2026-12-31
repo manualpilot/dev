@@ -39,6 +39,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fish zsh
+      # Anyone can write to /usr/share on the runner, and zsh would ask whether to use the completions from there.
+      - run: echo skip_global_compinit=1 | sudo tee -a /etc/zsh/zshenv
       - run: bun install --frozen-lockfile
       - run: bun run test --reporter=junit --reporter-outfile=test-results/junit.xml
       # A test that is skipped here would not run anywhere.

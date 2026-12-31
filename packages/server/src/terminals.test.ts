@@ -14,7 +14,7 @@ import { openTerminals, type TerminalEvent, type TerminalName, type TerminalRequ
 import { createOpenApp } from "./test-app.ts";
 import { createTemporaryDirectory, initRepository } from "./test-repository.ts";
 
-const { SHELL, HOME } = process.env;
+const { SHELL, HOME, XDG_CONFIG_HOME } = process.env;
 
 let root: string;
 let worktree: string;
@@ -28,6 +28,8 @@ beforeEach(() => {
   mkdirSync(join(root, "home"));
   writeFileSync(join(root, "home/.bash_profile"), "PS1='$ '; export FROM_PROFILE=yes\n");
   Object.assign(process.env, { SHELL: "/bin/bash", HOME: join(root, "home") });
+  // Fish would look for its files there, and not in the home directory.
+  delete process.env.XDG_CONFIG_HOME;
   db = openDatabase(":memory:");
   db.query(
     "INSERT INTO workspaces (id, name, directory, last_opened_at, sandbox) VALUES (1, 'one', $directory, 0, 0)",
@@ -44,6 +46,7 @@ afterEach(async () => {
   for (const socket of sockets) socket.close();
   await app.stop(true);
   Object.assign(process.env, { SHELL, HOME });
+  if (XDG_CONFIG_HOME !== undefined) process.env.XDG_CONFIG_HOME = XDG_CONFIG_HOME;
   rmSync(root, { recursive: true });
 });
 
