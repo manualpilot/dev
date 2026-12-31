@@ -56,10 +56,19 @@ export type QueryAnswer = QueryResult & { isSchemaChanged: boolean };
  * What a process that uses a database for the server answers, as JSON in its output. It is null if the request was only to
  * find out whether there is a database.
  */
-export type DatabaseResponse = { answer: DatabaseSchema | QueryAnswer | null } | { error: string };
+export type DatabaseResponse =
+  { answer: DatabaseSchema | QueryAnswer | null } | { error: string; isUnavailable?: boolean };
 
 /** What went wrong with a database, in words that are for the user. */
-export class DatabaseError extends Error {}
+export class DatabaseError extends Error {
+  constructor(
+    message: string,
+    /** Whether it could not be reached, which says nothing about what is in it. */
+    readonly isUnavailable = false,
+  ) {
+    super(message);
+  }
+}
 
 /** The session that a database is opened for. */
 export interface DatabasePlace {

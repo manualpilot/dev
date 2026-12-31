@@ -172,6 +172,7 @@ export function DataSourcesView() {
           <SourceLabel
             source={source}
             isLoading={expanded && content.isLoading}
+            problem={content.problem}
             renaming={id === renamedId}
             onRename={(name) => renameDataSource(id, name)}
             onStopRenaming={() => stopRenaming(id)}

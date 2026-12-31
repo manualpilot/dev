@@ -33,6 +33,14 @@ test("a data source that cannot be read has the reason in it", () => {
   expect(children?.some(({ value }) => canOpen(value))).toBe(false);
 });
 
+test("a data source that cannot be reached keeps what was in it, and has the reason itself", () => {
+  const schema = { objects: [{ type: "group", name: "Tables" }], functions: [], settings: [] } as const;
+  const { children, nodeProps } = toSourceNode(SOURCE, { schema, error: "It is offline" });
+  expect(children?.map(({ label }) => label)).toEqual(["Tables"]);
+  expect(nodeProps?.content).toEqual({ source: SOURCE, isLoading: false, problem: "It is offline" });
+  expect(toSourceNode(SOURCE, { schema }).nodeProps?.content).toEqual({ source: SOURCE, isLoading: false });
+});
+
 test("what is in a schema has the name of that with it, unless it can go without", () => {
   const source = { ...SOURCE, kind: "postgres" } as const;
   const toSchema = (name: string, isDefault?: true): DatabaseObject => ({

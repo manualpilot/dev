@@ -56,6 +56,9 @@ const BINARY = 17;
 /** The error for what only works in a transaction. */
 const NO_TRANSACTION = "25P01";
 
+/** The errors of a server that stops, starts, or has too many connections already. */
+const UNAVAILABLE = ["57P01", "57P02", "57P03", "53300"];
+
 /**
  * Answers one request about a Postgres database. It is a process of its own as it can be in a sandbox, which can connect
  * to other places than the server, and as nobody knows how large the rows are.
@@ -116,7 +119,7 @@ export async function respond(request: PostgresRequest, signal: AbortSignal): Pr
     const [row] = await run(SCHEMA_QUERY);
     return { answer: toSchema(JSON.parse(String(row?.[0]))) };
   } catch (error) {
-    return { error: toMessage(error) };
+    return { error: toMessage(error), ...(isUnavailable(error) && { isUnavailable: true }) };
   } finally {
     await sql.close({ timeout: 0 });
   }
@@ -230,6 +233,12 @@ function toCell(value: Buffer | null, type?: number): Cell {
     return { binary: text.slice(2, 2 + MAX_BINARY * 2), size: (text.length - 2) / 2 };
   }
   return cutText(text);
+}
+
+/** Whether an error is that there is no connection, or not anymore. */
+function isUnavailable(error: unknown) {
+  if (!(error instanceof SQL.PostgresError)) return false;
+  return error.code.startsWith("ERR_POSTGRES_CONNECTION_") || UNAVAILABLE.includes(String(error.errno));
 }
 
 function toMessage(error: unknown) {

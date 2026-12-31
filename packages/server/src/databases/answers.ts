@@ -8,6 +8,6 @@ export async function readAnswer<Answer>({ stdout, exited }: RunningCommand, sig
   signal?.throwIfAborted();
   if (code !== 0) throw new DatabaseError("The query stopped before it was done");
   const response: DatabaseResponse = JSON.parse(output);
-  if ("error" in response) throw new DatabaseError(response.error);
+  if ("error" in response) throw new DatabaseError(response.error, response.isUnavailable);
   return response.answer as Answer;
 }

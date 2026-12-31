@@ -9,6 +9,32 @@ const describePostgres = hasPostgres ? describe : describe.skip;
 
 setDefaultTimeout(15_000);
 
+test.each([
+  ["57P03", "the database system is starting up", true],
+  ["53300", "sorry, too many clients already", true],
+  ["28P01", 'password authentication failed for user "ada"', false],
+])("with the error %s, a server says whether it can be reached", async (code, message, isUnavailable) => {
+  const fields = Buffer.from(`SFATAL\0VFATAL\0C${code}\0M${message}\0\0`);
+  const header = Buffer.from("E\0\0\0\0");
+  header.writeInt32BE(fields.length + 4, 1);
+  using server = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: { data: (socket) => void socket.end(Buffer.concat([header, fields])) },
+  });
+  const options = {
+    host: "127.0.0.1",
+    port: server.port,
+    user: "ada",
+    database: "app",
+    sslMode: "disable",
+  } as const;
+  expect(await respond({ kind: "schema", options }, new AbortController().signal)).toEqual({
+    error: message,
+    ...(isUnavailable && { isUnavailable }),
+  });
+});
+
 describePostgres("a Postgres database", () => {
   let database: Awaited<ReturnType<typeof createPostgres>>;
   let sql: SQL;
@@ -326,18 +352,20 @@ describePostgres("a Postgres database", () => {
     }
   });
 
-  test.each<[string, Partial<PostgresOptions>, RegExp]>([
-    ["another database", { database: "mp_dev_nope" }, /^database "mp_dev_nope" does not exist$/],
-    ["another port", { port: 1 }, /^Failed to connect to /],
+  test.each<[string, Partial<PostgresOptions>, RegExp, boolean]>([
+    ["another database", { database: "mp_dev_nope" }, /^database "mp_dev_nope" does not exist$/, false],
+    ["another port", { port: 1 }, /^Failed to connect to /, true],
     [
       "a setting that there is not",
       { settings: "-c nope=1" },
       /^unrecognized configuration parameter "nope"$/,
+      false,
     ],
-  ])("with %s, it says what is wrong", async (_, change, error) => {
+  ])("with %s, it says what is wrong", async (_, change, error, isUnavailable) => {
     const options = { ...database.options, ...change };
     expect(await respond({ kind: "check", options }, new AbortController().signal)).toEqual({
       error: expect.stringMatching(error),
+      ...(isUnavailable && { isUnavailable }),
     });
   });
 });

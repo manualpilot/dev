@@ -296,7 +296,8 @@ export function createDataSourcesApi(dataSources: ReturnType<typeof openDataSour
             const schema = sessionId && (await dataSources.readSchema(id, sessionId, request.signal));
             return schema || status(404, { error: "Not found" });
           } catch (error) {
-            return status(409, { error: toMessage(error) });
+            const isUnavailable = error instanceof DatabaseError && error.isUnavailable;
+            return status(409, { error: toMessage(error), ...(isUnavailable && { isUnavailable }) });
           }
         },
         { params, query: t.Object({ session }) },

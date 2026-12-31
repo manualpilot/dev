@@ -4,7 +4,8 @@ import type { DatabaseObject, DatabaseSchema } from "@manualpilot/mp-dev-server/
 
 /** What a node of the tree is about. */
 export type ObjectNode =
-  | { source: DataSource; isLoading: boolean }
+  /** The problem is why what is in it can be out of date. */
+  | { source: DataSource; isLoading: boolean; problem?: string }
   /** With the data source that it is in, and the schema if that has to be in its name. */
   | { source: DataSource; object: DatabaseObject; schema?: string }
   /** Why there is nothing in a data source. */
@@ -46,12 +47,18 @@ export function listOpenAtFirst(sources: readonly DataSource[]) {
 export function toSourceNode(source: DataSource, state?: { schema?: DatabaseSchema; error?: string }) {
   const value = toSourceValue(source.id);
   const { schema, error } = state ?? {};
-  const children =
-    error === undefined
-      ? schema?.objects.map((object) => toObjectNode(source, object, value))
-      : [toNode(`${value}/`, error, { error })];
+  const hasError = error !== undefined;
+  const children = schema
+    ? schema.objects.map((object) => toObjectNode(source, object, value))
+    : hasError
+      ? [toNode(`${value}/`, error, { error })]
+      : undefined;
   return {
-    ...toNode(value, source.name, { source, isLoading: !schema && error === undefined }),
+    ...toNode(value, source.name, {
+      source,
+      isLoading: !schema && !hasError,
+      ...(schema && hasError && { problem: error }),
+    }),
     hasChildren: true,
     children,
   };

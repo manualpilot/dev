@@ -267,6 +267,16 @@ test("a query that changes the schema tells every window, and another one does n
   await until(() => windows.every(({ sources }) => sources()?.[0]?.revision === 1));
 });
 
+test("a database that cannot be reached is not the same as one that is gone", async () => {
+  const options = JSON.stringify({ host: "127.0.0.1", port: 1, user: "ada", database: "app" });
+  db.run("INSERT INTO data_sources (workspace_id, kind, name, options) VALUES (1, 'postgres', 'app', ?)", [
+    options,
+  ]);
+  const { status, error } = await readSchema(1);
+  expect(status).toBe(409);
+  expect(error?.value).toEqual({ error: "Failed to connect to 127.0.0.1:1", isUnavailable: true });
+});
+
 test("a database that is gone says so, and one that the session does not have is not found", async () => {
   const { id } = await addApp();
   const file = join(worktree, "data", "app.db");

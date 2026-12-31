@@ -7,9 +7,9 @@ import type { SourceKey } from "./query-views.ts";
 import { SharedStates, useSharedStates } from "./shared-states.ts";
 
 interface SchemaState {
-  /** The last one that the server has sent. While it loads again, this is still the one before. */
+  /** The last one that the server has sent. This stays while it loads again, and if the database cannot be reached. */
   schema?: DatabaseSchema;
-  /** Why there is none. With neither of these, it loads for the first time. */
+  /** Why there is none, or no newer one. With neither of these, it loads for the first time. */
   error?: string;
   /** The one of the data source that this is for. */
   revision: number;
@@ -30,8 +30,12 @@ export async function loadSchema(session: SessionDocumentName, { id, revision }:
   // It can have started again since.
   if (schemas.getAll().get(key) !== loading) return;
   if (data) return schemas.set(key, { schema: data, revision });
-  const problem = error?.status === 409 ? error.value.error : "The server could not read this database";
-  schemas.set(key, { error: problem, revision });
+  const problem =
+    error?.status === 409
+      ? error.value
+      : { error: "The server could not read this database", isUnavailable: true };
+  const { schema } = loading;
+  schemas.set(key, { ...(problem.isUnavailable && schema && { schema }), error: problem.error, revision });
 }
 
 /**

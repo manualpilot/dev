@@ -1,9 +1,10 @@
 import { Database } from "bun:sqlite";
 import { copyFileSync, rmSync, writeFileSync } from "node:fs";
+import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { postgres } from "../packages/server/src/databases/postgres.ts";
-import { createPostgres, hasPostgres } from "../packages/server/src/test-postgres.ts";
+import { createPostgres, hasPostgres, hasPostgresPort } from "../packages/server/src/test-postgres.ts";
 import { expect, test, Workbench } from "./fixtures.ts";
 
 const MAIN = "Main section";
@@ -759,10 +760,10 @@ test.describe("a Postgres database", () => {
   });
 
   /** Adds it with the modal, and waits until its query shows. */
-  async function addPostgres(page: Page) {
+  async function addPostgres(page: Page, url = database.url) {
     await page.getByRole("button", { name: "Data Sources", exact: true }).click();
     const { urlInput } = await databases.add("Postgres");
-    await urlInput.fill(database.url);
+    await urlInput.fill(url);
     await urlInput.press("Enter");
     await expect(databases.editor()).toBeFocused();
   }
@@ -790,6 +791,52 @@ test.describe("a Postgres database", () => {
     await expect(databases.rows()).toHaveText([...tree.slice(0, 4), ...columns, ...tree.slice(4)]);
     await databases.row(database.name).getByText(database.name).hover();
     await expect(page.getByRole("tooltip")).toHaveText(postgres.describe(database.options));
+  });
+
+  test("keeps what was in it while its server is offline", async ({ page }) => {
+    test.skip(!hasPostgresPort, "the server has no port");
+    const sockets = new Set<Socket>();
+    const proxy = createServer((socket) => {
+      const server = connect(database.options.port, database.options.host);
+      for (const [from, to] of [
+        [socket, server],
+        [server, socket],
+      ] as const) {
+        sockets.add(from);
+        from.on("error", () => {}).on("close", () => to.destroy());
+        from.pipe(to);
+      }
+    });
+    const listen = (port: number) =>
+      new Promise<void>((resolve) => void proxy.listen(port, "127.0.0.1", resolve));
+    const goOffline = async () => {
+      const closed = new Promise((resolve) => proxy.close(resolve));
+      for (const socket of sockets) socket.destroy();
+      await closed;
+    };
+    await listen(0);
+    const { port } = proxy.address() as AddressInfo;
+    const url = new URL(database.url);
+    url.host = `127.0.0.1:${port}`;
+    await addPostgres(page, url.href);
+    await expect(databases.rows()).toHaveText(tree);
+
+    await goOffline();
+    const problem = databases.row(database.name).getByRole("img", { name: /^Failed to connect to / });
+    await databases.pickFromMenu(database.name, "Refresh");
+    await expect(problem).toBeVisible();
+    await expect(databases.rows()).toHaveText(tree);
+    await databases.editor().focus();
+    await page.keyboard.type("SELECT * FROM us");
+    await expect(databases.suggestions().first()).toHaveText("users");
+    await problem.hover();
+    await expect(page.getByRole("tooltip")).toHaveText(/^Failed to connect to /);
+
+    await listen(port);
+    await databases.pickFromMenu(database.name, "Refresh");
+    await expect(problem).toHaveCount(0);
+    await expect(databases.rows()).toHaveText(tree);
+    await goOffline();
   });
 
   test("runs queries, and suggests what is in it", async ({ page }) => {

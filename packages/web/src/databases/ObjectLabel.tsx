@@ -6,6 +6,7 @@ import {
   IconBolt,
   IconColumns3,
   IconDatabase,
+  IconDatabaseOff,
   IconEye,
   IconKey,
   IconListSearch,
@@ -45,6 +46,8 @@ export function ObjectLabel({ object: { type, name, detail, isKey } }: { object:
 interface SourceLabelProps {
   source: DataSource;
   isLoading: boolean;
+  /** Why what shows in it can be out of date. */
+  problem?: string | undefined;
   /** Whether there is a field in place of its name. */
   renaming: boolean;
   /** Returns whether it worked. */
@@ -53,11 +56,16 @@ interface SourceLabelProps {
 }
 
 /** The icon and the name of a data source. Where the database is shows while the pointer is on the name. */
-export function SourceLabel({ source, isLoading, renaming, onRename, onStopRenaming }: SourceLabelProps) {
+export function SourceLabel(props: SourceLabelProps) {
+  const { source, isLoading, problem, renaming, onRename, onStopRenaming } = props;
   return (
     <>
       {isLoading ? (
         <Loader className="data-source-loading" size={14} />
+      ) : problem !== undefined ? (
+        <Tooltip label={problem} position="top-start">
+          <IconDatabaseOff className="data-source-icon" size={14} role="img" aria-label={problem} />
+        </Tooltip>
       ) : (
         <IconDatabase className="data-source-icon" size={14} aria-hidden />
       )}
