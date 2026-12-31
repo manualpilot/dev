@@ -500,6 +500,43 @@ test("a program can select text with the mouse itself, and Shift selects it in t
   await expect.poll(read).toEqual(["<0M", "<32M", "<0m", "O", "I"]);
 });
 
+test("the shell is not told about the mouse while a tab gets what a program with the mouse has left there", async ({
+  page,
+  workbench,
+}) => {
+  await openTerminal(page, workbench);
+  const box = await findScreen(page).boundingBox();
+  if (!box) throw new Error("the terminal is not visible");
+  await page.mouse.move(0, 0);
+  await run(page, "clear; printf '\\e[?1003;1006h'");
+  // What comes after another size is sent on its own.
+  await page.setViewportSize({ width: 1000, height: 720 });
+  await expect.poll(async () => (await findScreen(page).boundingBox())?.width).toBeLessThan(box.width);
+  await run(page, "printf '\\e[?1003;1006l'; clear");
+  await openTerminal(page, workbench, 2);
+
+  const { promise: isReleased, resolve: release } = Promise.withResolvers<void>();
+  let isHeld = false;
+  await page.routeWebSocket(/\/api\/terminals/, (route) => {
+    const server = route.connectToServer();
+    server.onMessage((message) => {
+      isHeld ||= message.includes("\x1b[?1003;1006l");
+      if (isHeld) void isReleased.then(() => route.send(message));
+      else route.send(message);
+    });
+  });
+  await workbench.bottomTab(1).click();
+  await expect.poll(() => isHeld).toBe(true);
+  await expect(workbench.viewInput(AREA, "Terminal 1")).toBeFocused();
+  await page.mouse.move(box.x + 1, box.y + 1);
+  await page.mouse.move(box.x + 100, box.y + 50, { steps: 5 });
+  await page.mouse.wheel(0, 100);
+  // The keys are for the shell all the while.
+  await run(page, "echo do''ne");
+  release();
+  await expect.poll(() => readScreen(page)).toBe("$ echo do''ne\ndone\n$");
+});
+
 test("what the user selects only goes on the clipboard with a key, unless the preferences say otherwise", async ({
   page,
   workbench,

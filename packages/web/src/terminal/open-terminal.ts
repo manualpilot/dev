@@ -83,7 +83,9 @@ export class OpenTerminal {
   /** The size of a character, in pixels. */
   #cell = { width: 0, height: 0 };
   #cursorColumn = 0;
-  /** False while the server sends what was there already. */
+  /** What was there already, while the server still sends that. */
+  #past: (ArrayBuffer | TerminalEvent)[] | undefined;
+  /** False while it prints that. */
   #isLive = false;
   #isPrinting = false;
   /** Whether the user last pressed the mouse for a program, and no key since. What that copies now is a selection. */
@@ -273,27 +275,41 @@ export class OpenTerminal {
     const socket = new WebSocket(`${SERVER_URL}?name=${this.#options.name}`);
     socket.binaryType = "arraybuffer";
     socket.onopen = () => {
+      this.#past = undefined;
       this.#printed = 0;
       this.#sentSize = "";
       this.#sendSize();
     };
-    socket.onmessage = ({ data }) => {
-      if (!(data instanceof ArrayBuffer)) return this.#handle(JSON.parse(data));
-      this.#print(this.#decoder.decode(data, { stream: true }));
-      this.#printed += data.byteLength;
-      this.#report ??= setTimeout(() => {
-        this.#report = undefined;
-        this.#send({ type: "printed", length: this.#printed });
-      }, REPORT_DELAY);
-    };
+    socket.onmessage = ({ data }) => this.#receive(data instanceof ArrayBuffer ? data : JSON.parse(data));
     socket.onclose = () => {
       this.#retry = setTimeout(() => this.#connect(), RETRY_DELAY);
     };
     this.#socket = socket;
   }
 
-  #handle(event: TerminalEvent) {
-    if (event.type === "start") {
+  /**
+   * Prints what was there already all at once, when it has everything. A program that is gone can have had the mouse in
+   * the middle of that, and the shell would get what the user does with it in the meantime.
+   */
+  #receive(message: ArrayBuffer | TerminalEvent) {
+    const type = message instanceof ArrayBuffer ? "output" : message.type;
+    if (type === "start") this.#past = [];
+    this.#past?.push(message);
+    if (this.#past && type !== "live") return;
+    const messages = this.#past ?? [message];
+    this.#past = undefined;
+    for (const message of messages) this.#handle(message);
+  }
+
+  #handle(event: ArrayBuffer | TerminalEvent) {
+    if (event instanceof ArrayBuffer) {
+      this.#print(this.#decoder.decode(event, { stream: true }));
+      this.#printed += event.byteLength;
+      this.#report ??= setTimeout(() => {
+        this.#report = undefined;
+        this.#send({ type: "printed", length: this.#printed });
+      }, REPORT_DELAY);
+    } else if (event.type === "start") {
       this.#isLive = false;
       this.#decoder = new TextDecoder();
       this.#print(RESET);
