@@ -157,9 +157,12 @@ test("the layout is not in the browser", async ({ page, workbench }) => {
   await workbench.icon("Left panel").click();
   await workbench.drag("Right panel", -40);
   await workbench.bringOtherIcon("Right panel");
-  // Only which session it shows, and where its files are scrolled to.
+  // Only which session it shows, where its files are scrolled to, and whether the advanced search options are open.
   const keys = await page.evaluate(() =>
     [localStorage, sessionStorage].map((storage) => Object.keys(storage).sort()),
   );
-  expect(keys).toEqual([["mp-dev:session:e2e"], ["mp-dev:session:e2e", "mp-dev:views"]]);
+  expect(keys).toEqual([
+    ["mp-dev:session:e2e"],
+    ["mp-dev:advanced-search", "mp-dev:session:e2e", "mp-dev:views"],
+  ]);
 });
