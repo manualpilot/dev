@@ -30,9 +30,9 @@ const SCHEMA: DatabaseSchema = {
 const TABLES = ["users", "posts", "recent", "sqlite_schema"];
 
 /** The suggestions for the place of the | in a text, by what they are. */
-function at(text: string) {
+function at(text: string, schema = SCHEMA, dialect = DIALECTS.sqlite) {
   const offset = text.indexOf("|");
-  const { items, start, end, isExpected } = suggest(text.replace("|", ""), offset, SCHEMA, DIALECTS.sqlite);
+  const { items, start, end, isExpected } = suggest(text.replace("|", ""), offset, schema, dialect);
   const labels = (...types: string[]) =>
     items.filter(({ type }) => types.includes(type)).map(({ label }) => label);
   return {
@@ -195,4 +195,79 @@ test("without a schema, there is still the language", () => {
   const others = items.filter(({ type }) => type !== "keyword");
   expect(others.map(({ label }) => label)).toEqual(["sqlite_schema"]);
   expect(items.map(({ label }) => label)).toContain("DISTINCT");
+});
+
+const toTables = (tables: Record<string, string[]>): DatabaseObject => ({
+  type: "group",
+  name: "Tables",
+  children: Object.entries(tables).map(([name, columns]) => ({
+    type: "table",
+    name,
+    children: toColumns(...columns),
+  })),
+});
+
+const POSTGRES_SCHEMA: DatabaseSchema = {
+  objects: [
+    { type: "schema", name: "auth", children: [toTables({ users: ["email"] })] },
+    {
+      type: "schema",
+      name: "public",
+      isDefault: true,
+      children: [
+        toTables({ users: ["id", "fullName"], Members: ["id"] }),
+        { type: "group", name: "Indexes", children: [{ type: "index", name: "by_name", detail: "users" }] },
+      ],
+    },
+    {
+      type: "schema",
+      name: "sales",
+      children: [
+        toTables({ orders: ["id", "total"] }),
+        { type: "group", name: "Indexes", children: [{ type: "index", name: "by_total", detail: "orders" }] },
+      ],
+    },
+  ],
+  functions: ["now"],
+  settings: ["search_path", "work_mem"],
+};
+
+const inPostgres = (text: string) => at(text, POSTGRES_SCHEMA, DIALECTS.postgres);
+
+test("a table has its schema before it, unless it can go without", () => {
+  const { labels, items } = inPostgres("SELECT * FROM |");
+  const own = ["auth.users", "users", "Members", "sales.orders"];
+  expect(labels).toEqual([...own, ...DIALECTS.postgres.systemTables]);
+  expect(items.slice(0, 4).map(({ label, insert }) => insert ?? label)).toEqual([
+    ...["auth.users", "users", '"Members"', "sales.orders"],
+  ]);
+  expect(inPostgres("SELECT * FROM sales.|").labels).toEqual(["orders"]);
+  expect(inPostgres("SELECT * FROM public.us|").labels).toEqual(["users", "Members"]);
+  expect(inPostgres("DROP INDEX |").labels).toEqual(["by_name", "sales.by_total"]);
+});
+
+test("the columns are those of the table in the schema that the statement names", () => {
+  expect(inPostgres("SELECT u.| FROM users u").labels).toEqual(["id", "fullName"]);
+  expect(inPostgres("SELECT u.| FROM auth.users u").labels).toEqual(["email"]);
+  expect(inPostgres("SELECT | FROM sales.orders").columns).toEqual(["id", "total"]);
+  expect(inPostgres("SELECT | FROM orders").columns).toEqual([]);
+  expect(inPostgres("SELECT users.|").labels).toEqual(["id", "fullName"]);
+  expect(inPostgres("SELECT fu| FROM users").items.find(({ label }) => label === "fullName")?.insert).toBe(
+    '"fullName"',
+  );
+});
+
+test("a setting comes after SET and SHOW, but not in an UPDATE", () => {
+  for (const text of ["SET |", "SHOW wo|", "reset |", "SET LOCAL |"]) {
+    expect(inPostgres(text)).toMatchObject({ labels: ["search_path", "work_mem"], isExpected: true });
+  }
+  expect(inPostgres("UPDATE users SET |").columns).toEqual(["id", "fullName"]);
+  expect(inPostgres("SET search_path |").labels).not.toContain("work_mem");
+});
+
+test("a type comes after ::, and only a keyword after an element of an array", () => {
+  expect(inPostgres("SELECT id::|").labels).toEqual([...DIALECTS.postgres.types]);
+  const { labels, keywords } = inPostgres("SELECT tags[1] |");
+  expect(labels).toEqual(keywords);
+  expect(inPostgres("SELECT $$ na|").labels).toEqual([]);
 });

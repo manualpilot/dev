@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { TreeNodeData } from "@mantine/core";
 import type { DatabaseObject } from "@manualpilot/mp-dev-server/databases";
-import { canOpen, listOpenAtFirst, toSourceNode } from "./object-nodes.ts";
+import { canOpen, listOpenAtFirst, type ObjectNode, toSourceNode } from "./object-nodes.ts";
 
 const SOURCE = { id: 3, kind: "sqlite", name: "app.db", location: "app.db", revision: 0 } as const;
 
@@ -31,4 +31,30 @@ test("a data source that cannot be read has the reason in it", () => {
   const { children } = toSourceNode(SOURCE, { error: "It is gone" });
   expect(children?.map(({ label }) => label)).toEqual(["It is gone"]);
   expect(children?.some(({ value }) => canOpen(value))).toBe(false);
+});
+
+test("what is in a schema has the name of that with it, unless it can go without", () => {
+  const source = { ...SOURCE, kind: "postgres" } as const;
+  const toSchema = (name: string, isDefault?: true): DatabaseObject => ({
+    type: "schema",
+    name,
+    ...(isDefault && { isDefault }),
+    children: [{ type: "group", name: "Tables", children: [{ type: "table", name: "orders" }] }],
+  });
+  const objects = [toSchema("public", true), toSchema("sales")];
+  const node = toSourceNode(source, { schema: { objects, functions: [], settings: [] } });
+  const listTables = ({ nodeProps, children = [] }: TreeNodeData): unknown[] => {
+    const content: ObjectNode = nodeProps?.content;
+    const isTable = "object" in content && content.object.type === "table";
+    return isTable ? [[content.schema, content.object.name]] : children.flatMap(listTables);
+  };
+  expect(listTables(node)).toEqual([
+    [undefined, "orders"],
+    ["sales", "orders"],
+  ]);
+  const values = listValues(node);
+  expect(new Set(values).size).toBe(7);
+  expect(listOpenAtFirst([source])).toEqual(["3", "3/schema:public", "3/schema:public/group:Tables"]);
+  expect(values).toEqual(expect.arrayContaining(listOpenAtFirst([source])));
+  expect(values.filter(canOpen)).toHaveLength(7);
 });

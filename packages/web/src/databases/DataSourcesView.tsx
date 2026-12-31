@@ -135,7 +135,7 @@ export function DataSourcesView() {
     const handleDoubleClick = (event: MouseEvent) => {
       if (isChevron(event) || !("object" in content) || !isTable(content.object)) return;
       const { id } = openQuery(source.id);
-      showRows(`${session}:${id}`, source.kind, content.object.name);
+      showRows(`${session}:${id}`, source.kind, { schema: content.schema, name: content.object.name });
     };
     const rowProps = { ...elementProps, onClick: handleClick, onDoubleClick: handleDoubleClick };
 

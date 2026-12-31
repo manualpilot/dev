@@ -12,8 +12,19 @@ export function mayBeSqlite(path: string) {
  * there already. The path starts from the worktree if it is not a full one, and then every session has its own. Returns
  * what went wrong otherwise.
  */
-export async function addSqlite(session: SessionDocumentName, path: string): Promise<DataSource | string> {
-  const { data, error } = await api["data-sources"].post({ session, kind: "sqlite", path });
+export function addSqlite(session: SessionDocumentName, path: string) {
+  return add({ session, kind: "sqlite", path });
+}
+
+/** Does the same for a Postgres database, by its URL. */
+export function addPostgres(session: SessionDocumentName, url: string) {
+  return add({ session, kind: "postgres", url });
+}
+
+type NewDataSource = Parameters<(typeof api)["data-sources"]["post"]>[0];
+
+async function add(source: NewDataSource): Promise<DataSource | string> {
+  const { data, error } = await api["data-sources"].post(source);
   if (data) return data;
   return error.status === 409 ? error.value.error : "The server could not add this database";
 }

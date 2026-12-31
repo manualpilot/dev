@@ -1,9 +1,16 @@
 import { isAbsolute, relative, resolve } from "node:path";
 import { expandHome } from "../directories.ts";
 import { getServerCommand } from "../sandbox/bubblewrap.ts";
+import { readAnswer } from "./answers.ts";
 import { SQLITE_COMMAND } from "./sqlite-command.ts";
-import type { QueryAnswer, SqliteAnswer, SqliteRequest, SqliteResponse } from "./sqlite-process.ts";
-import { DatabaseError, type DatabasePlace, type DatabaseSchema, type Driver } from "./types.ts";
+import type { SqliteRequest } from "./sqlite-process.ts";
+import {
+  DatabaseError,
+  type DatabasePlace,
+  type DatabaseSchema,
+  type Driver,
+  type QueryAnswer,
+} from "./types.ts";
 
 /** What it takes to open an SQLite database. */
 export interface SqliteOptions {
@@ -34,7 +41,7 @@ export async function findSqliteFile(path: string, place: DatabasePlace): Promis
   return { file: isAbsolute(expanded) || fromWorktree.startsWith("../") ? file : fromWorktree };
 }
 
-async function request<Answer extends SqliteAnswer>(
+async function request<Answer>(
   content: SqliteRequest,
   { worktree, run, isSandboxed }: DatabasePlace,
   signal?: AbortSignal,
@@ -45,11 +52,5 @@ async function request<Answer extends SqliteAnswer>(
     stdin: Buffer.from(JSON.stringify(content)),
     signal,
   });
-  const output = await new Response(child.stdout).text();
-  const code = await child.exited;
-  signal?.throwIfAborted();
-  if (code !== 0) throw new DatabaseError("SQLite stopped before it was done");
-  const response: SqliteResponse = JSON.parse(output);
-  if ("error" in response) throw new DatabaseError(response.error);
-  return response.answer as Answer;
+  return readAnswer<Answer>(child, signal);
 }

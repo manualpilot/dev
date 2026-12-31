@@ -1,7 +1,7 @@
 import type { DatabaseObject, DatabaseSchema } from "@manualpilot/mp-dev-server/databases";
-import { readName, type SqlToken, tokenizeSql } from "@manualpilot/mp-dev-server/sql-tokens";
-import { type Dialect, listWords, quoteName, toSqlName } from "./dialects.ts";
-import { isTable } from "./object-nodes.ts";
+import { isWord, readName, type SqlToken, tokenizeSql } from "@manualpilot/mp-dev-server/sql-tokens";
+import { type Dialect, listWords, quoteName, type TableName, toSqlName } from "./dialects.ts";
+import { isTable, needsSchema } from "./object-nodes.ts";
 
 /** Something that can come next in a query. */
 export interface Suggestion {
@@ -25,12 +25,17 @@ export interface Suggestions {
 }
 
 /** A table that a statement is about. */
-interface TableReference {
-  name: string;
+interface TableReference extends TableName {
   /** What the statement calls it. */
   alias?: string;
   /** Only for one that the statement itself makes, if it names them. */
   columns?: readonly string[];
+}
+
+/** An object with the schema that it is in, if its database has those. */
+interface PlacedObject {
+  object: DatabaseObject;
+  schema?: DatabaseObject;
 }
 
 /** What comes before the name of a table. */
@@ -55,7 +60,7 @@ export function suggest(
   dialect: Dialect,
 ): Suggestions {
   const words = listWords(dialect);
-  const tokens = tokenizeSql(sql);
+  const tokens = tokenizeSql(sql, dialect.kind);
   const current = tokens.find(({ start, end }) => start < offset && offset <= end);
   const isQuoted = current?.type === "quoted" && !(offset === current.end && isClosed(current));
   /** What is being typed. */
@@ -63,8 +68,6 @@ export function suggest(
   const range = { start: typed?.start ?? offset, end: isQuoted ? (typed?.end ?? offset) : offset };
   if (current && ["comment", "string", "number"].includes(current.type)) return { ...NOTHING, ...range };
 
-  const isWord = (token: SqlToken | undefined, ...candidates: readonly string[]) =>
-    token?.type === "word" && candidates.includes(token.text.toUpperCase());
   const isName = (token: SqlToken | undefined) =>
     token?.type === "quoted" || (token?.type === "word" && !words.has(token.text.toUpperCase()));
 
@@ -76,30 +79,44 @@ export function suggest(
   const before = statement.filter(({ end }) => end <= offset);
   const last = before.at(-1);
 
-  const quote = (name: string) => (isQuoted ? quoteName(name) : toSqlName(name, words));
-  const toItem = (type: Suggestion["type"], name: string, detail?: string): Suggestion => {
-    const insert = quote(name);
-    return { type, label: name, ...(insert !== name && { insert }), ...(detail && { detail }) };
+  const quote = (name: string) => (isQuoted ? quoteName(name) : toSqlName(name, dialect, words));
+  /** The name can have more than one part, with a dot between them. */
+  const toItem = (type: Suggestion["type"], name: string | string[], detail?: string): Suggestion => {
+    const parts = [name].flat();
+    const label = parts.join(".");
+    const insert = parts.map(quote).join(".");
+    return { type, label, ...(insert !== label && { insert }), ...(detail && { detail }) };
   };
+  const toObjectItem = ({ object, schema }: PlacedObject) =>
+    toItem(object.type as Suggestion["type"], needsSchema(schema) ? [schema.name, object.name] : object.name);
 
   const objects = listObjects(schema?.objects ?? []);
-  const findTable = (name: string) =>
-    objects.find((object) => isTable(object) && object.name.toLowerCase() === name.toLowerCase());
-  const madeTables = findMadeTables(statement, isName, isWord);
-  const references = findReferences(statement, isName, isWord);
-  const listColumns = ({ name }: TableReference) => {
-    const made = madeTables.find((table) => table.name.toLowerCase() === name.toLowerCase());
-    return made ? (made.columns ?? []) : (findTable(name)?.children ?? []).map((column) => column.name);
+  const tables = objects.filter(({ object }) => isTable(object));
+  const findTable = (table: TableName) =>
+    tables.find(({ object, schema }) => {
+      if (!isSameName(object.name, table.name)) return false;
+      if (!schema) return true;
+      return table.schema === undefined ? !needsSchema(schema) : isSameName(schema.name, table.schema);
+    })?.object;
+  const madeTables = findMadeTables(statement, isName);
+  const references = findReferences(statement, isName);
+  const listColumns = (table: TableReference) => {
+    const made = table.schema === undefined && madeTables.find(({ name }) => isSameName(name, table.name));
+    return made ? (made.columns ?? []) : (findTable(table)?.children ?? []).map((column) => column.name);
   };
   const tableItems = [
     ...madeTables.map(({ name }) => toItem("table", name)),
-    ...objects.filter(isTable).map(({ type, name }) => toItem(type as "table" | "view", name)),
+    ...tables.map(toObjectItem),
     ...dialect.systemTables.map((name) => toItem("table", name)),
   ];
   /** Those of the tables that the statement is about, or of all while it has none. */
   const listColumnItems = () => {
-    const tables: TableReference[] = references.length > 0 ? references : objects.filter(isTable);
-    const found = tables.flatMap((table) => listColumns(table).map((name) => ({ name, table })));
+    const all = tables.map(
+      ({ object, schema }): TableReference => ({ name: object.name, ...(schema && { schema: schema.name }) }),
+    );
+    const found = (references.length > 0 ? references : all).flatMap((table) =>
+      listColumns(table).map((name) => ({ name, table })),
+    );
     const columnsByName = Map.groupBy(found, ({ name }) => name.toLowerCase());
     return [...columnsByName.values()].flatMap((columns) => {
       const [first] = columns;
@@ -118,15 +135,17 @@ export function suggest(
 
   if (last?.text === ".") {
     const qualifier = readName(before.at(-2) ?? last).toLowerCase();
+    const inSchema = tables.filter(({ schema }) => schema && isSameName(schema.name, qualifier));
     const table =
-      references.find(({ name, alias }) => (alias ?? name).toLowerCase() === qualifier) ??
+      references.find(({ name, alias }) => isSameName(alias ?? name, qualifier)) ??
       // These are for the row that a statement is about.
       (["new", "old", "excluded"].includes(qualifier) ? references[0] : undefined) ??
-      (findTable(qualifier) && { name: qualifier });
+      (inSchema.length === 0 && findTable({ name: qualifier }) ? { name: qualifier } : undefined);
     if (table) return names(listColumns(table).map((name) => toItem("column", name, table.name)));
-    return names(["main", "temp"].includes(qualifier) ? tableItems : []);
+    if (dialect.databases.includes(qualifier)) return names(tableItems);
+    return names(inSchema.map(({ object }) => toItem(object.type as "table" | "view", object.name)));
   }
-  if (isWord(last, "PRAGMA")) {
+  if (last && before.every((token) => isWord(token, ...dialect.settingWords))) {
     return names((schema?.settings ?? []).map((label) => ({ type: "setting", label })));
   }
 
@@ -136,15 +155,16 @@ export function suggest(
   const isMaking = isWord(before[0], "CREATE");
   if (isWord(before[0], "DROP") && isWord(leading, "INDEX", "TRIGGER", "VIEW")) {
     const type = leading?.text.toLowerCase() as "index" | "trigger" | "view";
-    return names(objects.filter((object) => object.type === type).map(({ name }) => toItem(type, name)));
+    return names(objects.filter(({ object }) => object.type === type).map(toObjectItem));
   }
-  const isInTables = last?.text === "," && isWord(findClause(before, isWord), "FROM", "JOIN");
+  const isInTables = last?.text === "," && isWord(findClause(before), "FROM", "JOIN");
   if (isWord(leading, ...BEFORE_TABLE) || isInTables || (isMaking && isWord(last, "ON"))) {
     // A new table has a name that is not there yet.
     return isMaking && isWord(leading, "TABLE") ? { ...NOTHING, ...range } : names(tableItems);
   }
 
   const typeItems = dialect.types.map((label): Suggestion => ({ type: "type", label }));
+  if (last?.text === ":" && before.at(-2)?.text === ":") return names(typeItems);
   if (isWord(last, "AS")) {
     const isCast = isWord(before.at(findOpening(before) - 1), "CAST");
     if (isCast) return names(typeItems);
@@ -160,7 +180,7 @@ export function suggest(
   );
   if (isQuoted) return { items: [...listColumnItems(), ...tableItems], ...range, isExpected: false };
   if (before.length === 0) return { items: keywordItems, ...range, isExpected: false };
-  if (isValue(before, isName, isWord)) {
+  if (isValue(before, isName)) {
     // The columns of a new table have a type.
     return { items: isMaking ? [...typeItems, ...keywordItems] : keywordItems, ...range, isExpected: false };
   }
@@ -177,14 +197,19 @@ export function suggest(
   };
 }
 
-type IsWord = (token: SqlToken | undefined, ...candidates: readonly string[]) => boolean;
 type IsName = (token: SqlToken | undefined) => boolean;
 
-/** The objects in all groups, which can be in others. */
-function listObjects(objects: readonly DatabaseObject[]): DatabaseObject[] {
-  return objects.flatMap((object) =>
-    object.type === "group" ? listObjects(object.children ?? []) : [object],
-  );
+/** The objects in all groups, which can be in schemas. */
+function listObjects(objects: readonly DatabaseObject[], schema?: DatabaseObject): PlacedObject[] {
+  return objects.flatMap((object) => {
+    if (object.type === "schema") return listObjects(object.children ?? [], object);
+    if (object.type === "group") return listObjects(object.children ?? [], schema);
+    return [{ object, schema }];
+  });
+}
+
+function isSameName(one: string, other: string) {
+  return one.toLowerCase() === other.toLowerCase();
 }
 
 function isClosed({ text }: SqlToken) {
@@ -201,7 +226,7 @@ function findOpening(tokens: readonly SqlToken[]) {
 }
 
 /** Finds the word that starts the part of the statement that comes next, but not one from around the brackets. */
-function findClause(tokens: readonly SqlToken[], isWord: IsWord) {
+function findClause(tokens: readonly SqlToken[]) {
   let depth = 0;
   return tokens.slice(findOpening(tokens) + 1).findLast((token) => {
     if (token.text === ")") depth++;
@@ -211,33 +236,39 @@ function findClause(tokens: readonly SqlToken[], isWord: IsWord) {
 }
 
 /** Whether the last of these ends a value or a name, so that no other can come next. */
-function isValue(tokens: readonly SqlToken[], isName: IsName, isWord: IsWord) {
+function isValue(tokens: readonly SqlToken[], isName: IsName) {
   const [last, previous] = [tokens.at(-1), tokens.at(-2)];
   if (last?.text === "*") {
     return (
       isWord(previous, "SELECT", "DISTINCT", "RETURNING") || [".", ",", "("].includes(previous?.text ?? "")
     );
   }
-  if (last?.type === "string" || last?.type === "number" || last?.text === ")") return true;
+  if (last?.type === "string" || last?.type === "number") return true;
+  if (last?.text === ")" || last?.text === "]") return true;
   return isName(last) || isWord(last, ...VALUES);
 }
 
 /** Finds the tables that a statement is about, also after the place where it is being typed. */
-function findReferences(tokens: readonly SqlToken[], isName: IsName, isWord: IsWord) {
+function findReferences(tokens: readonly SqlToken[], isName: IsName) {
   const references: TableReference[] = [];
   const isMaking = isWord(tokens[0], "CREATE");
   for (const [start, token] of tokens.entries()) {
     if (!isWord(token, ...BEFORE_TABLE) && !(isMaking && isWord(token, "ON"))) continue;
     let index = start + 1;
     while (isName(tokens[index])) {
-      // The name of the database that it is in can come first.
-      if (tokens[index + 1]?.text === ".") index += 2;
+      // The name of the database or the schema that it is in can come first.
+      const schema = tokens[index + 1]?.text === "." ? tokens[index] : undefined;
+      if (schema) index += 2;
       const table = tokens[index++];
       if (!table || !isName(table)) break;
       if (isWord(tokens[index], "AS")) index++;
       const alias = tokens[index];
       if (alias && isName(alias)) index++;
-      references.push({ name: readName(table), ...(alias && isName(alias) && { alias: readName(alias) }) });
+      references.push({
+        name: readName(table),
+        ...(schema && { schema: readName(schema) }),
+        ...(alias && isName(alias) && { alias: readName(alias) }),
+      });
       if (tokens[index]?.text !== "," || !isWord(token, "FROM", "JOIN")) break;
       index++;
     }
@@ -246,7 +277,7 @@ function findReferences(tokens: readonly SqlToken[], isName: IsName, isWord: IsW
 }
 
 /** Finds the tables that a statement makes for itself, as in "WITH name (column) AS (SELECT 1)". */
-function findMadeTables(tokens: readonly SqlToken[], isName: IsName, isWord: IsWord) {
+function findMadeTables(tokens: readonly SqlToken[], isName: IsName) {
   if (!tokens.some((token) => isWord(token, "WITH"))) return [];
   return tokens.flatMap((token, index): TableReference[] => {
     if (!isWord(token, "AS")) return [];

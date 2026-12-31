@@ -3,7 +3,7 @@ import type { QueryDocumentName, SessionDocumentName } from "@manualpilot/mp-dev
 import { api } from "../api.ts";
 import { loadMonaco } from "../files/monaco.ts";
 import { findFile } from "../files/open-files.ts";
-import { DIALECTS, selectRows } from "./dialects.ts";
+import { DIALECTS, selectRows, type TableName } from "./dialects.ts";
 import { parseQueryName } from "./query-views.ts";
 import { SharedStates, useSharedStates } from "./shared-states.ts";
 
@@ -51,7 +51,7 @@ export function stopQuery(name: QueryDocumentName) {
  * Puts the query for the rows of a table or a view in the place of another one, and runs it. If that one still runs, it
  * stops. The text is there once it shows.
  */
-export function showRows(name: QueryDocumentName, kind: DatabaseKind, table: string) {
+export function showRows(name: QueryDocumentName, kind: DatabaseKind, table: TableName) {
   const text = selectRows(table, DIALECTS[kind]);
   const { running, ...others } = queries.getAll().get(name) ?? {};
   // Without this first, it would show that it was stopped.

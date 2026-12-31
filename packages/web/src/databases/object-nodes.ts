@@ -5,8 +5,8 @@ import type { DatabaseObject, DatabaseSchema } from "@manualpilot/mp-dev-server/
 /** What a node of the tree is about. */
 export type ObjectNode =
   | { source: DataSource; isLoading: boolean }
-  /** With the data source that it is in. */
-  | { source: DataSource; object: DatabaseObject }
+  /** With the data source that it is in, and the schema if that has to be in its name. */
+  | { source: DataSource; object: DatabaseObject; schema?: string }
   /** Why there is nothing in a data source. */
   | { error: string };
 
@@ -20,17 +20,25 @@ export function isTable({ type }: DatabaseObject) {
   return type === "table" || type === "view";
 }
 
+/** Whether what is in a schema has to have the name of that before its own. */
+export function needsSchema(schema: DatabaseObject | undefined): schema is DatabaseObject {
+  return schema !== undefined && !schema.isDefault;
+}
+
 /** Whether there can be something in a node, by its value. */
 export function canOpen(value: string) {
   const [type] = value.replace(/.*\//, "").split(":");
   return !["column", "index", "trigger", ""].includes(type ?? "");
 }
 
-/** The nodes that are open until someone closes them: the data sources, and their tables. */
+/** The nodes that are open until someone closes them: the data sources, and their tables, or those that are public. */
 export function listOpenAtFirst(sources: readonly DataSource[]) {
-  return sources.flatMap(({ id }) => {
+  return sources.flatMap(({ id, kind }) => {
     const value = toSourceValue(id);
-    return [value, toObjectValue(value, { type: "group", name: "Tables" })];
+    const tables = { type: "group", name: "Tables" } as const;
+    if (kind === "sqlite") return [value, toObjectValue(value, tables)];
+    const schema = toObjectValue(value, { type: "schema", name: "public" });
+    return [value, schema, toObjectValue(schema, tables)];
   });
 }
 
@@ -49,12 +57,18 @@ export function toSourceNode(source: DataSource, state?: { schema?: DatabaseSche
   };
 }
 
-function toObjectNode(source: DataSource, object: DatabaseObject, parent: string): TreeNodeData {
-  const { name, children = [] } = object;
+function toObjectNode(
+  source: DataSource,
+  object: DatabaseObject,
+  parent: string,
+  schema?: string,
+): TreeNodeData {
+  const { type, name, children = [] } = object;
   const value = toObjectValue(parent, object);
+  const inner = type === "schema" && needsSchema(object) ? name : schema;
   return {
-    ...toNode(value, name, { source, object }),
-    children: children.map((child) => toObjectNode(source, child, value)),
+    ...toNode(value, name, { source, object, ...(schema !== undefined && { schema }) }),
+    children: children.map((child) => toObjectNode(source, child, value, inner)),
   };
 }
 

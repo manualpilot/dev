@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
@@ -8,11 +8,15 @@ import { HocuspocusProvider } from "@hocuspocus/provider";
 import type { Api } from "./api.ts";
 import type { DataSource } from "./data-sources.ts";
 import { openDatabase } from "./database.ts";
+import { postgres } from "./databases/postgres.ts";
 import type { SessionStatus } from "./documents.ts";
 import { FILE_TEXT, FILLED_IN } from "./file-text.ts";
 import { TABS } from "./tabs.ts";
 import { createOpenApp } from "./test-app.ts";
+import { createPostgres, hasPostgres } from "./test-postgres.ts";
 import { createTemporaryDirectory } from "./test-repository.ts";
+
+const describePostgres = hasPostgres ? describe : describe.skip;
 
 const ENDLESS = "WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT max(i) FROM n";
 
@@ -422,4 +426,96 @@ test("the data sources go with their workspace and not with a session, and their
   expect(db.query("SELECT * FROM data_sources").all()).toEqual([]);
   const { data } = await add("data/app.db", "session-3");
   expect((data as DataSource).id).toBe(id + 1);
+});
+
+describePostgres("a Postgres database", () => {
+  let database: Awaited<ReturnType<typeof createPostgres>>;
+
+  beforeAll(async () => {
+    database = await createPostgres();
+  });
+  afterAll(() => database?.drop());
+
+  const addPostgres = (url: string, session = "session-1") =>
+    api["data-sources"].post({ session, kind: "postgres", url });
+
+  test("is added by its URL, and nobody gets to know the password", async () => {
+    const { sources } = await open("session-2");
+    const { data } = await addPostgres(` ${database.url} `);
+    const location = postgres.describe(database.options);
+    expect(data).toEqual({ id: 1, kind: "postgres", name: database.name, location, revision: 0 });
+    await until(() => sources()?.length === 1);
+    expect(sources()).toEqual([data as DataSource]);
+
+    await query(1, "CREATE TABLE IF NOT EXISTS users (id serial PRIMARY KEY, name text)");
+    await until(() => sources()?.[0]?.revision === 1);
+    // There is only one of it, also for another session.
+    await query(1, "INSERT INTO users (name) VALUES ('Ada')", "session-2");
+    expect((await query(1, "SELECT name FROM users")).data).toEqual({
+      results: [{ columns: ["name"], rows: [["Ada"]], hasMore: false }],
+      duration: expect.any(Number),
+    });
+    expect((await readSchema(1)).data?.objects).toMatchObject([
+      { type: "schema", name: "public", children: [{ name: "Tables", children: [{ name: "users" }] }, {}] },
+    ]);
+  });
+
+  test("is still the same one with something else in its URL, which counts from then on", async () => {
+    const { data } = await addPostgres(database.url);
+    await api["data-sources"]({ id: 1 }).patch({ name: "Mine" });
+    // Not every server asks for the password.
+    db.run(
+      `UPDATE data_sources SET options = json_set(options, '$.password', 'old', '$.settings', '-c nope=1')`,
+    );
+    expect((await readSchema(1)).status).toBe(409);
+    const { data: again } = await addPostgres(database.url);
+    expect(again).toEqual({ ...(data as DataSource), name: "Mine", revision: 1 });
+    const stored = db.query<{ options: string }, []>("SELECT options FROM data_sources").get();
+    expect(JSON.parse(stored?.options ?? "")).toEqual(database.options);
+    expect((await readSchema(1)).status).toBe(200);
+    expect((await addPostgres(database.url, "session-3")).data).toMatchObject({ id: 2, name: database.name });
+  });
+
+  test("is not added if there is none, or without a session", async () => {
+    expect((await addPostgres("app.db")).error?.value).toEqual({
+      error: "Enter a URL like postgres://user:password@host:5432/database",
+    });
+    expect((await addPostgres("postgres://ada@127.0.0.1:1/app")).error?.value).toEqual({
+      error: "Failed to connect to 127.0.0.1:1",
+    });
+    expect((await addPostgres(database.url, "session-9")).status).toBe(404);
+    expect(db.query("SELECT * FROM data_sources").all()).toEqual([]);
+  });
+
+  test("does not go on with a query that nobody waits for, or when the server stops", async () => {
+    const { data } = await addPostgres(database.url);
+    const id = (data as DataSource).id;
+    const isRunning = async () => {
+      const [row] = await database.sql`SELECT count(*)::int AS count FROM pg_stat_activity
+        WHERE datname = current_database() AND state = 'active' AND query LIKE '%pg_sleep(30)%' AND pid <> pg_backend_pid()`;
+      return row.count > 0;
+    };
+    const untilRunning = async (expected: boolean) => {
+      const end = Date.now() + 3000;
+      while ((await isRunning()) !== expected) {
+        if (Date.now() > end) throw new Error("it did not happen in time");
+        await Bun.sleep(10);
+      }
+    };
+    const waiting = new AbortController();
+    const first = api["data-sources"]({ id }).query.post(
+      { session: "session-1", text: "SELECT pg_sleep(30)" },
+      { fetch: { signal: waiting.signal } },
+    );
+    await untilRunning(true);
+    waiting.abort();
+    await Promise.allSettled([first]);
+    await untilRunning(false);
+
+    const second = query(id, "SELECT pg_sleep(30)");
+    await untilRunning(true);
+    await stop();
+    await Promise.allSettled([second]);
+    await untilRunning(false);
+  });
 });

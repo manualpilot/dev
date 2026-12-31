@@ -2,6 +2,8 @@ import { Database } from "bun:sqlite";
 import { copyFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
+import { postgres } from "../packages/server/src/databases/postgres.ts";
+import { createPostgres, hasPostgres } from "../packages/server/src/test-postgres.ts";
 import { expect, test, Workbench } from "./fixtures.ts";
 
 const MAIN = "Main section";
@@ -30,6 +32,8 @@ class Databases {
   constructor(
     private readonly page: Page,
     private readonly workbench: Workbench,
+    /** The name of the data source, which is also that of its first tab. */
+    private readonly name = "app.db",
   ) {}
 
   /** What shows in the tree, from top to bottom. */
@@ -46,7 +50,7 @@ class Databases {
     return this.workbench.view(area).locator(".view-line");
   }
 
-  editor(title = "app.db") {
+  editor(title = this.name) {
     return this.workbench.viewInput(MAIN, title);
   }
 
@@ -66,11 +70,25 @@ class Databases {
     return this.results().getByRole("button", { name: "Run" });
   }
 
+  addButton() {
+    return this.page.getByRole("button", { name: "Add data source" });
+  }
+
+  /** The menu of that button. */
+  kinds() {
+    return this.page.getByRole("menu", { name: "Add data source" }).getByRole("menuitem");
+  }
+
   /** Opens the modal to add a data source. */
-  async add() {
-    await this.page.getByRole("button", { name: "Add data source" }).click();
+  async add(kind: "SQLite" | "Postgres" = "SQLite") {
+    await this.addButton().click();
+    await this.kinds().filter({ hasText: kind }).click();
     const modal = this.page.getByRole("dialog", { name: "Add data source" });
-    return { modal, pathInput: modal.getByRole("combobox", { name: "SQLite file" }) };
+    return {
+      modal,
+      pathInput: modal.getByRole("combobox", { name: "SQLite file" }),
+      urlInput: modal.getByRole("textbox", { name: "Postgres URL" }),
+    };
   }
 
   /** Shows the data sources, and opens the one that all tests have. */
@@ -199,7 +217,13 @@ test("a data source is added by the path of its file, which is suggested", async
   const { modal: cancelled } = await databases.add();
   await page.keyboard.press("Escape");
   await expect(cancelled).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Add data source" })).toBeFocused();
+  await expect(databases.addButton()).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(databases.kinds()).toHaveText(["SQLite", "Postgres"]);
+  await page.keyboard.press("Escape");
+  await expect(databases.kinds()).toHaveCount(0);
+  await expect(databases.addButton()).toBeFocused();
 });
 
 test("the tree has what is in the database, as it is after a query or a refresh", async ({
@@ -707,4 +731,100 @@ test("the sessions have the same data sources, each with its own data, query and
   await expect(workbench.sessions().first()).toHaveAttribute("aria-pressed", "true");
   await expect(databases.rows()).toHaveCount(0);
   await expect(workbench.tabs(MAIN)).toHaveCount(0);
+});
+
+test.describe("a Postgres database", () => {
+  test.skip(!hasPostgres, "there is no TEST_POSTGRES_URL");
+
+  let database: Awaited<ReturnType<typeof createPostgres>>;
+  let tree: string[];
+  test.beforeAll(async () => {
+    database = await createPostgres();
+    tree = [database.name, "public", "Tables", "users", "Views", "Indexes", "sales"];
+    await database.sql
+      .unsafe(
+        `CREATE TABLE users (id serial PRIMARY KEY, "fullName" varchar(80), joined timestamptz);
+         INSERT INTO users ("fullName") VALUES ('Ada'), ('Grace');
+         CREATE VIEW names AS SELECT "fullName" FROM users;
+         CREATE SCHEMA sales;
+         CREATE TABLE sales."orderItems" (id bigint, price numeric(10, 2), paid boolean);
+         INSERT INTO sales."orderItems" VALUES (1, 1.50, true);`,
+      )
+      .simple();
+  });
+  test.afterAll(() => database?.drop());
+
+  test.beforeEach(({ page, workbench }) => {
+    databases = new Databases(page, workbench, database.name);
+  });
+
+  /** Adds it with the modal, and waits until its query shows. */
+  async function addPostgres(page: Page) {
+    await page.getByRole("button", { name: "Data Sources", exact: true }).click();
+    const { urlInput } = await databases.add("Postgres");
+    await urlInput.fill(database.url);
+    await urlInput.press("Enter");
+    await expect(databases.editor()).toBeFocused();
+  }
+
+  test("is added by its URL, and shows its schemas", async ({ page, workbench }) => {
+    await page.getByRole("button", { name: "Data Sources", exact: true }).click();
+    const { modal, pathInput, urlInput } = await databases.add("Postgres");
+    await expect(urlInput).toBeFocused();
+    await expect(pathInput).toHaveCount(0);
+    await urlInput.fill("localhost");
+    await urlInput.press("Enter");
+    await expect(modal).toContainText("Enter a URL like postgres://");
+    await expect(urlInput).toBeFocused();
+    await urlInput.fill(database.url.replace(database.name, "mp_dev_nope"));
+    await urlInput.press("Enter");
+    await expect(modal).toContainText('database "mp_dev_nope" does not exist');
+    await urlInput.fill(database.url);
+    await modal.getByRole("button", { name: "Add" }).click();
+    await expect(modal).toHaveCount(0);
+    await expect(workbench.tabs(MAIN)).toHaveText([database.name]);
+    await expect(databases.rows()).toHaveText(tree);
+
+    await databases.row("users").click();
+    const columns = ["idinteger", "fullNamevarchar(80)", "joinedtimestamptz"];
+    await expect(databases.rows()).toHaveText([...tree.slice(0, 4), ...columns, ...tree.slice(4)]);
+    await databases.row(database.name).getByText(database.name).hover();
+    await expect(page.getByRole("tooltip")).toHaveText(postgres.describe(database.options));
+  });
+
+  test("runs queries, and suggests what is in it", async ({ page }) => {
+    await addPostgres(page);
+    await databases.row("users").dblclick();
+    await expect(databases.text()).toHaveText("SELECT * FROM users LIMIT 100");
+    await expect(databases.cells()).toHaveText(["1", "Ada", "NULL", "2", "Grace", "NULL"]);
+    await databases.row("sales").click();
+    await databases.row("Tables").last().click();
+    await databases.row("orderItems").dblclick();
+    await expect(databases.text()).toHaveText('SELECT * FROM sales."orderItems" LIMIT 100');
+    await expect(databases.cells()).toHaveText(["1", "1.50", "true"]);
+
+    await databases.editor().focus();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type("SELECT * FROM sal");
+    await expect(databases.suggestions().first()).toHaveText("sales.orderItems");
+    await page.keyboard.press("Enter");
+    await expect(databases.text()).toHaveText('SELECT * FROM sales."orderItems"');
+
+    await databases.run("SELECT nope FROM users");
+    await expect(databases.results().getByRole("alert")).toHaveText('column "nope" does not exist');
+    await databases.run("SELECT pg_sleep(60)");
+    await databases.results().getByRole("button", { name: "Stop" }).click();
+    await expect(databases.results().getByRole("alert")).toHaveText("The query was stopped");
+    // It also does not go on in the database.
+    const countRunning = async () => {
+      const [row] = await database.sql`SELECT count(*)::int AS count FROM pg_stat_activity
+        WHERE datname = current_database() AND query LIKE '%pg_sleep(60)%' AND pid <> pg_backend_pid()`;
+      return row.count;
+    };
+    await expect.poll(countRunning).toBe(0);
+    await databases.run("CREATE TABLE later (id int)");
+    await expect(databases.row("later")).toBeVisible();
+    await databases.run("DROP TABLE later");
+    await expect(databases.row("later")).toHaveCount(0);
+  });
 });

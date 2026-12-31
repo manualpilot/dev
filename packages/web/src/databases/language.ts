@@ -36,7 +36,7 @@ function registerDialects(monaco: Monaco) {
       { open: "[", close: "]" },
       { open: "'", close: "'", notIn: ["string", "comment"] },
       { open: '"', close: '"', notIn: ["string", "comment"] },
-      { open: "`", close: "`", notIn: ["string", "comment"] },
+      ...(dialect.kind === "sqlite" ? [{ open: "`", close: "`", notIn: ["string", "comment"] }] : []),
     ];
     monaco.languages.setLanguageConfiguration(dialect.kind, {
       comments: { lineComment: "--", blockComment: ["/*", "*/"] },

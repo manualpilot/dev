@@ -9,12 +9,14 @@ import {
   IconEye,
   IconKey,
   IconListSearch,
+  IconSchema,
   IconTable,
 } from "@tabler/icons-react";
 import { NameInput } from "../NameInput.tsx";
 
 /** The groups have none, as what is in them does. */
 const ICONS: Record<Exclude<DatabaseObject["type"], "group">, Icon> = {
+  schema: IconSchema,
   table: IconTable,
   view: IconEye,
   index: IconListSearch,

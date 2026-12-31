@@ -1,14 +1,15 @@
 import { expect, test } from "bun:test";
 import { readName, splitStatements, tokenizeSql } from "./sql-tokens.ts";
+import type { DatabaseKind } from "./types.ts";
 
 /** The texts of the statements, from the first to the last of their tokens. */
-function split(sql: string) {
-  return splitStatements(sql).map((tokens) => sql.slice(tokens[0]?.start, tokens.at(-1)?.end));
+function split(sql: string, kind: DatabaseKind = "sqlite") {
+  return splitStatements(sql, kind).map((tokens) => sql.slice(tokens[0]?.start, tokens.at(-1)?.end));
 }
 
 test("a text has words, names, strings, numbers, symbols and comments", () => {
   const sql = `SELECT "a ""b""", [c d], \`e\`, x'0F', 'it''s', 1.5e3, größe -- end; 'x\n/* ; */ FROM t;`;
-  expect(tokenizeSql(sql).map(({ type, text }) => [type, text])).toEqual([
+  expect(tokenizeSql(sql, "sqlite").map(({ type, text }) => [type, text])).toEqual([
     ["word", "SELECT"],
     ["quoted", '"a ""b"""'],
     ["symbol", ","],
@@ -37,7 +38,7 @@ test.each([
   ["[open; and on", "quoted"],
   ["/* open; and on", "comment"],
 ])("what is not closed goes on until the end: %s", (sql, type) => {
-  expect(tokenizeSql(sql)).toEqual([{ type: type as never, text: sql, start: 0, end: sql.length }]);
+  expect(tokenizeSql(sql, "sqlite")).toEqual([{ type: type as never, text: sql, start: 0, end: sql.length }]);
 });
 
 test.each([
@@ -48,7 +49,7 @@ test.each([
   ['"not closed', "not closed"],
   ['"', ""],
 ])("%s stands for the name %s", (text, name) => {
-  const [token] = tokenizeSql(text);
+  const [token] = tokenizeSql(text, "sqlite");
   expect(token && readName(token)).toBe(name);
 });
 
@@ -74,3 +75,69 @@ test.each(["CREATE TRIGGER", "create temp trigger", "EXPLAIN QUERY PLAN CREATE T
     expect(split(`SELECT 1; ${trigger}; SELECT 2;`)).toEqual(["SELECT 1", trigger, "SELECT 2"]);
   },
 );
+
+test("Postgres has other strings, names and comments than SQLite", () => {
+  const sql = String.raw`SELECT "a ""b""", E'it\'s; ''x''', 'c:\', U&'\0061', $$it's; $1$$, $a$ $b$ $$ $a$, a$b$c, d[1], $2::int`;
+  expect(tokenizeSql(sql, "postgres").map(({ type, text }) => [type, text])).toEqual([
+    ["word", "SELECT"],
+    ["quoted", '"a ""b"""'],
+    ["symbol", ","],
+    ["string", String.raw`E'it\'s; ''x'''`],
+    ["symbol", ","],
+    ["string", String.raw`'c:\'`],
+    ["symbol", ","],
+    ["string", String.raw`U&'\0061'`],
+    ["symbol", ","],
+    ["string", "$$it's; $1$$"],
+    ["symbol", ","],
+    ["string", "$a$ $b$ $$ $a$"],
+    ["symbol", ","],
+    ["word", "a$b$c"],
+    ["symbol", ","],
+    ["word", "d"],
+    ["symbol", "["],
+    ["number", "1"],
+    ["symbol", "]"],
+    ["symbol", ","],
+    ["symbol", "$"],
+    ["number", "2"],
+    ["symbol", ":"],
+    ["symbol", ":"],
+    ["word", "int"],
+  ]);
+});
+
+test.each([
+  ["$$open; and 'on", "string"],
+  ["$a$open; $$ and on", "string"],
+  ["E'open\\'; and on", "string"],
+  ["/* open; /* and */ on", "comment"],
+])("what is not closed goes on until the end in Postgres: %s", (sql, type) => {
+  expect(tokenizeSql(sql, "postgres")).toEqual([
+    { type: type as never, text: sql, start: 0, end: sql.length },
+  ]);
+});
+
+test("a comment can have others in it in Postgres", () => {
+  expect(split("SELECT 1 /* a /* it's; */ b; */; SELECT 2 -- /*\n; SELECT 3", "postgres")).toEqual([
+    "SELECT 1",
+    "SELECT 2",
+    "SELECT 3",
+  ]);
+});
+
+test.each([
+  "CREATE TRIGGER a AFTER INSERT ON b EXECUTE FUNCTION c()",
+  "CREATE FUNCTION a() RETURNS int LANGUAGE plpgsql AS $$ BEGIN RETURN 1; END; $$",
+  "CREATE OR REPLACE FUNCTION a(i int) RETURNS int BEGIN ATOMIC SELECT CASE i WHEN 1 THEN 2 END; SELECT 3; END",
+  "CREATE PROCEDURE a() BEGIN ATOMIC DELETE FROM b; END",
+  "CREATE RULE a AS ON DELETE TO b DO INSTEAD (SELECT 1; SELECT 2)",
+  "DO $do$ BEGIN PERFORM 1; END $do$",
+])("the statements in another one are a part of it in Postgres: %s", (statement) => {
+  expect(split(`BEGIN; ${statement}; END; SELECT 2;`, "postgres")).toEqual([
+    "BEGIN",
+    statement,
+    "END",
+    "SELECT 2",
+  ]);
+});

@@ -2,8 +2,17 @@ import { open, stat } from "node:fs/promises";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
+import { groupObjects } from "./groups.ts";
+import { cutText, MAX_BINARY, MAX_ROWS, MAX_SIZE, ROLLED_BACK } from "./limits.ts";
 import { type SqlToken, splitStatements } from "./sql-tokens.ts";
-import type { Cell, DatabaseObject, DatabaseSchema, QueryResult, StatementResult } from "./types.ts";
+import type {
+  Cell,
+  DatabaseObject,
+  DatabaseResponse,
+  DatabaseSchema,
+  QueryAnswer,
+  StatementResult,
+} from "./types.ts";
 
 /**
  * What a process gets to do, as JSON in its input: tell whether there is a database, read the schema, or run a query. The
@@ -15,42 +24,14 @@ export type SqliteRequest = { file: string } & (
   | { kind: "query"; query: string }
 );
 
-/** What it answers, as JSON in its output. */
-export type SqliteResponse = { answer: SqliteAnswer } | { error: string };
-
-/** For a check, this is null. */
-export type SqliteAnswer = DatabaseSchema | QueryAnswer | null;
-
-export type QueryAnswer = QueryResult & { isSchemaChanged: boolean };
-
 /** What the file of a database starts with. */
 const HEADER = "SQLite format 3\0";
-
-/** How many rows a statement can return. */
-const MAX_ROWS = 1000;
-
-/** In characters. A longer text is cut off. */
-const MAX_TEXT = 10_000;
-
-/** In characters. A statement returns no more rows after this many. */
-const MAX_SIZE = 10_000_000;
-
-/** In bytes. Of longer binary data, only this much shows. */
-const MAX_BINARY = 32;
 
 /** In milliseconds. This is how long it waits for others that write to the database. */
 const BUSY_TIMEOUT = 5000;
 
 /** The statements that change rows. One that starts with WITH can too, if it returns nothing. */
 const CHANGING = ["INSERT", "UPDATE", "DELETE", "REPLACE", "WITH"];
-
-/** The groups that the objects of a database are in, by the type that SQLite has for those. */
-const GROUPS = [
-  { type: "table", name: "Tables" },
-  { type: "view", name: "Views" },
-  { type: "index", name: "Indexes" },
-  { type: "trigger", name: "Triggers" },
-] as const;
 
 /**
  * Answers one request about an SQLite database. SQLite does its work right where it is called, so in the server a slow
@@ -84,7 +65,7 @@ async function findFileError(file: string, withContent: boolean) {
   }
 }
 
-export function respond(request: SqliteRequest): SqliteResponse {
+export function respond(request: SqliteRequest): DatabaseResponse {
   if (request.kind === "check") return { answer: null };
   try {
     const url = pathToFileURL(request.file);
@@ -115,7 +96,7 @@ function readSchema(db: DatabaseSync): DatabaseSchema {
          AND name NOT IN (SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'shadow')
        ORDER BY name COLLATE NOCASE`,
     )
-    .all() as unknown as { type: string; name: string; table: string }[];
+    .all() as unknown as { type: "table" | "view" | "index" | "trigger"; name: string; table: string }[];
   const listColumns = db.prepare(
     // A virtual table can have columns that only show when they are asked for, which are the ones with a 1.
     `SELECT name, type, pk FROM pragma_table_xinfo(?) WHERE hidden != 1 ORDER BY cid`,
@@ -135,16 +116,12 @@ function readSchema(db: DatabaseSync): DatabaseSchema {
     }
   };
 
-  const groups = GROUPS.map(({ type, name }): DatabaseObject => {
-    const members = objects.filter((object) => object.type === type);
-    const children = members.map(({ name, table }): DatabaseObject => {
-      if (type === "table" || type === "view") return { type, name, children: toColumns(name) };
-      return { type, name, detail: table };
-    });
-    return { type: "group", name, children };
-  });
+  const toObject = ({ type, name, table }: (typeof objects)[number]): DatabaseObject => {
+    if (type === "table" || type === "view") return { type, name, children: toColumns(name) };
+    return { type, name, detail: table };
+  };
   return {
-    objects: groups.filter(({ children }) => children?.length),
+    objects: groupObjects(objects.map(toObject)),
     // Some are operators, such as "->", or not for others to use.
     functions: names("SELECT DISTINCT name FROM pragma_function_list ORDER BY name").filter(
       (name) => /^[a-z]\w*$/i.test(name) && !name.startsWith("sqlite_"),
@@ -160,7 +137,8 @@ function runQuery(db: DatabaseSync, query: string): QueryAnswer {
   let error: string | undefined;
   const start = performance.now();
   try {
-    for (const statement of splitStatements(query)) results.push(runStatement(db, query, statement));
+    for (const statement of splitStatements(query, "sqlite"))
+      results.push(runStatement(db, query, statement));
   } catch (caught) {
     error = toMessage(caught);
   }
@@ -168,7 +146,7 @@ function runQuery(db: DatabaseSync, query: string): QueryAnswer {
   if (db.isTransaction) {
     // It would be when the process ends, but without a word.
     db.exec("ROLLBACK");
-    error ??= "The transaction was rolled back, as nothing commits it";
+    error ??= ROLLED_BACK;
   }
   return {
     results,
@@ -213,7 +191,7 @@ export function toCell(value: unknown): Cell {
   if (value instanceof Uint8Array) {
     return { binary: Buffer.from(value.subarray(0, MAX_BINARY)).toString("hex"), size: value.length };
   }
-  if (typeof value === "string") return value.length > MAX_TEXT ? `${value.slice(0, MAX_TEXT)}…` : value;
+  if (typeof value === "string") return cutText(value);
   return null;
 }
 

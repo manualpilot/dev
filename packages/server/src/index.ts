@@ -1,3 +1,4 @@
+import { POSTGRES_COMMAND } from "./databases/postgres-command.ts";
 import { SQLITE_COMMAND } from "./databases/sqlite-command.ts";
 import { MOUNT_COMMAND } from "./sandbox/mount-command.ts";
 import { NETWORK_COMMAND } from "./sandbox/network-command.ts";
@@ -8,6 +9,9 @@ import { SEARCH_COMMAND } from "./search/search-command.ts";
 if (process.argv[2] === SQLITE_COMMAND) {
   const { runSqliteProcess } = await import("./databases/sqlite-process.ts");
   await runSqliteProcess();
+} else if (process.argv[2] === POSTGRES_COMMAND) {
+  const { runPostgresProcess } = await import("./databases/postgres-process.ts");
+  await runPostgresProcess();
 } else if (process.argv[2] === SEARCH_COMMAND) {
   const { runSearchProcess } = await import("./search/search-process.ts");
   await runSearchProcess();

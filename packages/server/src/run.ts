@@ -1,12 +1,16 @@
 export interface RunOptions {
   cwd: string;
-  stdin?: Buffer;
+  /** A stream can go on while the command runs. */
+  stdin?: Buffer | ReadableStream<Uint8Array>;
   /** Kills the command when it says so. */
   signal?: AbortSignal;
 }
 
 /** A command that runs. What it prints as errors is not kept. */
-export type RunningCommand = Pick<Bun.Subprocess<Buffer | "ignore", "pipe", "ignore">, "stdout" | "exited">;
+export type RunningCommand = Pick<
+  Bun.Subprocess<NonNullable<RunOptions["stdin"]> | "ignore", "pipe", "ignore">,
+  "stdout" | "exited"
+>;
 
 /**
  * Starts a command for a session, in its sandbox if it has one. All that the server runs on the files of a session has to

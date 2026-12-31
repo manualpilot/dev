@@ -68,7 +68,7 @@ export function TopMenu() {
             <Menu.Item component="a" href={DOCUMENTATION} target="_blank" rel="noreferrer">
               Documentation
             </Menu.Item>
-            <Menu.Item onClick={() => setLicensesOpened(true)}>Licenses</Menu.Item>
+            <Menu.Item onClick={() => setLicensesOpened(true)}>Attributions</Menu.Item>
           </Menubar.Dropdown>
         </Menubar.Menu>
       </Menubar>

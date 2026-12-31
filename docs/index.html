@@ -372,7 +372,11 @@ bun run dev</code></pre>
             </tr>
             <tr>
               <td><code>bun run test</code></td>
-              <td>Runs the unit tests.</td>
+              <td>
+                Runs the unit tests. Here and in the browser tests, those about Postgres are skipped without
+                <code>TEST_POSTGRES_URL</code>, the URL of a server of version 15 or later, with a user who can create
+                databases.
+              </td>
             </tr>
             <tr>
               <td><code>bun run e2e</code></td>

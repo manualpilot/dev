@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from "bun:test";
 import { type Highlighter, initShiki } from "modern-monaco/shiki";
 import darkPlus from "tm-themes/themes/dark-plus.json";
-import { DIALECTS } from "./dialects.ts";
+import { DIALECTS, type Dialect } from "./dialects.ts";
 import { createGrammar } from "./grammar.ts";
 
 /** What the theme has these colors for. */
@@ -18,12 +18,15 @@ const COLORS: Record<string, string> = {
 let highlighter: Highlighter;
 
 beforeAll(async () => {
-  highlighter = await initShiki({ langs: [createGrammar(DIALECTS.sqlite)], themes: [darkPlus as never] });
+  highlighter = await initShiki({
+    langs: Object.values(DIALECTS).map(createGrammar),
+    themes: [darkPlus as never],
+  });
 });
 
 /** The parts of a line that have a color, with what that is for. */
-function color(line: string) {
-  const [tokens] = highlighter.codeToTokensBase(line, { lang: "sqlite", theme: "dark-plus" });
+function color(line: string, lang: Dialect["kind"] = "sqlite") {
+  const [tokens] = highlighter.codeToTokensBase(line, { lang, theme: "dark-plus" });
   return (tokens as { content: string; color: string }[])
     .filter(({ content }) => content.trim())
     .flatMap(({ content, color }) => {
@@ -64,4 +67,28 @@ test("strings, quoted names, numbers, functions and comments have a color", () =
     "comment -- SELECT",
   ]);
   expect(color("a1 /* SELECT */ b")).toEqual(["comment /* SELECT */"]);
+});
+
+test("Postgres has words, strings, names and comments of its own", () => {
+  const colorPostgres = (line: string) => color(line, "postgres");
+  expect(colorPostgres("select name::text, $1 from t where a ilike 'b'")).toEqual([
+    "keyword select",
+    "keyword text",
+    "name $1",
+    "keyword from",
+    "keyword where",
+    "keyword ilike",
+    "string 'b'",
+  ]);
+  expect(colorPostgres("E'a\\'b' 'c\\' tags[1] `d` $$it's$$ $x$ $$ $x$ now()")).toEqual([
+    "string E'a",
+    "escape \\'",
+    "string b'",
+    "string 'c\\'",
+    "number 1",
+    "string $$it's$$",
+    "string $x$ $$ $x$",
+    "function now",
+  ]);
+  expect(colorPostgres("a /* b /* c */ SELECT */ d")).toEqual(["comment /* b /* c */ SELECT */"]);
 });

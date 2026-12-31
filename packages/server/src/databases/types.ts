@@ -1,16 +1,18 @@
 import type { Run } from "../run.ts";
 
 /** The kinds of databases that can be a data source. */
-export type DatabaseKind = "sqlite";
+export type DatabaseKind = "sqlite" | "postgres";
 
 /** Something in a database that has a name, or a group of those. */
 export interface DatabaseObject {
-  type: "group" | "table" | "view" | "index" | "trigger" | "column";
+  type: "schema" | "group" | "table" | "view" | "index" | "trigger" | "column";
   name: string;
   /** What else there is to know, such as the type of a column, or the table that an index is for. */
   detail?: string;
   /** Whether this is a column of the primary key. */
   isKey?: true;
+  /** Whether this is a schema that can be left out before the names of what is in it. */
+  isDefault?: true;
   children?: readonly DatabaseObject[];
 }
 
@@ -20,7 +22,7 @@ export interface DatabaseSchema {
   objects: readonly DatabaseObject[];
   /** The names of the functions that a query can call. */
   functions: readonly string[];
-  /** The names of the settings that it can change, which are pragmas in SQLite. */
+  /** The names of the settings that it can change. In SQLite, these are the pragmas. */
   settings: readonly string[];
 }
 
@@ -47,6 +49,15 @@ export interface QueryResult {
   duration: number;
 }
 
+/** What came of a query, with whether the schema is another one than before. */
+export type QueryAnswer = QueryResult & { isSchemaChanged: boolean };
+
+/**
+ * What a process that uses a database for the server answers, as JSON in its output. It is null if the request was only to
+ * find out whether there is a database.
+ */
+export type DatabaseResponse = { answer: DatabaseSchema | QueryAnswer | null } | { error: string };
+
 /** What went wrong with a database, in words that are for the user. */
 export class DatabaseError extends Error {}
 
@@ -67,11 +78,6 @@ export interface Driver<Options> {
   /** What tells a database from others with the same name. */
   describe: (options: Options) => string;
   readSchema: (options: Options, place: DatabasePlace, signal: AbortSignal) => Promise<DatabaseSchema>;
-  /** Also tells whether the schema is another one than before. Stops when the signal says so. */
-  query: (
-    options: Options,
-    place: DatabasePlace,
-    text: string,
-    signal: AbortSignal,
-  ) => Promise<QueryResult & { isSchemaChanged: boolean }>;
+  /** Stops when the signal says so. */
+  query: (options: Options, place: DatabasePlace, text: string, signal: AbortSignal) => Promise<QueryAnswer>;
 }

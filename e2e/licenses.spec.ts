@@ -4,8 +4,8 @@ import { expect, test, type Workbench } from "./fixtures.ts";
 async function openLicenses(page: Page, workbench: Workbench) {
   await workbench.open();
   await workbench.menuButton("Help").click();
-  await workbench.menuItems("Help").filter({ hasText: "Licenses" }).click();
-  return page.getByRole("dialog", { name: "Licenses" });
+  await workbench.menuItems("Help").filter({ hasText: "Attributions" }).click();
+  return page.getByRole("dialog", { name: "Attributions" });
 }
 
 test("the Help menu opens the licenses, which can be closed", async ({ page, workbench }) => {
@@ -41,5 +41,5 @@ test("a license opens to show its text, and leaves the others open", async ({ pa
 test("the modal says so when the server does not send the licenses", async ({ page, workbench }) => {
   await page.route("**/api/licenses", (route) => route.abort());
   const modal = await openLicenses(page, workbench);
-  await expect(modal.getByRole("alert")).toHaveText("The server did not send the licenses");
+  await expect(modal.getByRole("alert")).toHaveText("The server did not send the attributions");
 });

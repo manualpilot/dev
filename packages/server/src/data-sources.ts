@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 import { Elysia, t } from "elysia";
+import { findPostgres, postgres } from "./databases/postgres.ts";
 import { findSqliteFile, type SqliteOptions, sqlite } from "./databases/sqlite.ts";
 import { DatabaseError, type DatabaseKind, type Driver } from "./databases/types.ts";
 import { toSessionId } from "./documents.ts";
@@ -44,7 +45,7 @@ interface Watcher {
 
 // The options come from the database, where each kind only has its own.
 // biome-ignore lint/suspicious/noExplicitAny: This is where they get their type.
-const DRIVERS: Record<DatabaseKind, Driver<any>> = { sqlite };
+const DRIVERS: Record<DatabaseKind, Driver<any>> = { sqlite, postgres };
 
 const SELECT = "SELECT id, workspace_id AS workspaceId, kind, name, options FROM data_sources";
 
@@ -108,6 +109,7 @@ export function openDataSources(db: Database, sandboxes: ReturnType<typeof openS
     const row = find.get({ id });
     return row ? toDataSource(row) : undefined;
   };
+  const addRevision = (id: number) => void revisions.set(id, (revisions.get(id) ?? 0) + 1);
   const tellSessions = (workspaceId: number) => {
     const sources = listAll(workspaceId);
     for (const watcher of watchers) if (watcher.workspaceId === workspaceId) watcher.onChange(sources);
@@ -135,6 +137,31 @@ export function openDataSources(db: Database, sandboxes: ReturnType<typeof openS
       const { workspaceId } = session;
       const row = { workspaceId, kind: "sqlite", name: basename(options.file) } as const;
       const id = insert.get({ ...row, options: JSON.stringify(options) })?.id;
+      if (id === undefined) return;
+      tellSessions(workspaceId);
+      return get(id);
+    },
+    /**
+     * Does the same for a Postgres database by its URL, which has the password. If there is one for the same user of the
+     * same database, that gets what else is in the URL.
+     */
+    addPostgres: async (sessionId: number, url: string) => {
+      const session = findSession.get({ sessionId });
+      if (!session) return;
+      const options = await findPostgres(url, getPlace(sessionId, session.worktree));
+      const { workspaceId } = session;
+      const row = { workspaceId, kind: "postgres", name: options.database } as const;
+      const json = JSON.stringify(options);
+      const location = postgres.describe(options);
+      const known = listAll(workspaceId).find(
+        (source) => source.kind === "postgres" && source.location === location,
+      );
+      if (known) {
+        setOptions.run({ id: known.id, name: known.name, options: json });
+        // It could be that nobody could read it before.
+        addRevision(known.id);
+      }
+      const id = known?.id ?? insert.get({ ...row, options: json })?.id;
       if (id === undefined) return;
       tellSessions(workspaceId);
       return get(id);
@@ -201,7 +228,7 @@ export function openDataSources(db: Database, sandboxes: ReturnType<typeof openS
       );
       if (isSchemaChanged) {
         // Another session can have the same database.
-        revisions.set(id, (revisions.get(id) ?? 0) + 1);
+        addRevision(id);
         tellSessions(workspaceId);
       }
       return result;
@@ -222,16 +249,26 @@ export function createDataSourcesApi(dataSources: ReturnType<typeof openDataSour
     new Elysia({ prefix: "/data-sources" })
       .post(
         "/",
-        async ({ body: { session, path }, status }) => {
-          const sessionId = toSessionId(session);
+        async ({ body, request, server, status }) => {
+          // Another computer can take a while to answer.
+          server?.timeout(request, 0);
+          const sessionId = toSessionId(body.session);
+          if (!sessionId) return status(404, { error: "Not found" });
           try {
-            const added = sessionId && (await dataSources.addSqlite(sessionId, path.trim()));
-            return added || status(404, { error: "Not found" });
+            const added = await (body.kind === "sqlite"
+              ? dataSources.addSqlite(sessionId, body.path.trim())
+              : dataSources.addPostgres(sessionId, body.url.trim()));
+            return added ?? status(404, { error: "Not found" });
           } catch (error) {
             return status(409, { error: toMessage(error) });
           }
         },
-        { body: t.Object({ session, kind: t.Literal("sqlite"), path: t.String() }) },
+        {
+          body: t.Union([
+            t.Object({ session, kind: t.Literal("sqlite"), path: t.String() }),
+            t.Object({ session, kind: t.Literal("postgres"), url: t.String() }),
+          ]),
+        },
       )
       .patch(
         "/:id",
@@ -252,7 +289,8 @@ export function createDataSourcesApi(dataSources: ReturnType<typeof openDataSour
       )
       .get(
         "/:id/schema",
-        async ({ params: { id }, query: { session }, request, status }) => {
+        async ({ params: { id }, query: { session }, request, server, status }) => {
+          server?.timeout(request, 0);
           const sessionId = toSessionId(session);
           try {
             const schema = sessionId && (await dataSources.readSchema(id, sessionId, request.signal));

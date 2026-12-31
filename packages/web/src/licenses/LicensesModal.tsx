@@ -13,7 +13,7 @@ interface LicensesModalProps {
 export function LicensesModal({ opened, onClose }: LicensesModalProps) {
   return (
     <Modal
-      title="Licenses"
+      title="Attributions"
       size={680}
       padding={0}
       classNames={{ header: "licenses-header" }}
@@ -38,7 +38,7 @@ function Licenses() {
   if (list === "failed") {
     return (
       <Text size="sm" c="red" p="md" role="alert">
-        The server did not send the licenses
+        The server did not send the attributions
       </Text>
     );
   }

@@ -3,8 +3,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createTemporaryDirectory } from "../test-repository.ts";
-import { type QueryAnswer, respond } from "./sqlite-process.ts";
-import type { DatabaseObject, DatabaseSchema } from "./types.ts";
+import { respond } from "./sqlite-process.ts";
+import type { DatabaseObject, DatabaseSchema, QueryAnswer } from "./types.ts";
 
 let directory: string;
 let file: string;

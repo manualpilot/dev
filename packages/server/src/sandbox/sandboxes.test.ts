@@ -23,6 +23,7 @@ import type { FileMessage } from "../shared-file.ts";
 import type { TerminalEvent, TerminalRequest } from "../terminals.ts";
 import { openTerminals } from "../terminals.ts";
 import { createOpenApp } from "../test-app.ts";
+import { createPostgres, hasPostgresPort } from "../test-postgres.ts";
 import { createTemporaryDirectory, git, hasSandboxes, initRepository } from "../test-repository.ts";
 import { openSandboxes, type SandboxStatus } from "./sandboxes.ts";
 
@@ -656,6 +657,46 @@ describeSandboxes("a workspace with a sandbox", () => {
     });
     expect(result).toMatchObject({ error: `unable to open database: ${outside}` });
   });
+
+  test.skipIf(!hasPostgresPort)(
+    "a query only gets to a Postgres server that the sandbox can connect to, and stops there too",
+    async () => {
+      const { url, options, sql, drop } = await createPostgres();
+      try {
+        await open();
+        const { sandbox, status } = watch();
+        const add = () => api["data-sources"].post({ session: "session-1", kind: "postgres", url });
+        expect((await add()).status).toBe(409);
+        // The user is asked about it, as for any other program.
+        const { requests } = await sandbox(({ requests }) => requests.length > 0);
+        expect(requests).toMatchObject([{ protocol: "tcp", port: options.port }]);
+        // It takes a moment until it gets through. The address that a name leads to can be asked about as well.
+        for (let i = 0; i < 100 && (await add()).status !== 200; i++) {
+          for (const target of status().sandbox?.requests ?? []) sandboxes.decide(1, target, true);
+          await Bun.sleep(50);
+        }
+
+        const query = (text: string, signal?: AbortSignal) =>
+          api["data-sources"]({ id: 1 }).query.post({ session: "session-1", text }, { fetch: { signal } });
+        expect((await query("SELECT 1 AS a")).data?.results).toMatchObject([{ rows: [[1]] }]);
+        const isRunning = async () => {
+          const [row] = await sql`SELECT count(*)::int AS count FROM pg_stat_activity
+            WHERE datname = current_database() AND query LIKE '%pg_sleep(30)%' AND pid <> pg_backend_pid()`;
+          return row.count > 0;
+        };
+        const waiting = new AbortController();
+        const endless = query("SELECT pg_sleep(30)", waiting.signal);
+        while (!(await isRunning())) await Bun.sleep(50);
+        waiting.abort();
+        await Promise.allSettled([endless]);
+        const end = Date.now() + 5000;
+        while ((await isRunning()) && Date.now() < end) await Bun.sleep(50);
+        expect(await isRunning()).toBe(false);
+      } finally {
+        await drop();
+      }
+    },
+  );
 
   test("a search only gets to the files of the clone, also with a link out of it", async () => {
     const clone = await open();
