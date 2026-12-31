@@ -582,7 +582,10 @@ test.describe("adding", () => {
     const disabled = branchOptions.and(page.locator("[aria-disabled]"));
     await expect(branchOptions).toHaveText(["a", "ab", "main"]);
     await expect(disabled).toHaveText(["a", "main"]);
+    // The list moves right after it opens. A hover waits for that, but a forced click could miss and close it.
+    await disabled.last().hover();
     await disabled.last().click({ force: true });
+    await expect(disabled).toHaveText(["a", "main"]);
     await expect(branchInput).toHaveValue("a");
     // The keyboard skips them.
     await branchInput.press("ArrowDown");
