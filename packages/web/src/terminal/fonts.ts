@@ -1,9 +1,9 @@
-import emoji from "@expo-google-fonts/noto-emoji/400Regular/NotoEmoji_400Regular.ttf";
-import symbols from "@expo-google-fonts/noto-sans-symbols/400Regular/NotoSansSymbols_400Regular.ttf";
-import moreSymbols from "@expo-google-fonts/noto-sans-symbols-2/400Regular/NotoSansSymbols2_400Regular.ttf";
-import moreCharacters from "dejavu-fonts-ttf/ttf/DejaVuSansMono.ttf";
+import moreCharacters from "@manualpilot/mp-dev-fonts/dejavu-sans-mono/DejaVuSansMono.ttf";
+import emoji from "@manualpilot/mp-dev-fonts/noto-emoji/NotoEmoji-Regular.ttf";
+import symbols from "@manualpilot/mp-dev-fonts/noto-sans-symbols/NotoSansSymbols-Regular.ttf";
+import moreSymbols from "@manualpilot/mp-dev-fonts/noto-sans-symbols-2/NotoSansSymbols2-Regular.ttf";
+import icons from "@manualpilot/mp-dev-fonts/symbols-nerd-font/SymbolsNerdFont-Regular.ttf";
 import type { ResttyFontInput } from "restty";
-import icons from "symbols-nerd-font/SymbolsNerdFont-Regular.ttf";
 import { MONOSPACE_FONTS, type MonospaceFont } from "../fonts.ts";
 
 /**

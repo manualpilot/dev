@@ -12,6 +12,9 @@
         "typescript": "7.1.2",
       },
     },
+    "packages/fonts": {
+      "name": "@manualpilot/mp-dev-fonts",
+    },
     "packages/server": {
       "name": "@manualpilot/mp-dev-server",
       "dependencies": {
@@ -31,33 +34,16 @@
         "@types/bun": "catalog:",
       },
     },
-    "packages/symbols-nerd-font": {
-      "name": "symbols-nerd-font",
-      "version": "3.5.1",
-    },
     "packages/web": {
       "name": "@manualpilot/mp-dev-web",
       "dependencies": {
         "@elysiajs/eden": "catalog:",
-        "@expo-google-fonts/cascadia-code": "0.4.1",
-        "@expo-google-fonts/fira-code": "0.4.1",
-        "@expo-google-fonts/fira-sans": "0.4.1",
-        "@expo-google-fonts/ibm-plex-mono": "0.4.2",
-        "@expo-google-fonts/ibm-plex-sans": "0.4.1",
-        "@expo-google-fonts/jetbrains-mono": "0.4.1",
-        "@expo-google-fonts/noto-emoji": "0.4.8",
-        "@expo-google-fonts/noto-sans": "0.4.2",
-        "@expo-google-fonts/noto-sans-mono": "0.4.2",
-        "@expo-google-fonts/noto-sans-symbols": "0.4.1",
-        "@expo-google-fonts/noto-sans-symbols-2": "0.4.1",
-        "@expo-google-fonts/roboto": "0.4.3",
-        "@expo-google-fonts/roboto-mono": "0.4.2",
         "@hocuspocus/provider": "catalog:",
         "@mantine/core": "9.9.2",
         "@mantine/hooks": "9.9.2",
+        "@manualpilot/mp-dev-fonts": "workspace:*",
         "@manualpilot/mp-dev-server": "workspace:*",
         "@tabler/icons-react": "3.62.0",
-        "dejavu-fonts-ttf": "2.37.3",
         "dompurify": "3.5.2",
         "elysia": "catalog:",
         "marked": "18.4.5",
@@ -66,7 +52,6 @@
         "react": "19.3.1",
         "react-dom": "19.3.1",
         "restty": "0.3.2",
-        "symbols-nerd-font": "workspace:*",
         "tm-themes": "1.12.2",
         "yjs": "catalog:",
       },
@@ -116,32 +101,6 @@
 
     "@elysiajs/eden": ["@elysiajs/eden@1.4.9", "", { "peerDependencies": { "elysia": ">=1.4.19" } }, "sha512-3CKVD4ycVjB8nCNssfmhnUuq3SzSHkUES3v5PNCFr9LxIrx39/HVRAZ8z2sLxrFqzUs48dCBZaxoZzJ5UUVHDA=="],
 
-    "@expo-google-fonts/cascadia-code": ["@expo-google-fonts/cascadia-code@0.4.1", "", {}, "sha512-od96PdcTrJ38MlIQaej+U5nt6eB3Ovk1epseZNTJ+cIoPeJ4kUX1YcHBWUCAlzQDn7lYAZZGi2Z0WG0MVJgYwg=="],
-
-    "@expo-google-fonts/fira-code": ["@expo-google-fonts/fira-code@0.4.1", "", {}, "sha512-b0fx07WCnZoM1epBJUfZQX36zs2W3ASfVneIsn1hNGc8xNHMBRDnI0vUdNJsb8ix0wkcilwJknyYhCoX5a3lMA=="],
-
-    "@expo-google-fonts/fira-sans": ["@expo-google-fonts/fira-sans@0.4.1", "", {}, "sha512-zQVs67baYyBVEScaCGKG3MBtGe2hPNc7R3Axmj7JmWs310kOem4poL1mB+O52rwfFqiigzxV876BHFZBxoie1Q=="],
-
-    "@expo-google-fonts/ibm-plex-mono": ["@expo-google-fonts/ibm-plex-mono@0.4.2", "", {}, "sha512-Dlk7pBVjH13tNo2urBUcYpHnpGayEs8Uz06tKT3Gl+AenXzzbjtyzmx4PWi7HCJHsrIFvMWd79+W78NBbyrNKQ=="],
-
-    "@expo-google-fonts/ibm-plex-sans": ["@expo-google-fonts/ibm-plex-sans@0.4.1", "", {}, "sha512-allsuhZbvKoKDTB/U8creFVYYzhI97Nw9MgyyNjFzqISNc/sURpA7ZY37Rr+IRI567OV9BWQ/ioUCjAQrVGRbw=="],
-
-    "@expo-google-fonts/jetbrains-mono": ["@expo-google-fonts/jetbrains-mono@0.4.1", "", {}, "sha512-CslACrtMOcRwoWXCO7OMEI+9w3fukWSoBtvNz46OqPoogEuuoY0tkDY1O8sFumk8t0pC6Cx0Xr95O0TOQhpkug=="],
-
-    "@expo-google-fonts/noto-emoji": ["@expo-google-fonts/noto-emoji@0.4.8", "", {}, "sha512-zuq8xBS8nfdgqHXIwfdotQNObA22aMLdPJbFmzJt1AUjbBE4hP/K3az/GftD3e2/JTzRnX30C5lmpuNkVewRlA=="],
-
-    "@expo-google-fonts/noto-sans": ["@expo-google-fonts/noto-sans@0.4.2", "", {}, "sha512-zYD8G2ijWLxqmquoQgghNh/x9p0yxWwArD0oxO1oXY1qx5vOd4t0Kbhnu/Cx8RTy08OgA8RtxuULZFaXwVPnPw=="],
-
-    "@expo-google-fonts/noto-sans-mono": ["@expo-google-fonts/noto-sans-mono@0.4.2", "", {}, "sha512-Am5TeZeLlqPiDbWH71OprS/LZTuWwvpZ0cEObA9I3/FO2uhZEHgbp+fm/3aDPbEiMNr7xN8YpUAnuyBGuEeHoQ=="],
-
-    "@expo-google-fonts/noto-sans-symbols": ["@expo-google-fonts/noto-sans-symbols@0.4.1", "", {}, "sha512-LlXM1nLfz0FO1UA/COHlVau8DcDsvex3uWVA/BqeT8tJt+Hk8ju5XfmoShdjiW8IP4Z3ukKp7VFh4DDmNImYKA=="],
-
-    "@expo-google-fonts/noto-sans-symbols-2": ["@expo-google-fonts/noto-sans-symbols-2@0.4.1", "", {}, "sha512-jFymG5s4OLlXpy9E9FQvSXpSnf43BIYcJiPXEHSw6LFNvbahkjmUWb/cj4vsX/KdUksGLTPbjB9iRuu8L3yJ8A=="],
-
-    "@expo-google-fonts/roboto": ["@expo-google-fonts/roboto@0.4.3", "", {}, "sha512-kX3wmpmu06fN1yOwYWMdjYJWNUYW6xUiAGeHbvPzzSEb3A3j23JelQ3tAgwQNKgEKRq6wtMmzixy2r7y9c8dsA=="],
-
-    "@expo-google-fonts/roboto-mono": ["@expo-google-fonts/roboto-mono@0.4.2", "", {}, "sha512-TkWqMKicHKbWclt3dZuzHgBXE4OZgenz+Bp8XT26/wKcWvUXnzGvS7C140QYCsq+CKZsa+0JTZppq2Wfyx0SCQ=="],
-
     "@floating-ui/core": ["@floating-ui/core@1.8.1", "", { "dependencies": { "@floating-ui/utils": "^0.2.13" } }, "sha512-ICELHXRERaMRzWhB8/3NbOyS+2C/bCmb1xblaZnXoI8Uv5L1vRLtw7ZHKKWC3OXstsWfBxQQRYFWnJbE4pR1lA=="],
 
     "@floating-ui/dom": ["@floating-ui/dom@1.8.1", "", { "dependencies": { "@floating-ui/core": "^1.8.1", "@floating-ui/utils": "^0.2.13" } }, "sha512-KNnegGZCJPfvsRRI8EdkX2iV2VLeUgpRg2H7kN4a7YlYLHP1bT3KtN9PDMVdHRbKVSNiZTtyo+fLuVWFJ+RvxQ=="],
@@ -173,6 +132,8 @@
     "@mantine/core": ["@mantine/core@9.9.2", "", { "dependencies": { "@floating-ui/react": "^0.27.20", "clsx": "^2.1.1", "react-number-format": "^5.4.5", "react-remove-scroll": "^2.7.2", "type-fest": "^5.10.0" }, "peerDependencies": { "@mantine/hooks": "9.9.2", "react": "^19.2.0", "react-dom": "^19.2.0" } }, "sha512-DhzRQO9TJDHTAyfhWcMKufWrjl9hfGUibD7rVKSAezHzz65UZn/m0ZniFogYhMtRarQiGYK+WU1xTvBYM9XrWA=="],
 
     "@mantine/hooks": ["@mantine/hooks@9.9.2", "", { "peerDependencies": { "react": "^19.2.0", "react-dom": "^19.2.0" } }, "sha512-1CC1enLKlQ8n9x5lAV/ejhL+Wq8ie6Jtu8oSRiHuVJ0wjKRo+5I5y5ApRbuFVDImCkZBRsmKAMmcHw1d2Itg2w=="],
+
+    "@manualpilot/mp-dev-fonts": ["@manualpilot/mp-dev-fonts@workspace:packages/fonts"],
 
     "@manualpilot/mp-dev-server": ["@manualpilot/mp-dev-server@workspace:packages/server"],
 
@@ -264,8 +225,6 @@
 
     "define-lazy-prop": ["define-lazy-prop@2.0.0", "", {}, "sha512-Ds09qNh8yw3khSjiJjiUInaGX9xlqZDY7JVryGxdxV7NPeuqQfplOpQ66yJFZut3jLa5zOwkXw1g9EI2uKh4Og=="],
 
-    "dejavu-fonts-ttf": ["dejavu-fonts-ttf@2.37.3", "", {}, "sha512-f1hd7jJbeQa1VWcw+K2KrTXS50zTMaHpVC4XIKJpNcDeYR5ajMtj/iLlQDYNvLOKamUB3ARVVCf79lNwNVztSQ=="],
-
     "detect-node-es": ["detect-node-es@1.1.0", "", {}, "sha512-ypdmJU/TbBby2Dxibuv7ZLW3Bs1QEmM7nHjEANfohJLvE0XVujisn1qPJcZxg+qDucsr+bP6fLD1rPS3AhJ7EQ=="],
 
     "dompurify": ["dompurify@3.5.2", "", { "optionalDependencies": { "@types/trusted-types": "^2.0.7" } }, "sha512-RvrJuC66vrhoj+qX7KJCM8b4831WYkav0NakRZhnAT283CIBYTfl87wAkqO6r9OPKJDoaNcMexNQRIDW94azOg=="],
@@ -337,8 +296,6 @@
     "simple-git": ["simple-git@4.3.0", "", { "dependencies": { "@kwsites/file-exists": "^1.1.1", "@kwsites/promise-deferred": "^1.1.1", "@simple-git/args-pathspec": "1.0.4", "@simple-git/argv-parser": "3.1.3", "debug": "^4.4.0" } }, "sha512-/S0m9P14NxrmRWcf47f+17fX7DQpFiQDjR5OMUfOiKqy/W2FSBmioKSxJAfx1rmSXt6fxF9a1M/CKgqVnSC7ag=="],
 
     "strtok3": ["strtok3@10.11.0", "", { "dependencies": { "@tokenizer/token": "^1.0.0" } }, "sha512-ptaGBJqEqycXA16kl4C/uJMfGQS/zfg0mMOmkBUUS4yFf8R5m98aZNkvStLS1EhF/B2bEHFLnxFuZGPo7PRVZQ=="],
-
-    "symbols-nerd-font": ["symbols-nerd-font@workspace:packages/symbols-nerd-font"],
 
     "tabbable": ["tabbable@6.5.3", "", {}, "sha512-j4SIctxVKG30ZFqT+NETm1f6NS5fiE6WGCXvwvwnUTKB1GptoRzY1oHbBroG2B7aAalbCOVwXZouUXqgbwnEAQ=="],
 

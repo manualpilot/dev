@@ -1,0 +1,126 @@
+{
+  "cascadia-code": {
+    "name": "Cascadia Code",
+    "version": "5",
+    "license": "OFL-1.1",
+    "files": [
+      "CascadiaCode-Regular.ttf",
+      "CascadiaCode-Italic.ttf",
+      "CascadiaCode-Bold.ttf",
+      "CascadiaCode-BoldItalic.ttf"
+    ]
+  },
+  "dejavu-sans-mono": {
+    "name": "DejaVu Sans Mono",
+    "version": "2.37",
+    "license": "Bitstream-Vera",
+    "files": ["DejaVuSansMono.ttf"],
+    "release": {
+      "repository": "dejavu-fonts/dejavu-fonts",
+      "archive": "dejavu-fonts-ttf-{version}.zip",
+      "licenseFile": "LICENSE"
+    }
+  },
+  "fira-code": {
+    "name": "Fira Code",
+    "version": "27",
+    "license": "OFL-1.1",
+    "files": ["FiraCode-Regular.ttf", "FiraCode-Bold.ttf"]
+  },
+  "fira-sans": {
+    "name": "Fira Sans",
+    "version": "18",
+    "license": "OFL-1.1",
+    "files": ["FiraSans-Regular.ttf", "FiraSans-Medium.ttf", "FiraSans-SemiBold.ttf", "FiraSans-Bold.ttf"]
+  },
+  "ibm-plex-mono": {
+    "name": "IBM Plex Mono",
+    "version": "23",
+    "license": "OFL-1.1",
+    "files": [
+      "IBMPlexMono-Regular.ttf",
+      "IBMPlexMono-Italic.ttf",
+      "IBMPlexMono-Bold.ttf",
+      "IBMPlexMono-BoldItalic.ttf"
+    ]
+  },
+  "ibm-plex-sans": {
+    "name": "IBM Plex Sans",
+    "version": "23",
+    "license": "OFL-1.1",
+    "files": [
+      "IBMPlexSans-Regular.ttf",
+      "IBMPlexSans-Medium.ttf",
+      "IBMPlexSans-SemiBold.ttf",
+      "IBMPlexSans-Bold.ttf"
+    ]
+  },
+  "jetbrains-mono": {
+    "name": "JetBrains Mono",
+    "version": "24",
+    "license": "OFL-1.1",
+    "files": [
+      "JetBrainsMono-Regular.ttf",
+      "JetBrainsMono-Italic.ttf",
+      "JetBrainsMono-Bold.ttf",
+      "JetBrainsMono-BoldItalic.ttf"
+    ]
+  },
+  "noto-emoji": {
+    "name": "Noto Emoji",
+    "version": "65",
+    "license": "OFL-1.1",
+    "files": ["NotoEmoji-Regular.ttf"]
+  },
+  "noto-sans": {
+    "name": "Noto Sans",
+    "version": "42",
+    "license": "OFL-1.1",
+    "files": ["NotoSans-Regular.ttf", "NotoSans-Medium.ttf", "NotoSans-SemiBold.ttf", "NotoSans-Bold.ttf"]
+  },
+  "noto-sans-mono": {
+    "name": "Noto Sans Mono",
+    "version": "37",
+    "license": "OFL-1.1",
+    "files": ["NotoSansMono-Regular.ttf", "NotoSansMono-Bold.ttf"]
+  },
+  "noto-sans-symbols": {
+    "name": "Noto Sans Symbols",
+    "version": "47",
+    "license": "OFL-1.1",
+    "files": ["NotoSansSymbols-Regular.ttf"]
+  },
+  "noto-sans-symbols-2": {
+    "name": "Noto Sans Symbols 2",
+    "version": "25",
+    "license": "OFL-1.1",
+    "files": ["NotoSansSymbols2-Regular.ttf"]
+  },
+  "roboto": {
+    "name": "Roboto",
+    "version": "51",
+    "license": "OFL-1.1",
+    "files": ["Roboto-Regular.ttf", "Roboto-Medium.ttf", "Roboto-SemiBold.ttf", "Roboto-Bold.ttf"]
+  },
+  "roboto-mono": {
+    "name": "Roboto Mono",
+    "version": "31",
+    "license": "OFL-1.1",
+    "files": [
+      "RobotoMono-Regular.ttf",
+      "RobotoMono-Italic.ttf",
+      "RobotoMono-Bold.ttf",
+      "RobotoMono-BoldItalic.ttf"
+    ]
+  },
+  "symbols-nerd-font": {
+    "name": "Symbols Nerd Font",
+    "version": "3.5.1",
+    "license": "MIT AND Apache-2.0 AND CC-BY-4.0 AND OFL-1.1 AND Bitstream-Vera AND Unlicense",
+    "files": ["SymbolsNerdFont-Regular.ttf"],
+    "release": {
+      "repository": "ryanoasis/nerd-fonts",
+      "archive": "NerdFontsSymbolsOnly.zip"
+    }
+  }
+}

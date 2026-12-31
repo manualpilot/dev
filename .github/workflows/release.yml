@@ -1,5 +1,5 @@
 name: Release
-run-name: Release ${{ inputs.bump }}
+run-name: ${{ inputs.bump }} release
 
 on:
   workflow_dispatch:

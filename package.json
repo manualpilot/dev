@@ -6,8 +6,8 @@
   "packageManager": "bun@1.5.0",
   "workspaces": {
     "packages": [
+      "packages/fonts",
       "packages/server",
-      "packages/symbols-nerd-font",
       "packages/web"
     ],
     "catalog": {
@@ -25,6 +25,7 @@
     "build": "bun build packages/server/src/index.ts --compile --production --splitting --outfile=dist/mp-dev",
     "start": "NODE_ENV=production ./dist/mp-dev",
     "set-password": "bun packages/server/src/index.ts set-password",
+    "update-fonts": "bun packages/fonts/update.ts",
     "typecheck": "tsc --noEmit -p packages/server && tsc --noEmit -p packages/web && tsc --noEmit",
     "lint": "biome check .",
     "format": "biome check --write .",

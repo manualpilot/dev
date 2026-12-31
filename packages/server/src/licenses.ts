@@ -33,9 +33,10 @@ const LICENSE_FILE = /^(licen[sc]e|copying|(third.party.)?notice)/i;
 /** The directory of the server's package, and that of the whole project. */
 const SERVER = join(import.meta.dir, "..");
 const PROJECT = join(SERVER, "../..");
+const FONTS = join(PROJECT, "packages/fonts");
 
 /**
- * The licenses of all that is in the executable: first the project itself, then Bun and the packages by name.
+ * The licenses of all that is in the executable: first the project itself, then Bun, the packages and the fonts by name.
  * This is for use as a macro, which runs when the server is built, as the executable has no node_modules.
  */
 export function collectLicenses(): License[] {
@@ -58,7 +59,8 @@ export function collectLicenses(): License[] {
   visit(SERVER);
 
   const project = { ...readLicense(PROJECT), name: "mp-dev" };
-  return [project, ...[readBunLicense(), ...packages].sort((a, b) => a.name.localeCompare(b.name))];
+  const others = [readBunLicense(), ...packages, ...readFontLicenses()];
+  return [project, ...others.sort((a, b) => a.name.localeCompare(b.name))];
 }
 
 function readManifest(directory: string): Manifest {
@@ -67,9 +69,28 @@ function readManifest(directory: string): Manifest {
 
 function readLicense(directory: string): License {
   const { name, version, license } = readManifest(directory);
+  return { name, version, license, text: readLicenseText(directory) };
+}
+
+function readLicenseText(directory: string) {
   const files = readdirSync(directory).filter((file) => LICENSE_FILE.test(file));
-  const texts = files.sort().map((file) => readFileSync(join(directory, file), "utf8").trimEnd());
-  return { name, version, license, text: texts.join("\n\n\n") };
+  return files
+    .sort()
+    .map((file) => readFileSync(join(directory, file), "utf8").trimEnd())
+    .join("\n\n\n");
+}
+
+/** The fonts are not packages. They are in a list, and each has a directory. */
+function readFontLicenses(): License[] {
+  const fonts: Record<string, Omit<License, "text">> = JSON.parse(
+    readFileSync(join(FONTS, "fonts.json"), "utf8"),
+  );
+  return Object.entries(fonts).map(([directory, { name, version, license }]) => ({
+    name,
+    version,
+    license,
+    text: readLicenseText(join(FONTS, directory)),
+  }));
 }
 
 /** Bun is in the executable too. Its license, with those of the libraries in it, comes with its types. */

@@ -343,7 +343,7 @@ test("the fonts are those of the preferences, and come from the server", async (
 
   await terminalFontInput.click();
   await expect(options).toHaveText(monospace);
-  const loaded = page.waitForResponse(/FiraCode_400Regular/);
+  const loaded = page.waitForResponse(/FiraCode-Regular/);
   await options.filter({ hasText: "Fira Code" }).click();
   expect((await loaded).ok()).toBe(true);
   await expect(terminalFontInput).toHaveValue("Fira Code");
