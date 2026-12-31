@@ -20,6 +20,7 @@
     "./licenses": "./src/licenses.ts",
     "./open-directories": "./src/open-directories.ts",
     "./preferences": "./src/preferences.ts",
+    "./sandboxes": "./src/sandbox/sandboxes.ts",
     "./sessions": "./src/sessions.ts",
     "./shared-file": "./src/shared-file.ts",
     "./sql-tokens": "./src/databases/sql-tokens.ts",

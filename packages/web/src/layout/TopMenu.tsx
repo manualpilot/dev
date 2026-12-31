@@ -6,6 +6,7 @@ import { DOCUMENTATION } from "../about/links.ts";
 import { LicensesModal } from "../licenses/LicensesModal.tsx";
 import { Logo } from "../logo/Logo.tsx";
 import { PreferencesModal } from "../preferences/PreferencesModal.tsx";
+import { leaveWorkspace } from "../workspaces/leave.ts";
 import { useWorkspaces } from "../workspaces/WorkspacesProvider.tsx";
 
 const RECENT_WORKSPACES = 10;
@@ -55,6 +56,7 @@ export function TopMenu() {
                 <Menu.Item onClick={workspaces.manage}>Manage Workspaces</Menu.Item>
               </Menu.Sub.Dropdown>
             </Menu.Sub>
+            <Menu.Item onClick={leaveWorkspace}>Close Workspace</Menu.Item>
             <Menu.Item onClick={() => setPreferencesOpened(true)}>Preferences</Menu.Item>
           </Menubar.Dropdown>
         </Menubar.Menu>

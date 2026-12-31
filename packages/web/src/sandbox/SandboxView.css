@@ -1,0 +1,25 @@
+.sandbox-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sandbox-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+
+/* The controls stay in view, whatever the name is. */
+.sandbox-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sandbox-warning {
+  flex: none;
+  display: flex;
+  color: var(--mantine-color-orange-text);
+}

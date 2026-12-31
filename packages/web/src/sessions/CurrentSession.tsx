@@ -3,6 +3,7 @@ import type { SessionDocumentName, SessionStatus } from "@manualpilot/mp-dev-ser
 import type { FileLanguage } from "@manualpilot/mp-dev-server/file-languages";
 import type { Files } from "@manualpilot/mp-dev-server/files";
 import type { Forward } from "@manualpilot/mp-dev-server/forwards";
+import type { SandboxStatus } from "@manualpilot/mp-dev-server/sandboxes";
 import type { TerminalStates } from "@manualpilot/mp-dev-server/terminals";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 import type { Doc } from "yjs";
@@ -29,6 +30,8 @@ interface CurrentSession {
   dataSources: readonly DataSource[] | undefined;
   /** The languages that were picked for files in its workspace. They are undefined until the server has sent them. */
   languages: readonly FileLanguage[] | undefined;
+  /** What there is to know about its sandbox. It is null if it has none, and undefined until the server has sent it. */
+  sandbox: SandboxStatus | null | undefined;
 }
 
 const NONE: readonly string[] = [];
@@ -52,10 +55,22 @@ interface CurrentSessionProviderProps {
 
 export function CurrentSessionProvider(props: CurrentSessionProviderProps) {
   const { name, worktree, doc, status, children } = props;
-  const { files, unsaved = NONE, forwards, terminals, shell, dataSources, languages } = status;
+  const { files, unsaved = NONE, forwards, terminals, shell, dataSources, languages, sandbox } = status;
   const session = useMemo(
-    () => ({ name, worktree, doc, files, unsaved, forwards, terminals, shell, dataSources, languages }),
-    [name, worktree, doc, files, unsaved, forwards, terminals, shell, dataSources, languages],
+    () => ({
+      name,
+      worktree,
+      doc,
+      files,
+      unsaved,
+      forwards,
+      terminals,
+      shell,
+      dataSources,
+      languages,
+      sandbox,
+    }),
+    [name, worktree, doc, files, unsaved, forwards, terminals, shell, dataSources, languages, sandbox],
   );
   return <CurrentSessionContext value={session}>{children}</CurrentSessionContext>;
 }

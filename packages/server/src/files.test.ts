@@ -12,6 +12,7 @@ import {
 import { join } from "node:path";
 import { Doc } from "yjs";
 import { type FileNode, type Files, watchFiles } from "./files.ts";
+import { runDirectly } from "./run.ts";
 import { createTemporaryDirectory, git, initRepository } from "./test-repository.ts";
 
 const TOP = [".github/", "Docs/", "src/", ".gitignore", "A.txt", "b.txt"];
@@ -51,7 +52,7 @@ function write(path: string) {
 /** Starts to watch with these directories open, and waits for the first list. */
 async function start(...paths: string[]) {
   for (const path of paths) open.set(path, true);
-  watcher = watchFiles(worktree, open, (files) => lists.push(files));
+  watcher = watchFiles(runDirectly, worktree, open, (files) => lists.push(files));
   const end = Date.now() + 3000;
   while (lists.length === 0 && Date.now() < end) await Bun.sleep(5);
   return lists.at(-1);

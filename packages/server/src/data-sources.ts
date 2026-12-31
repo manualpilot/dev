@@ -5,6 +5,8 @@ import { Elysia, t } from "elysia";
 import { findSqliteFile, type SqliteOptions, sqlite } from "./databases/sqlite.ts";
 import { DatabaseError, type DatabaseKind, type Driver } from "./databases/types.ts";
 import { parseSessionName } from "./documents.ts";
+import { SandboxError } from "./sandbox/bubblewrap.ts";
+import type { openSandboxes } from "./sandbox/sandboxes.ts";
 
 /** A database that the sessions of a workspace can query. */
 export interface DataSource {
@@ -46,8 +48,11 @@ const DRIVERS: Record<DatabaseKind, Driver<any>> = { sqlite };
 
 const SELECT = "SELECT id, workspace_id AS workspaceId, kind, name, options FROM data_sources";
 
-/** Keeps the databases that were added to the workspaces, and asks them for what is in them. */
-export function openDataSources(db: Database) {
+/**
+ * Keeps the databases that were added to the workspaces, and asks them for what is in them. For a session with a sandbox,
+ * that happens in there, so it only has the databases that its own programs have too.
+ */
+export function openDataSources(db: Database, sandboxes: ReturnType<typeof openSandboxes>) {
   const list = db.query<DataSourceRow, [{ workspaceId: number }]>(
     `${SELECT} WHERE workspace_id = $workspaceId ORDER BY id`,
   );
@@ -93,6 +98,11 @@ export function openDataSources(db: Database) {
     location: DRIVERS[kind].describe(JSON.parse(options)),
     revision: revisions.get(id) ?? 0,
   });
+  const getPlace = (sessionId: number, worktree: string) => ({
+    worktree,
+    run: sandboxes.getRun(sessionId),
+    isSandboxed: sandboxes.has(sessionId),
+  });
   const listAll = (workspaceId: number) => list.all({ workspaceId }).map(toDataSource);
   const get = (id: number) => {
     const row = find.get({ id });
@@ -121,7 +131,7 @@ export function openDataSources(db: Database) {
     addSqlite: async (sessionId: number, path: string) => {
       const session = findSession.get({ sessionId });
       if (!session) return;
-      const options = await findSqliteFile(path, session.worktree);
+      const options = await findSqliteFile(path, getPlace(sessionId, session.worktree));
       const { workspaceId } = session;
       const row = { workspaceId, kind: "sqlite", name: basename(options.file) } as const;
       const id = insert.get({ ...row, options: JSON.stringify(options) })?.id;
@@ -174,7 +184,7 @@ export function openDataSources(db: Database) {
       const { kind, options, worktree } = found;
       return DRIVERS[kind].readSchema(
         JSON.parse(options),
-        worktree,
+        getPlace(sessionId, worktree),
         AbortSignal.any([signal, stopping.signal]),
       );
     },
@@ -185,7 +195,7 @@ export function openDataSources(db: Database) {
       const { workspaceId, kind, options, worktree } = found;
       const { isSchemaChanged, ...result } = await DRIVERS[kind].query(
         JSON.parse(options),
-        worktree,
+        getPlace(sessionId, worktree),
         text,
         AbortSignal.any([signal, stopping.signal]),
       );
@@ -279,7 +289,7 @@ function toSessionId(name: string) {
 }
 
 function toMessage(error: unknown) {
-  if (error instanceof DatabaseError) return error.message;
+  if (error instanceof DatabaseError || error instanceof SandboxError) return error.message;
   if (error instanceof Error && error.name === "AbortError") return "The query was stopped";
   console.error(error);
   return "The server could not use this database";

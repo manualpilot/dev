@@ -25,6 +25,7 @@
       <a href="#run">Run</a>
       <a href="#commands">Commands</a>
       <a href="#service">Service</a>
+      <a href="#sandbox">Sandbox</a>
       <a href="#environment">Environment variables</a>
       <a href="#files">Files</a>
       <a href="#https">HTTPS</a>
@@ -56,7 +57,7 @@
         </li>
       </ol>
       <p class="note">
-        Whoever logs in has a terminal as the user that runs the server, so use a strong password. Only this computer
+        Whoever logs in can have a terminal as the user that runs the server, so use a strong password. Only this computer
         can reach the server, unless you set up <a href="#https">HTTPS</a>.
       </p>
     </section>
@@ -141,6 +142,67 @@
       </p>
     </section>
 
+    <section id="sandbox">
+      <h2>Sandbox</h2>
+      <p>
+        Every session runs in a sandbox of its own, with its own clone of the repository. Programs in it cannot see your
+        home directory, other sessions or the database of mp-dev, and cannot connect to anything until you allow it.
+        This needs Ubuntu 26.04 with systemd, and these packages:
+      </p>
+      <pre><code>sudo apt install bubblewrap nftables iproute2</code></pre>
+      <p>
+        Without them, terminals show an error. <code>sudo</code> and Docker do not work in a sandbox. In the settings of
+        a workspace, you can turn the sandbox off. The sessions then have worktrees, and terminals have all rights of
+        your user. Turning it on or off closes the sessions of the workspace.
+      </p>
+      <h3>Commits</h3>
+      <p>
+        The server fetches every commit into the repository of the workspace, from where you push it. It goes to the
+        branch of the same name. If that is checked out there, or has other commits, it goes to
+        <code>sandbox/&lt;branch&gt;</code>, which you merge yourself:
+      </p>
+      <pre><code>git merge sandbox/main</code></pre>
+      <p>
+        Do not run Git in the clone of a session outside of its sandbox, as a program could have changed what Git runs
+        there.
+      </p>
+      <h3>Tools and logins</h3>
+      <p>
+        A sandbox can read the programs in your <code>PATH</code>. You can add other paths in the settings of the
+        workspace or in the Sandbox panel, such as <code>~/.zshrc</code>, and variables with tokens. A sandbox that
+        runs gets most of them at once, and has to start again for the others. The sandboxes of a workspace share a home
+        directory of their own, so you log in to an agent once for each workspace.
+      </p>
+      <h3>sandbox.json</h3>
+      <p>
+        A project can say what it needs in <code>.mp-dev/sandbox.json</code>, which has to be committed. All of it is
+        optional. Nothing that gives a sandbox more than it has counts until you approve it.
+      </p>
+      <pre><code>{
+  "files": {
+    "read": ["~/.config/gh", "../shared-assets"],
+    "write": ["~/.cache/ms-playwright"]
+  },
+  "environment": {
+    "set": { "NODE_ENV": "development" },
+    "pass": ["NPM_TOKEN"] // you add the value yourself
+  },
+  "network": {
+    "hosts": ["registry.npmjs.org", "*.github.com", "github.com:22"],
+    "host_ports": ["tcp:5432"], // of this computer, as localhost:5432
+    "forwards": [5173]
+  },
+  "devices": ["/dev/kvm"],
+  "limits": { "memory": "8G", "processes": 2000 },
+  "setup": "bun install" // runs once for each clone
+}</code></pre>
+      <p class="note">
+        Whatever a sandbox can read can leave through any host that you allow. A service on an allowed port of this
+        computer can be a way out of the sandbox, such as a database with a superuser that can run commands. Bubblewrap
+        shares the kernel with your system, so it is not made for code that you do not trust at all.
+      </p>
+    </section>
+
     <section id="environment">
       <h2>Environment variables</h2>
       <p>All of them are optional. They can also be in a <code>.env</code> file in the working directory.</p>
@@ -220,7 +282,14 @@
             </tr>
             <tr>
               <td><code>worktrees/</code></td>
-              <td>Where new worktrees go, unless you choose another directory in the preferences.</td>
+              <td>
+                Where new worktrees go, and the clones of sessions with a <a href="#sandbox">sandbox</a>, unless you
+                choose another directory in the preferences.
+              </td>
+            </tr>
+            <tr>
+              <td><code>sandbox-homes/</code></td>
+              <td>The home directories of the sandboxes, with the logins of agents. Each goes with its workspace.</td>
             </tr>
             <tr>
               <td><code>cert.pem</code>, <code>key.pem</code></td>

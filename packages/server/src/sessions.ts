@@ -3,11 +3,13 @@ import { resolve } from "node:path";
 import type { Hocuspocus } from "@hocuspocus/server";
 import { Elysia, t } from "elysia";
 import { Doc, encodeStateAsUpdate } from "yjs";
-import { expandHome, findPathError } from "./directories.ts";
+import type { openClones } from "./clones.ts";
+import { expandHome, findPathError, findWorktreePathError } from "./directories.ts";
 import { announceChange, countWindows, type openDocuments, type SessionLosses } from "./documents.ts";
 import type { openForwards } from "./forwards.ts";
 import { type BranchRejection, openRepository, openWorktree } from "./git.ts";
 import type { openPreferences } from "./preferences.ts";
+import type { openSandboxes } from "./sandbox/sandboxes.ts";
 import { TABS } from "./tabs.ts";
 import type { openTerminals } from "./terminals.ts";
 import { getWorktreePath } from "./worktree-path.ts";
@@ -18,7 +20,7 @@ export interface Session {
   id: number;
   /** Any text. Two sessions can have the same name. */
   name: string;
-  /** The directory with the files that it is about, as an absolute path. Only sessions from before worktrees share one. */
+  /** The directory with the files that it is about, as an absolute path. With a sandbox, that is a clone. */
   worktree: string;
   /** How many windows have it open. */
   connected: number;
@@ -40,7 +42,7 @@ export interface CloseObstacles extends SessionLosses {
   others: number;
 }
 
-/** The sessions of a workspace that has been opened, which has at least one. */
+/** The sessions of a workspace that is open, which has at least one. */
 export type Sessions = readonly [Session, ...Session[]];
 
 /** Reads and changes the sessions of a workspace, which is given by its name. There should be only one of these. */
@@ -48,13 +50,21 @@ export function querySessions(
   db: Database,
   documents: Hocuspocus,
   preferences: ReturnType<typeof openPreferences>,
+  clones: ReturnType<typeof openClones>,
 ) {
-  const findDirectory = db.query<{ directory: string }, [{ workspace: string }]>(
-    "SELECT directory FROM workspaces WHERE name = $workspace",
+  const findWorkspace = db.query<{ id: number; directory: string; sandbox: number }, [{ workspace: string }]>(
+    "SELECT id, directory, sandbox FROM workspaces WHERE name = $workspace",
+  );
+  const setSandbox = db.query<null, [{ workspace: string; sandbox: number }]>(
+    "UPDATE workspaces SET sandbox = $sandbox WHERE name = $workspace",
   );
   const list = db.query<SessionRow, [{ workspace: string }]>(
     `SELECT sessions.id, sessions.name, worktree FROM sessions JOIN workspaces ON workspaces.id = workspace_id
      WHERE workspaces.name = $workspace ORDER BY sessions.id`,
+  );
+  const listNeighbors = db.query<{ id: number }, [{ id: number }]>(
+    `SELECT id FROM sessions WHERE workspace_id = (SELECT workspace_id FROM sessions WHERE id = $id)
+     ORDER BY id`,
   );
   const insert = db.query<
     SessionRow,
@@ -74,30 +84,56 @@ export function querySessions(
      WHERE id = $id AND workspace_id = (SELECT id FROM workspaces WHERE name = $workspace)`,
   );
 
+  /** The ids of the sessions that are new since the last time that someone asked. */
+  const added = new Set<number>();
   const toSession = (row: SessionRow): Session => ({ ...row, connected: countWindows(documents, row.id) });
   const readAll = (workspace: string): Sessions | undefined => {
     const [first, ...others] = list.all({ workspace }).map(toSession);
     return first && [first, ...others];
   };
 
-  /** The worktrees that are taken are those of the sessions that stay. */
-  const add = async (workspace: string, { branch, worktree }: NewSession, taken: readonly string[]) => {
-    const directory = findDirectory.get({ workspace })?.directory;
-    if (directory === undefined) return;
+  /** There can be a worktree at the default path of a clone, from before the workspace had a sandbox. */
+  const findFreePath = async (path: string) => {
+    for (let number = 2, free = path; ; free = `${path}-${number++}`)
+      if (!(await findWorktreePathError(free))) return free;
+  };
+  /**
+   * The worktrees that are taken are those of the sessions that stay. Whether the session has a sandbox is up to the
+   * workspace, unless that is about to change.
+   */
+  const add = async (
+    workspace: string,
+    { branch, worktree }: NewSession,
+    taken: readonly string[],
+    isSandboxed = findWorkspace.get({ workspace })?.sandbox === 1,
+  ) => {
+    const found = findWorkspace.get({ workspace });
+    if (!found) return;
     const parent = preferences.get()["git.defaultWorktreePath"];
-    const path = resolve(worktree ?? getWorktreePath(parent, workspace, branch));
-    const opened = await openWorktree(directory, { branch, path, taken });
+    const defaultPath = resolve(getWorktreePath(parent, workspace, branch));
+    const path =
+      worktree !== undefined
+        ? resolve(worktree)
+        : isSandboxed
+          ? await findFreePath(defaultPath)
+          : defaultPath;
+    const options = { branch, path, taken };
+    const opened = isSandboxed
+      ? await clones.open(found, options)
+      : await openWorktree(found.directory, options, clones.findAround);
     if (typeof opened !== "string") return opened;
     const row = insert.get({ workspace, name: branch, worktree: opened, state: createState() });
-    return row ? toSession(row) : undefined;
+    if (!row) return;
+    added.add(row.id);
+    return toSession(row);
   };
-  /** Adds the session that a workspace starts with, for its main branch. If there is still another, that closes. */
-  const addDefault = async (workspace: string) => {
-    const directory = findDirectory.get({ workspace })?.directory;
+  /** Adds the session that a workspace starts with, for its main branch. Any others are about to close. */
+  const addDefault = async (workspace: string, isSandboxed?: boolean) => {
+    const directory = findWorkspace.get({ workspace })?.directory;
     if (directory === undefined) return;
     const repository = await openRepository(directory);
     if ("error" in repository) return repository;
-    return add(workspace, { branch: repository.mainBranch }, []);
+    return add(workspace, { branch: repository.mainBranch }, [], isSandboxed);
   };
 
   // Git takes a while, so what adds sessions to a workspace waits until the one before is done. Otherwise two windows
@@ -110,6 +146,14 @@ export function querySessions(
   };
 
   return {
+    /** Returns the ids of the sessions that were added since the last call, in any workspace. */
+    takeAdded: () => {
+      const ids = [...added];
+      added.clear();
+      return ids;
+    },
+    /** The ids of all sessions of the workspace that a session is in, with its own. */
+    listNeighbors: (id: number) => listNeighbors.all({ id }).map((row) => row.id),
     /** The first one that was added comes first. */
     list: readAll,
     /** The same, but a workspace without sessions gets its first one. */
@@ -131,16 +175,30 @@ export function querySessions(
     },
     /**
      * Its tabs, panels, buffers and queries go with it, but its worktree is left alone. Returns the ones that are left.
-     * The last one makes way for a new one, and stays if that cannot be added.
+     * After the last one, the workspace is closed, until something opens it again.
      */
     remove: (workspace: string, id: number) =>
       inTurn(workspace, async () => {
-        if (list.all({ workspace }).every((row) => row.id === id)) {
-          const added = await addDefault(workspace);
-          if (added && "error" in added) return added;
-        }
+        if (!findWorkspace.get({ workspace })) return;
         remove.run({ workspace, id });
-        return readAll(workspace);
+        return list.all({ workspace }).map(toSession);
+      }),
+    /**
+     * Turns the sandbox of a workspace on or off. All of its sessions make way for a new one, as they have clones with a
+     * sandbox and worktrees without. If that cannot be added, everything stays as it is.
+     */
+    setSandbox: (workspace: string, isEnabled: boolean) =>
+      inTurn(workspace, async () => {
+        const found = findWorkspace.get({ workspace });
+        if (!found || (found.sandbox === 1) === isEnabled) return;
+        const old = list.all({ workspace });
+        // Without any, the first one comes when the workspace opens.
+        const added = old.length > 0 ? await addDefault(workspace, isEnabled) : undefined;
+        if (added && "error" in added) return added;
+        db.transaction(() => {
+          setSandbox.run({ workspace, sandbox: isEnabled ? 1 : 0 });
+          for (const { id } of old) remove.run({ workspace, id });
+        })();
       }),
   };
 }
@@ -152,6 +210,8 @@ export function createSessionsApi(
   findLosses: ReturnType<typeof openDocuments>["findLosses"],
   terminals: ReturnType<typeof openTerminals>,
   forwards: ReturnType<typeof openForwards>,
+  sandboxes: ReturnType<typeof openSandboxes>,
+  followSessions: () => Promise<void>,
 ) {
   return (
     new Elysia({ prefix: "/workspaces/:name/sessions" })
@@ -168,6 +228,7 @@ export function createSessionsApi(
           const added = await sessions.add(params.name, { branch, worktree });
           if (!added) return status(404, { error: "Not found" });
           if ("error" in added) return status(409, added);
+          await followSessions();
           announceChange(documents);
           return added;
         },
@@ -188,7 +249,7 @@ export function createSessionsApi(
           body: t.Object({ name: t.String() }),
         },
       )
-      // Returns the ones that are left, or a new one after the last. It does not matter if another window was first.
+      // Returns the ones that are left, which are none after the last. It does not matter if another window was first.
       // While windows other than the given one have the session open, or something would be lost, it only closes with
       // "force".
       .delete(
@@ -203,9 +264,10 @@ export function createSessionsApi(
           if (!isFree && !query.force) return status(409, obstacles);
           const left = await sessions.remove(params.name, params.id);
           if (!left) return status(404, { error: "Not found" });
-          if ("error" in left) return status(409, { error: left.error });
           terminals.prune();
           await forwards.prune();
+          await sandboxes.prune();
+          await followSessions();
           announceChange(documents);
           return left;
         },

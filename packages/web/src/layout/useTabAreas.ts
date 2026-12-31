@@ -11,6 +11,8 @@ export interface OpenView extends View {
   language?: string;
   /** Only a terminal has one. */
   status?: TerminalStatus;
+  /** Whether something in it waits for the user. A terminal has that in its status. */
+  needsUser?: boolean;
 }
 
 /** Where the tab of a query is. */

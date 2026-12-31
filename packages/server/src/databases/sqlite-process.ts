@@ -1,20 +1,30 @@
+import { open, stat } from "node:fs/promises";
+import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { type SqlToken, splitStatements } from "./sql-tokens.ts";
 import type { Cell, DatabaseObject, DatabaseSchema, QueryResult, StatementResult } from "./types.ts";
 
-/** What a process gets to do, as JSON in its input: read the schema, or run a query. */
-export interface SqliteRequest {
-  /** The absolute path of the database. */
-  file: string;
-  /** Without one, it is the schema that is asked for. */
-  query?: string;
-}
+/**
+ * What a process gets to do, as JSON in its input: tell whether there is a database, read the schema, or run a query. The
+ * file is the absolute path of the database.
+ */
+export type SqliteRequest = { file: string } & (
+  | { kind: "check" }
+  | { kind: "schema" }
+  | { kind: "query"; query: string }
+);
 
 /** What it answers, as JSON in its output. */
-export type SqliteResponse = { answer: DatabaseSchema | QueryAnswer } | { error: string };
+export type SqliteResponse = { answer: SqliteAnswer } | { error: string };
+
+/** For a check, this is null. */
+export type SqliteAnswer = DatabaseSchema | QueryAnswer | null;
 
 export type QueryAnswer = QueryResult & { isSchemaChanged: boolean };
+
+/** What the file of a database starts with. */
+const HEADER = "SQLite format 3\0";
 
 /** How many rows a statement can return. */
 const MAX_ROWS = 1000;
@@ -44,21 +54,45 @@ const GROUPS = [
 
 /**
  * Answers one request about an SQLite database. SQLite does its work right where it is called, so in the server a slow
- * query would keep everyone waiting, and nothing could stop it.
+ * query would keep everyone waiting, and nothing could stop it. The process can also be in a sandbox, which has other
+ * files than the server.
  */
 export async function runSqliteProcess() {
   const request: SqliteRequest = await Bun.stdin.json();
-  await Bun.write(Bun.stdout, JSON.stringify(respond(request)));
+  const { file } = request;
+  const error = await findFileError(file, request.kind === "check");
+  // What a query attaches is found from here.
+  if (error === undefined) process.chdir(dirname(file));
+  const response = error === undefined ? respond(request) : { error };
+  await Bun.write(Bun.stdout, JSON.stringify(response));
 }
 
-export function respond({ file, query }: SqliteRequest): SqliteResponse {
+/** Finds why a file cannot be used. SQLite itself only says that it cannot open it. */
+async function findFileError(file: string, withContent: boolean) {
+  const stats = await stat(file).catch(() => null);
+  if (!stats) return `There is no file '${file}'`;
+  if (!stats.isFile()) return `'${file}' is not a file`;
+  if (!withContent) return;
   try {
-    const url = pathToFileURL(file);
+    const handle = await open(file);
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(HEADER.length), 0, HEADER.length, 0);
+    await handle.close();
+    // An empty file is a database without any tables.
+    if (bytesRead > 0 && buffer.toString("latin1") !== HEADER) return `'${file}' is not an SQLite database`;
+  } catch {
+    return `The server cannot read '${file}'`;
+  }
+}
+
+export function respond(request: SqliteRequest): SqliteResponse {
+  if (request.kind === "check") return { answer: null };
+  try {
+    const url = pathToFileURL(request.file);
     // Otherwise it makes a new database if there is none.
     url.searchParams.set("mode", "rw");
     const db = new DatabaseSync(url, { timeout: BUSY_TIMEOUT });
     try {
-      return { answer: query === undefined ? readSchema(db) : runQuery(db, query) };
+      return { answer: request.kind === "schema" ? readSchema(db) : runQuery(db, request.query) };
     } finally {
       db.close();
     }

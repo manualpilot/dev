@@ -12,6 +12,7 @@ import type { Api } from "./api.ts";
 import { LOGIN_COOKIE, LOGIN_COOKIES, openAuth } from "./auth.ts";
 import { openDatabase } from "./database.ts";
 import { type Forward, openForwards } from "./forwards.ts";
+import { openSandboxes } from "./sandbox/sandboxes.ts";
 import { createOpenApp } from "./test-app.ts";
 import { createTemporaryDirectory } from "./test-repository.ts";
 import { listen } from "./tls.ts";
@@ -64,8 +65,9 @@ function serveLocal(port = 0, hostname = "127.0.0.1") {
 
 /** Starts the server with the same database, as after a restart. */
 function start() {
-  forwards = openForwards(db, INTERVAL);
-  const app = createOpenApp(db, forwards);
+  const sandboxes = openSandboxes(db, directory);
+  forwards = openForwards(db, sandboxes, INTERVAL);
+  const app = createOpenApp(db, { sandboxes, forwards });
   const stopServer = listen(app, 0, directory, { watchInterval: INTERVAL, onListen: forwards.start });
   ownPort = app.server?.port ?? 0;
   const url = `${app.server?.url.protocol}//localhost:${ownPort}`;
@@ -79,7 +81,9 @@ function start() {
 beforeEach(async () => {
   directory = createTemporaryDirectory();
   db = openDatabase(":memory:");
-  db.run("INSERT INTO workspaces (id, name, directory, last_opened_at) VALUES (1, 'one', '/', 0)");
+  db.run(
+    "INSERT INTO workspaces (id, name, directory, last_opened_at, sandbox) VALUES (1, 'one', '/', 0, 0)",
+  );
   for (const name of ["a", "b"])
     db.run("INSERT INTO sessions (workspace_id, name, worktree) VALUES (1, ?, '/')", [name]);
   const auth = openAuth(db);
@@ -163,7 +167,13 @@ function isOpen(port: number, host = "localhost") {
 
 test("requests go to the local port, and the answers come back as they are", async () => {
   const { publicPort, ...others } = await add(local.port ?? 0);
-  expect(others).toEqual({ id: 1, localPort: local.port ?? 0, enabled: true, isLocalUp: true });
+  expect(others).toEqual({
+    id: 1,
+    localPort: local.port ?? 0,
+    enabled: true,
+    isLocalUp: true,
+    isDirect: false,
+  });
   const url = `http://localhost:${publicPort}`;
   const body = "x".repeat(3_000_000);
   const response = await visit(url, { method: "POST", body });
@@ -268,7 +278,14 @@ test("the public port can be the same as the local one, which stays free for thi
   await restartWithCertificate("first");
   const port = local.port ?? 0;
   const { data } = await api.forwards.post({ session: "session-1", localPort: port, publicPort: port });
-  expect(data).toEqual({ id: 1, localPort: port, publicPort: port, enabled: true, isLocalUp: true });
+  expect(data).toEqual({
+    id: 1,
+    localPort: port,
+    publicPort: port,
+    enabled: true,
+    isLocalUp: true,
+    isDirect: true,
+  });
   const url = `https://${getPublicAddress()}:${port}`;
   expect((await fetch(url, { tls })).status).toBe(401);
   expect((await visit(url, { tls })).status).toBe(201);

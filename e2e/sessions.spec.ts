@@ -402,10 +402,22 @@ test.describe("closing", () => {
     await expect(workbench.tabs(MAIN)).toHaveCount(1);
   });
 
-  test("the only session starts a new one", async ({ workbench }) => {
+  test("the last session closes the workspace, in every window", async ({ context, page, workbench }) => {
     await workbench.openTabs();
     await workbench.drag("Left panel", 40);
+    const other = await context.newPage();
+    await new Workbench(other).open();
     await (await workbench.openSessionMenu(0)).close.click();
+    await page
+      .getByRole("dialog", { name: "Close session main?" })
+      .getByRole("button", { name: "Close session" })
+      .click();
+    for (const window of [page, other]) {
+      await expect(window).toHaveURL("/");
+      await expect(window.getByRole("dialog", { name: "Workspaces" })).toBeVisible();
+    }
+
+    await page.getByRole("dialog", { name: "Workspaces" }).getByRole("link", { name: "Open" }).click();
     await expectNewSession(workbench);
     await expect(workbench.sessions()).toHaveText(["main"]);
     await expectCurrent(workbench, 0);

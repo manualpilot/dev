@@ -214,7 +214,7 @@ test("the top bar only has the menus and the sessions, and the bottom bar is emp
 });
 
 for (const { name, items } of [
-  { name: "File", items: ["Workspaces", "Preferences"] },
+  { name: "File", items: ["Workspaces", "Close Workspace", "Preferences"] },
   { name: "Help", items: ["About", "Documentation", "Licenses"] },
 ] as const) {
   test(`the ${name} menu opens when clicked, and closes again`, async ({ page, workbench }) => {

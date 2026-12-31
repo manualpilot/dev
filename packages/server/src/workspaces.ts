@@ -1,9 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { resolve } from "node:path";
 import { Elysia, t } from "elysia";
+import type { openClones } from "./clones.ts";
 import { expandHome, findPathError } from "./directories.ts";
 import type { openForwards } from "./forwards.ts";
-import { findSameRepository, listBranches, openRepository } from "./git.ts";
+import { describeCloneError, findSameRepository, listBranches, openRepository } from "./git.ts";
+import type { openSandboxes } from "./sandbox/sandboxes.ts";
 import type { querySessions, Sessions } from "./sessions.ts";
 import type { openTerminals } from "./terminals.ts";
 
@@ -31,6 +33,9 @@ export function createWorkspacesApi(
   sessions: ReturnType<typeof querySessions>,
   terminals: ReturnType<typeof openTerminals>,
   forwards: ReturnType<typeof openForwards>,
+  sandboxes: ReturnType<typeof openSandboxes>,
+  clones: ReturnType<typeof openClones>,
+  followSessions: () => Promise<void>,
 ) {
   const list = db.query<Workspace, []>(
     "SELECT name, directory FROM workspaces ORDER BY last_opened_at DESC, id DESC",
@@ -44,6 +49,9 @@ export function createWorkspacesApi(
   );
   const open = db.query<Workspace, [{ name: string; now: number }]>(
     "UPDATE workspaces SET last_opened_at = $now WHERE name = $name RETURNING name, directory",
+  );
+  const findSandbox = db.query<{ id: number; sandbox: number; home: string | null }, [{ name: string }]>(
+    "SELECT id, sandbox, sandbox_home AS home FROM workspaces WHERE name = $name",
   );
   const remove = db.query<Workspace, [{ name: string }]>(
     "DELETE FROM workspaces WHERE name = $name RETURNING name, directory",
@@ -71,6 +79,9 @@ export function createWorkspacesApi(
           if (nameError) return status(400, reject("name", nameError));
           const pathError = findPathError(directory);
           if (pathError) return status(400, reject("directory", pathError));
+          // Git would run what a sandbox left in there.
+          if (clones.findAround(directory) !== undefined)
+            return status(400, reject("directory", describeCloneError(directory)));
           const repository = await openRepository(directory);
           if ("error" in repository) return status(400, reject("directory", repository.error));
 
@@ -99,6 +110,8 @@ export function createWorkspacesApi(
         if (opened && "error" in opened) return status(409, { error: opened.error });
         const workspace = open.get({ name, now: Date.now() });
         if (!workspace || !opened) return status(404, { error: "Not found" });
+        // It can have its first session now.
+        await followSessions();
         return { ...workspace, sessions: opened } satisfies OpenWorkspace;
       })
       // For the form to add a session.
@@ -107,13 +120,18 @@ export function createWorkspacesApi(
         if (!workspace) return status(404, { error: "Not found" });
         const repository = await openRepository(workspace.directory);
         if ("error" in repository) return status(409, repository);
-        return listBranches(workspace.directory);
+        const { id = 0, sandbox = 0 } = findSandbox.get({ name }) ?? {};
+        return sandbox ? clones.listBranches({ ...workspace, id }) : listBranches(workspace.directory);
       })
       // Its sessions go with it, but the directory itself is left alone.
       .delete("/:name", async ({ params: { name }, status }) => {
+        const home = findSandbox.get({ name })?.home;
         const removed = remove.get({ name });
         terminals.prune();
         await forwards.prune();
+        await sandboxes.prune();
+        await followSessions();
+        if (home) await sandboxes.removeHome(home);
         return removed ?? status(404, { error: "Not found" });
       })
   );

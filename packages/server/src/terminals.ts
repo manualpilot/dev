@@ -1,11 +1,14 @@
 import type { Database } from "bun:sqlite";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
-import { basename, delimiter, join } from "node:path";
+import { basename, join } from "node:path";
 import type { ServerWebSocket } from "bun";
 import { Elysia, type Static, t } from "elysia";
 import { isSameOrigin, type SessionDocumentName } from "./documents.ts";
+import { getUserEnvironment } from "./environment.ts";
 import { getConfigDirectory } from "./preferences.ts";
+import { SandboxError } from "./sandbox/bubblewrap.ts";
+import type { openSandboxes, TerminalPlace } from "./sandbox/sandboxes.ts";
 import { prepareHooks } from "./shell-hooks/index.ts";
 import { TerminalJournal, type TerminalSize } from "./terminal-journal.ts";
 import { StatusTracker, type TerminalStatus } from "./terminal-status.ts";
@@ -59,7 +62,7 @@ interface Watcher {
   last: string;
 }
 
-type Window = Pick<ServerWebSocket, "sendText" | "sendBinary" | "close">;
+type Window = Pick<ServerWebSocket, "sendText" | "sendBinary" | "close" | "readyState">;
 
 /** What a terminal knows about a window that shows it. */
 interface Viewer {
@@ -78,19 +81,19 @@ interface Viewer {
  */
 const MAX_BEHIND = 2 * 1024 * 1024;
 
+const NOT_STARTED = "The server could not start the shell";
+
 /** In milliseconds. The system does not tell when another program comes to the foreground. */
 const CHECK_INTERVAL = 1000;
 
 /** The flag of a terminal that gives a program whole lines. A shell has it off while the user types at its prompt. */
 const ICANON = process.platform === "darwin" ? 0x100 : 0x2;
 
-/** What is about the server, or about the terminal that it was started from, and not about the user. */
-const NOT_INHERITED =
-  /^(NODE_ENV|PORT|DATABASE_PATH|TRUST_PROXY|NODE|npm_.*|BUN_INTERNAL_.*|COLUMNS|LINES|SHLVL|TERM_PROGRAM.*|TMUX.*)$/;
-
-/** What systemd tells the server when it runs as a service. */
-const FROM_SYSTEMD =
-  /^(NOTIFY_SOCKET|INVOCATION_ID|JOURNAL_STREAM|SYSTEMD_EXEC_PID|MANAGERPID.*|MEMORY_PRESSURE_.*)$/;
+/**
+ * Clears a terminal, with the modes that a program can have set. The web app does the same when it connects, and says
+ * there why a reset alone is not enough.
+ */
+const RESET = "\x07\x1b\\\x1b[?1000;1002;1003;1005;1006;1015;1016;1004;1049;2004;2026l\x1bc";
 
 /** Where the images are that were pasted in a terminal. */
 export function getImageDirectory(directory = getConfigDirectory()) {
@@ -100,10 +103,12 @@ export function getImageDirectory(directory = getConfigDirectory()) {
 /**
  * Keeps the terminals of the sessions. One starts when the first window shows it, with the shell of the user in the
  * worktree of the session, and goes on until that ends or its tab closes, whether or not a window shows it. All windows
- * that do show the same. The directory is for the files that they need.
+ * that do show the same. If the session has a sandbox, the shell only starts in there. The directory is for the files
+ * that they need.
  */
 export function openTerminals(
   db: Database,
+  sandboxes: ReturnType<typeof openSandboxes>,
   checkInterval = CHECK_INTERVAL,
   directory = getConfigDirectory(),
 ) {
@@ -142,8 +147,10 @@ export function openTerminals(
   const start = (name: string, size: TerminalSize) => {
     const id = parseTerminalName(name);
     const session = id === undefined ? undefined : findSession.get({ id });
-    if (!session) return;
-    const terminal = new Terminal(session.worktree, size, join(directory, "shell-hooks"), {
+    if (id === undefined || !session) return;
+    const startShell: StartShell = async (options) =>
+      spawnShell(session.worktree, directory, await sandboxes.openTerminal(id), options);
+    const terminal = new Terminal(size, startShell, {
       onStatus: tell,
       onEnd: () => {
         // It may have made way for another one.
@@ -170,28 +177,49 @@ export function openTerminals(
         if (id === undefined || !findSession.get({ id })) close(name);
       }
     },
+    /**
+     * Ends the shells of a session, and gives its terminals new ones once a task is done. That can stop the sandbox that
+     * they were in. The terminals stay in the windows that show them.
+     */
+    restart: async (sessionId: number, task: () => Promise<void>) => {
+      const own = [...terminals].flatMap(([name, terminal]) =>
+        parseTerminalName(name) === sessionId ? [terminal] : [],
+      );
+      for (const terminal of own) terminal.clear();
+      await task();
+      await Promise.all(own.map((terminal) => terminal.restart()));
+      tell();
+    },
     /** For when the server stops. */
     closeAll: () => {
       clearInterval(timer);
       watchers.clear();
       for (const name of terminals.keys()) close(name);
     },
-    receive: (window: Window, name: string, request: TerminalRequest) => {
+    receive: async (window: Window, name: string, request: TerminalRequest) => {
       if (request.type === "printed") return terminals.get(name)?.confirm(window, request.length);
-      if (request.type !== "size") return terminals.get(name)?.receive(window, request.data, request.type);
+      if (request.type !== "size") {
+        const terminal = terminals.get(name);
+        // The user can type before the shell is there. If it does not start, the window knows that from the size.
+        await terminal?.started.catch(() => {});
+        return terminal?.receive(window, request.data, request.type);
+      }
       const { cols, rows } = request;
       try {
         const terminal = terminals.get(name) ?? start(name, { cols, rows });
+        await terminal?.started;
+        // It can be gone by now.
+        if (window.readyState !== WebSocket.OPEN) return;
         if (terminal) return terminal.show(window, { cols, rows });
       } catch (error) {
-        console.error(error);
+        return send(window, { type: "error", error: describeError(error) });
       }
-      send(window, { type: "error", error: "The server could not start the shell" });
+      send(window, { type: "error", error: NOT_STARTED });
     },
     leave: (window: Window, name: string) => terminals.get(name)?.leave(window),
     /** Saves an image for the programs in a terminal, and returns its path, or undefined if there is no such terminal. */
     addImage: (name: string, image: Uint8Array, extension: string) =>
-      terminals.get(name)?.addImage(getImageDirectory(directory), image, extension),
+      terminals.get(name)?.addImage(image, extension),
     /** The name of the program that the shell waits for, if there is one. */
     findProcess: (name: string) => terminals.get(name)?.findProcess(),
     /** Counts the terminals with a program that the shell waits for. */
@@ -222,52 +250,65 @@ export function openTerminals(
   };
 }
 
+/** What runs in a terminal. */
+interface Shell {
+  process: Bun.Subprocess;
+  /** Whether that is only what brought the shell into a sandbox, and waits for it. */
+  isWrapped: boolean;
+  /** Where it finds the images that are pasted. */
+  imageDirectory: string;
+  /** Ends what goes on without the terminal. */
+  stop: () => void;
+}
+
+interface ShellOptions {
+  size: TerminalSize;
+  onOutput: (output: Uint8Array) => void;
+  onExit: () => void;
+}
+
+/** Throws if the shell cannot start. */
+type StartShell = (options: ShellOptions) => Promise<Shell>;
+
 class Terminal {
-  readonly #process: Bun.Subprocess;
+  readonly #startShell: StartShell;
+  /** Undefined while it is about to start. */
+  #shell: Shell | undefined;
+  /** Counts the shells that it has had. What an earlier one still says does not matter. */
+  #run = 0;
+  #isClosed = false;
+  /** Until its shell is there. */
+  started: Promise<void>;
   readonly #journal: TerminalJournal;
   #size: TerminalSize;
   readonly #windows = new Map<Window, Viewer>();
   /** The window that was used last. Only the replies of this one count, as all of them have the same to say. */
   #lastUsed: Window | undefined;
-  #program: string;
-  readonly #tracker = new StatusTracker();
+  #program = basename(findShell());
+  #tracker = new StatusTracker();
   readonly #onStatus: () => void;
+  readonly #onEnd: () => void;
   /** Whether the user has typed something. What runs before that is the profile. */
   #hasInput = false;
   /** The paths of the images that were pasted in it. */
   readonly #images: string[] = [];
 
   constructor(
-    directory: string,
     size: TerminalSize,
-    hooksDirectory: string,
+    startShell: StartShell,
     { onStatus, onEnd }: { onStatus: () => void; onEnd: () => void },
   ) {
     this.#size = size;
+    this.#startShell = startShell;
     this.#onStatus = onStatus;
+    this.#onEnd = onEnd;
     this.#journal = new TerminalJournal(size);
-    const shell = findShell();
-    this.#program = basename(shell);
-    const env = getEnvironment(shell);
-    // It also works without the hooks, if there is no place for their files.
-    const hooks = attempt(() => prepareHooks(shell, hooksDirectory, env));
-    this.#process = Bun.spawn([shell, ...(hooks?.args ?? [])], {
-      // The dash makes it a login shell, which loads the profile of the user.
-      argv0: `-${basename(shell)}`,
-      cwd: directory,
-      env: { ...env, ...hooks?.env },
-      terminal: { ...size, data: (_, output) => this.#print(output) },
-      onExit: () => {
-        this.#tell({ type: "end" });
-        this.close();
-        onEnd();
-      },
-    });
+    this.started = this.#start();
   }
 
-  /** The id of its process. */
+  /** What is known about its shell. */
   get shell() {
-    return this.#process.pid;
+    return this.#shell && { process: this.#shell.process.pid, isWrapped: this.#shell.isWrapped };
   }
 
   /** The name of the program in the foreground, as of the last update. */
@@ -279,12 +320,30 @@ class Terminal {
     return this.#tracker.status;
   }
 
+  /** Ends the shell, with all that it has printed, but not the terminal. */
+  clear() {
+    this.#endShell();
+    this.#hasInput = false;
+    this.#tracker = new StatusTracker();
+    this.#program = basename(findShell());
+    this.#print(Buffer.from(RESET));
+  }
+
+  /** Starts another shell after that. */
+  async restart() {
+    if (this.#isClosed) return;
+    this.started = this.#start();
+    await this.started.catch((error) => {
+      this.#tell({ type: "error", error: describeError(error) });
+    });
+  }
+
   update(processes: readonly Process[]) {
     const foreground = findForeground(processes, this.shell);
     if (!foreground) return;
     this.#program = foreground.name;
     if (!this.#hasInput) return;
-    const isAtPrompt = ((this.#process.terminal?.localFlags ?? ICANON) & ICANON) === 0;
+    const isAtPrompt = ((this.#shell?.process.terminal?.localFlags ?? ICANON) & ICANON) === 0;
     this.#tracker.check({ isBusy: foreground.isBusy, isAtPrompt });
   }
 
@@ -295,7 +354,7 @@ class Terminal {
     else {
       const viewer = { size, sent: 0, printed: 0, isBehind: false };
       this.#windows.set(window, viewer);
-      this.#start(window, viewer);
+      this.#sendAll(window, viewer);
     }
     this.#fit();
   }
@@ -307,7 +366,7 @@ class Terminal {
     viewer.printed = length;
     if (!viewer.isBehind || viewer.sent > length) return;
     viewer.isBehind = false;
-    this.#start(window, viewer);
+    this.#sendAll(window, viewer);
   }
 
   leave(window: Window) {
@@ -322,11 +381,13 @@ class Terminal {
       this.#lastUsed = window;
       this.#hasInput = true;
     }
-    if (this.#lastUsed === window) this.#process.terminal?.write(data);
+    if (this.#lastUsed === window) this.#shell?.process.terminal?.write(data);
   }
 
   /** The image stays until the terminal closes. */
-  addImage(directory: string, image: Uint8Array, extension: string) {
+  addImage(image: Uint8Array, extension: string) {
+    if (!this.#shell) return;
+    const directory = this.#shell.imageDirectory;
     const path = join(directory, `${crypto.randomUUID()}.${extension}`);
     this.#images.push(path);
     mkdirSync(directory, { recursive: true, mode: 0o700 });
@@ -339,19 +400,55 @@ class Terminal {
     return foreground?.isBusy ? foreground.name : undefined;
   }
 
-  /** The system tells the shell, which ends with all that runs in it. */
   close() {
+    this.#isClosed = true;
     const windows = [...this.#windows.keys()];
     this.#windows.clear();
-    const foreground = attempt(() => findForeground(listProcesses(), this.shell));
-    this.#process.terminal?.close();
-    // A program can go on without its terminal, unless it is also told to end. Most have ended already.
-    if (foreground?.isBusy) attempt(() => process.kill(-foreground.group, "SIGTERM"));
+    this.#endShell();
     for (const window of windows) window.close();
     for (const path of this.#images.splice(0)) attempt(() => rmSync(path, { force: true }));
   }
 
-  #start(window: Window, viewer: Viewer) {
+  async #start() {
+    const run = ++this.#run;
+    const isCurrent = () => run === this.#run && !this.#isClosed;
+    const size = this.#size;
+    let shell: Shell;
+    try {
+      shell = await this.#startShell({
+        size,
+        onOutput: (output) => {
+          if (isCurrent()) this.#print(output);
+        },
+        onExit: () => {
+          if (!isCurrent()) return;
+          this.#tell({ type: "end" });
+          this.close();
+          this.#onEnd();
+        },
+      });
+    } catch (error) {
+      if (isCurrent()) {
+        this.#isClosed = true;
+        this.#onEnd();
+      }
+      throw error;
+    }
+    if (!isCurrent()) return endShell(shell);
+    this.#shell = shell;
+    // There can be another window by now.
+    if (this.#size !== size) shell.process.terminal?.resize(this.#size.cols, this.#size.rows);
+  }
+
+  #endShell() {
+    const shell = this.#shell;
+    this.#shell = undefined;
+    // Not the exit of this one, which is not the end of the terminal.
+    this.#run++;
+    if (shell) endShell(shell);
+  }
+
+  #sendAll(window: Window, viewer: Viewer) {
     send(window, { type: "start" });
     for (const { size, output } of this.#journal.read()) {
       send(window, { type: "size", ...size });
@@ -365,7 +462,7 @@ class Terminal {
     this.#journal.add(output);
     const { status } = this;
     const answer = this.#tracker.read(output);
-    if (answer) this.#process.terminal?.write(answer);
+    if (answer) this.#shell?.process.terminal?.write(answer);
     if (this.status !== status) this.#onStatus();
     for (const [window, viewer] of this.#windows) {
       if (viewer.isBehind) continue;
@@ -392,7 +489,7 @@ class Terminal {
     this.#size = { cols, rows };
     this.#journal.resize(this.#size);
     this.#tell({ type: "size", cols, rows });
-    this.#process.terminal?.resize(cols, rows);
+    this.#shell?.process.terminal?.resize(cols, rows);
   }
 }
 
@@ -427,6 +524,54 @@ export function createTerminalsApi(terminals: ReturnType<typeof openTerminals>) 
   );
 }
 
+/** Starts the shell of the user in a directory, in a sandbox if there is a place for it in one. */
+function spawnShell(
+  cwd: string,
+  directory: string,
+  place: TerminalPlace | undefined,
+  { size, onOutput, onExit }: ShellOptions,
+): Shell {
+  const shell = findShell();
+  const env = {
+    ...(place?.env ?? getUserEnvironment()),
+    SHELL: shell,
+    TERM: "xterm-256color",
+    COLORTERM: "truecolor",
+  };
+  // It also works without the hooks, if there is no place for their files.
+  const hooks = attempt(() => prepareHooks(shell, join(directory, "shell-hooks"), env));
+  const command = [shell, ...(hooks?.args ?? [])];
+  const options = {
+    env: { ...env, ...hooks?.env },
+    terminal: { ...size, data: (_: unknown, output: Uint8Array) => onOutput(output) },
+    onExit,
+  };
+  if (!place) {
+    // The dash makes it a login shell, which loads the profile of the user.
+    const process = Bun.spawn(command, { ...options, argv0: `-${basename(shell)}`, cwd });
+    return { process, isWrapped: false, imageDirectory: getImageDirectory(directory), stop: () => {} };
+  }
+  // The other commands around it would not pass on such a name.
+  const { command: full, stop } = place.enter([...command, "-l"]);
+  const process = Bun.spawn(full, { ...options, cwd: "/" });
+  return { process, isWrapped: true, imageDirectory: place.imageDirectory, stop };
+}
+
+/** The system tells the shell, which ends with all that runs in it. */
+function endShell({ process: child, isWrapped, stop }: Shell) {
+  const foreground = attempt(() => findForeground(listProcesses(), { process: child.pid, isWrapped }));
+  child.terminal?.close();
+  // A program can go on without its terminal, unless it is also told to end. Most have ended already.
+  if (foreground?.isBusy) attempt(() => process.kill(-foreground.group, "SIGTERM"));
+  stop();
+}
+
+function describeError(error: unknown) {
+  if (error instanceof SandboxError) return error.message;
+  console.error(error);
+  return NOT_STARTED;
+}
+
 function send(window: Window, event: TerminalEvent) {
   window.sendText(JSON.stringify(event));
 }
@@ -434,6 +579,7 @@ function send(window: Window, event: TerminalEvent) {
 /** A process of the system. */
 interface Process {
   id: number;
+  parent: number;
   group: number;
   /** The group in the foreground of its terminal, if it has one. */
   foreground: number;
@@ -441,7 +587,7 @@ interface Process {
 }
 
 /** Prints a line for each process. */
-const LIST_COMMAND = ["ps", "-A", "-o", "pid=", "-o", "pgid=", "-o", "tpgid=", "-o", "comm="];
+const LIST_COMMAND = ["ps", "-A", "-o", "pid=", "-o", "ppid=", "-o", "pgid=", "-o", "tpgid=", "-o", "comm="];
 
 function listProcesses() {
   return parseProcesses(Bun.spawnSync(LIST_COMMAND).stdout.toString());
@@ -453,9 +599,10 @@ async function listProcessesLater() {
 }
 
 function parseProcesses(list: string): Process[] {
-  return [...list.matchAll(/^\s*(\d+)\s+(\d+)\s+(-?\d+)\s+(.+?)\s*$/gm)].map(
-    ([, id, group, foreground, command = ""]) => ({
+  return [...list.matchAll(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(-?\d+)\s+(.+?)\s*$/gm)].map(
+    ([, id, parent, group, foreground, command = ""]) => ({
       id: Number(id),
+      parent: Number(parent),
       group: Number(group),
       foreground: Number(foreground),
       name: toProgramName(command),
@@ -471,14 +618,18 @@ function toProgramName(command: string) {
   return command.replace(/^(-|\S*\/)(?=.)/, "");
 }
 
-/** Finds what is in the foreground of a terminal, by the id of its shell. It is busy if the shell waits for that. */
-function findForeground(processes: readonly Process[], shell: number) {
-  const own = processes.find(({ id }) => id === shell);
+/** Finds what is in the foreground of a terminal. It is busy if the shell waits for that. */
+function findForeground(processes: readonly Process[], shell: Terminal["shell"]) {
+  // What brings a shell into a sandbox only has that one child.
+  const own = processes.find(({ id, parent }) => (shell?.isWrapped ? parent : id) === shell?.process);
   if (!own || own.foreground <= 0) return;
   const members = processes.filter(({ group }) => group === own.foreground);
   // The first one of a group can be gone before the others.
   const first = members.find(({ id }) => id === own.foreground) ?? members[0];
-  return first && { group: own.foreground, name: first.name, isBusy: own.foreground !== own.group };
+  if (!first) return;
+  // The shell has no group of its own yet.
+  const { name } = first.id === shell?.process ? own : first;
+  return { group: own.foreground, name, isBusy: own.foreground !== own.group };
 }
 
 /** Finds the terminals with a program that the shell waits for, and the name of that. */
@@ -505,23 +656,4 @@ function attempt<T>(task: () => T) {
 function parseTerminalName(name: string) {
   const [, id] = /^session-([1-9]\d*)\/terminal-[1-9]\d*$/.exec(name) ?? [];
   return id === undefined ? undefined : Number(id);
-}
-
-/** The environment of the server, as it would be in a terminal of the user. */
-function getEnvironment(shell: string) {
-  const inherited = Object.entries(process.env).filter(
-    ([name]) => !NOT_INHERITED.test(name) && !FROM_SYSTEMD.test(name),
-  );
-  const { PATH = "", ...others } = Object.fromEntries(inherited);
-  // Bun adds these for the scripts of a package.
-  const path = PATH.split(delimiter).filter(
-    (entry) => !/\/node_modules\/\.bin$|\/bun-node-[^/]*$/.test(entry),
-  );
-  return {
-    ...others,
-    PATH: path.join(delimiter),
-    SHELL: shell,
-    TERM: "xterm-256color",
-    COLORTERM: "truecolor",
-  };
 }

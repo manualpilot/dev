@@ -1,5 +1,6 @@
 import { basename, dirname } from "node:path";
 import { findCommitted, readCommitted } from "./git.ts";
+import type { Run } from "./run.ts";
 import { decode, isText, MAX_SIZE } from "./shared-file.ts";
 
 /** In milliseconds. This is how long it can take until another last commit shows. */
@@ -10,7 +11,7 @@ const INTERVAL = 1000;
  * first, and each time that it is another one. It is null if there is none, such as for a new file. The lines end with
  * "\n", like those in the document of the file.
  */
-export function watchCommitted(file: string, onChange: (text: string | null) => void) {
+export function watchCommitted(run: Run, file: string, onChange: (text: string | null) => void) {
   const [directory, name] = [dirname(file), basename(file)];
   let text: string | null | undefined;
   /** The id of what was read last, or null if there was nothing. */
@@ -18,10 +19,10 @@ export function watchCommitted(file: string, onChange: (text: string | null) => 
   let stopped = false;
 
   const read = async () => {
-    const found = await findCommitted(directory, name);
+    const found = await findCommitted(run, directory, name);
     const id = found?.id ?? null;
     if (id === lastId) return;
-    const bytes = found && found.size <= MAX_SIZE ? await readCommitted(directory, name) : undefined;
+    const bytes = found && found.size <= MAX_SIZE ? await readCommitted(run, directory, name) : undefined;
     if (stopped) return;
     lastId = id;
     const now = bytes && isText(bytes) ? decode(bytes).text : null;

@@ -44,7 +44,7 @@ beforeEach(() => {
   for (const path of [worktree, otherWorktree]) mkdirSync(join(path, "data"), { recursive: true });
   db = openDatabase(":memory:");
   for (const name of ["one", "two"])
-    db.run("INSERT INTO workspaces (name, directory, last_opened_at) VALUES (?, '/', 0)", [name]);
+    db.run("INSERT INTO workspaces (name, directory, last_opened_at, sandbox) VALUES (?, '/', 0, 0)", [name]);
   const sessions = [
     [1, worktree],
     [1, otherWorktree],

@@ -15,6 +15,7 @@ import {
 } from "../files/file-views.ts";
 import { keepFiles } from "../files/open-files.ts";
 import { isInPlace, movePath } from "../files/paths.ts";
+import { needsUser, SANDBOX_VIEW } from "../sandbox/status.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { useSharedMap } from "../useSharedDocument.ts";
 import { findPositions } from "./positions.ts";
@@ -77,7 +78,7 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
   const { panels, update: updatePanel } = usePanels(session);
 
   // Another window can close the tab of a file too.
-  const { name: sessionName, unsaved, terminals, shell, dataSources } = useCurrentSession();
+  const { name: sessionName, unsaved, terminals, shell, dataSources, sandbox } = useCurrentSession();
   useEffect(() => {
     const names = Object.keys(places).flatMap((id) => toTextName(sessionName, id) ?? []);
     keepFiles(sessionName, names);
@@ -86,9 +87,11 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
   }, [places, sessionName]);
 
   // Places of views that are gone after an update are left out.
-  const icons = DEFAULT_ICONS.map(({ view, ...place }) => {
+  const icons = DEFAULT_ICONS.flatMap(({ view, ...place }) => {
     const { side, position } = iconPlaces[view.id] ?? place;
-    return { ...view, area: side, position };
+    const icon = { ...view, area: side, position };
+    if (view.id !== SANDBOX_VIEW) return [icon];
+    return sandbox ? [{ ...icon, needsUser: needsUser(sandbox) }] : [];
   });
   const tabs = Object.entries(places).flatMap(([id, { area, position, name, number, language }]) => {
     const sourceId = toDataSourceId(id);

@@ -2,10 +2,11 @@ import type { Database } from "bun:sqlite";
 import { Elysia, t } from "elysia";
 import { openAuth } from "./auth.ts";
 import { parseSessionName } from "./documents.ts";
-import { type Certificate, findLocalAddress, type PortProxy, startProxy } from "./proxy.ts";
+import { type Certificate, findLocalPlace, type LocalPlace, type PortProxy, startProxy } from "./proxy.ts";
 import { createQueue } from "./queue.ts";
+import type { openSandboxes } from "./sandbox/sandboxes.ts";
 
-/** A port of this computer that a session makes public. */
+/** A port of this computer, or of the sandbox of a session, that the session makes public. */
 export interface Forward {
   id: number;
   /** The one that something in the session listens on. */
@@ -16,6 +17,8 @@ export interface Forward {
   enabled: boolean;
   /** Whether something listens on the local port. */
   isLocalUp: boolean;
+  /** Whether the public port itself is that of what listens there, for whoever is on this computer. */
+  isDirect: boolean;
   /** Why the public port is not open although it is enabled. */
   error?: string;
 }
@@ -46,14 +49,22 @@ interface Watcher {
 /** In milliseconds. */
 const CHECK_INTERVAL = 2000;
 const MAX_PORT = 0xffff;
+/** The ports to pick from if the one of the sandbox is taken. The system does not give these to anyone by itself. */
+const FREE_PORTS = { first: 20_000, last: 32_000 };
+const MAX_TRIES = 20;
 const COLUMNS = `id, session_id AS sessionId, local_port AS localPort, public_port AS publicPort, enabled`;
 
 /**
  * Keeps the ports that the sessions forward, and listens on the public ones that are enabled. A port that a session has
  * in one of its forwards cannot be in any other, whether or not that is enabled, but both ports of one can be the same.
- * Only those who are logged in to this server get through.
+ * The local ports of a sandbox are its own, so those can also be the ones of any other session. Only those who are logged
+ * in to this server get through.
  */
-export function openForwards(db: Database, checkInterval = CHECK_INTERVAL) {
+export function openForwards(
+  db: Database,
+  sandboxes: ReturnType<typeof openSandboxes>,
+  checkInterval = CHECK_INTERVAL,
+) {
   const listAll = db.query<ForwardRow, []>(`SELECT ${COLUMNS} FROM forwards ORDER BY id`);
   const list = db.query<ForwardRow, [{ sessionId: number }]>(
     `SELECT ${COLUMNS} FROM forwards WHERE session_id = $sessionId ORDER BY id`,
@@ -62,7 +73,7 @@ export function openForwards(db: Database, checkInterval = CHECK_INTERVAL) {
   const findByPort = db.query<{ sessionId: number; name: string; workspace: string }, [{ port: number }]>(
     `SELECT sessions.id AS sessionId, sessions.name, workspaces.name AS workspace
      FROM forwards JOIN sessions ON sessions.id = session_id JOIN workspaces ON workspaces.id = workspace_id
-     WHERE $port IN (local_port, public_port)`,
+     WHERE $port = public_port OR ($port = local_port AND sandbox = 0)`,
   );
   // This does nothing for a session that was deleted.
   const insert = db.query<{ id: number }, [Ports & { sessionId: number }]>(
@@ -79,7 +90,7 @@ export function openForwards(db: Database, checkInterval = CHECK_INTERVAL) {
   /** By the ids of the forwards, as is what went wrong with the others. */
   const proxies = new Map<number, PortProxy>();
   const errors = new Map<number, string>();
-  /** The local ports on which something listens. */
+  /** The local ports of this computer on which something listens. */
   const upPorts = new Set<number>();
   const watchers = new Set<Watcher>();
   let ownPort: number | undefined;
@@ -89,15 +100,27 @@ export function openForwards(db: Database, checkInterval = CHECK_INTERVAL) {
   // One at a time, as opening a port takes a moment, in which another change could be about the same one.
   const inTurn = createQueue();
 
-  const toForward = ({ sessionId: _, ...row }: ForwardRow): Forward => {
+  const toForward = ({ sessionId, ...row }: ForwardRow): Forward => {
     const error = errors.get(row.id);
-    const forward = { ...row, enabled: row.enabled === 1, isLocalUp: upPorts.has(row.localPort) };
+    const isSandboxed = sandboxes.has(sessionId);
+    const forward = {
+      ...row,
+      enabled: row.enabled === 1,
+      isLocalUp: isSandboxed ? sandboxes.isListening(sessionId, row.localPort) : upPorts.has(row.localPort),
+      isDirect: !isSandboxed && row.localPort === row.publicPort,
+    };
     return error === undefined ? forward : { ...forward, error };
   };
 
-  const check = async (port: number) => {
-    if (await findLocalAddress(port)) upPorts.add(port);
+  const check = async (sessionId: number, port: number) => {
+    if (sandboxes.has(sessionId)) return;
+    if (await findLocalPlace(port)) upPorts.add(port);
     else upPorts.delete(port);
+  };
+  const findPlace = async (sessionId: number, port: number): Promise<LocalPlace | undefined> => {
+    if (!sandboxes.has(sessionId)) return findLocalPlace(port);
+    const socketPath = sandboxes.forward(sessionId, port);
+    return socketPath === undefined ? undefined : { socketPath };
   };
   /** Tells a watcher how things are now, if it does not know that yet. */
   const tell = (watcher: Watcher) => {
@@ -113,9 +136,15 @@ export function openForwards(db: Database, checkInterval = CHECK_INTERVAL) {
   };
 
   /** Opens the public port. Returns what went wrong, if anything. */
-  const open = async (id: number, { localPort, publicPort }: Ports) => {
+  const open = async (id: number, { sessionId, localPort, publicPort }: Ports & { sessionId: number }) => {
+    const local = {
+      isSamePort: publicPort === localPort && !sandboxes.has(sessionId),
+      find: () => findPlace(sessionId, localPort),
+    };
     try {
-      const proxy = await startProxy(publicPort, localPort, authenticate, certificate, checkInterval);
+      // The sandbox has to know before the first request comes.
+      if (sandboxes.has(sessionId)) sandboxes.forward(sessionId, localPort);
+      const proxy = await startProxy(publicPort, local, authenticate, certificate, checkInterval);
       if (isStopped) await proxy.stop();
       else proxies.set(id, proxy);
       errors.delete(id);
@@ -135,6 +164,10 @@ export function openForwards(db: Database, checkInterval = CHECK_INTERVAL) {
       const port = ports[field];
       if (!Number.isInteger(port) || port < 1 || port > MAX_PORT)
         return { field, error: `Enter a port from 1 to ${MAX_PORT}` };
+      if (field === "localPort" && sandboxes.has(sessionId)) {
+        if (!list.all({ sessionId }).some((row) => row.localPort === port)) continue;
+        return { field, error: "This session already uses this port" };
+      }
       if (port === ownPort) return { field, error: "This server uses this port" };
       const user = findByPort.get({ port });
       if (user) {
@@ -143,6 +176,22 @@ export function openForwards(db: Database, checkInterval = CHECK_INTERVAL) {
         return { field, error: `${name} already uses this port` };
       }
     }
+  };
+
+  const add = async (sessionId: number, ports: Ports) => {
+    const rejection = findRejection(sessionId, ports);
+    if (rejection) return rejection;
+    const id = insert.get({ sessionId, ...ports })?.id;
+    if (id === undefined) return;
+    const error = await open(id, { sessionId, ...ports });
+    if (error !== undefined) {
+      remove.run({ id });
+      return { field: "publicPort", error } satisfies ForwardRejection;
+    }
+    await check(sessionId, ports.localPort);
+    tellSession(sessionId);
+    const row = find.get({ id });
+    return row ? toForward(row) : undefined;
   };
 
   return {
@@ -171,21 +220,22 @@ export function openForwards(db: Database, checkInterval = CHECK_INTERVAL) {
         for (const id of [...proxies.keys(), ...errors.keys()]) if (!find.get({ id })) await close(id);
       }),
     /** Opens the public port too. Returns undefined if there is no such session. */
-    add: (sessionId: number, ports: Ports) =>
+    add: (sessionId: number, ports: Ports) => inTurn(() => add(sessionId, ports)),
+    /**
+     * Forwards the ports that a project declares, other than those that its session has already. The public ones are the
+     * same if they are free.
+     */
+    addDeclared: (sessionId: number, localPorts: readonly number[]) =>
       inTurn(async () => {
-        const rejection = findRejection(sessionId, ports);
-        if (rejection) return rejection;
-        const id = insert.get({ sessionId, ...ports })?.id;
-        if (id === undefined) return;
-        const error = await open(id, ports);
-        if (error !== undefined) {
-          remove.run({ id });
-          return { field: "publicPort", error } satisfies ForwardRejection;
+        for (const localPort of localPorts) {
+          if (list.all({ sessionId }).some((row) => row.localPort === localPort)) continue;
+          for (let count = 0; count < MAX_TRIES; count++) {
+            const { first, last } = FREE_PORTS;
+            const other = first + Math.floor(Math.random() * (last - first));
+            const added = await add(sessionId, { localPort, publicPort: count === 0 ? localPort : other });
+            if (!added || "id" in added) break;
+          }
         }
-        await check(ports.localPort);
-        tellSession(sessionId);
-        const row = find.get({ id });
-        return row ? toForward(row) : undefined;
       }),
     /** Opens or closes the public port. If it cannot be opened, this returns why, and nothing changes. */
     setEnabled: (id: number, enabled: boolean) =>
@@ -215,7 +265,7 @@ export function openForwards(db: Database, checkInterval = CHECK_INTERVAL) {
       watchers.add(watcher);
       let timer: Timer | undefined;
       const update = async () => {
-        await Promise.all(list.all({ sessionId }).map(({ localPort }) => check(localPort)));
+        await Promise.all(list.all({ sessionId }).map(({ localPort }) => check(sessionId, localPort)));
         if (!watchers.has(watcher)) return;
         tell(watcher);
         timer = setTimeout(update, checkInterval);

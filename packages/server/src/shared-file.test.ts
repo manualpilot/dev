@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { applyUpdate, Doc, encodeStateAsUpdate, encodeStateVector } from "yjs";
+import { anyFile } from "./file-access.ts";
 import { FILE_TEXT } from "./file-text.ts";
 import { type FileStatus, isWorktreePath, openFile, type StoredFile } from "./shared-file.ts";
 import { createTemporaryDirectory } from "./test-repository.ts";
@@ -66,6 +67,7 @@ async function start({
   // A save can still end after its test, once the text is on the disk. What it stores is not for the next test.
   const own = { stored, statuses, unsaved };
   opened = await openFile(path, {
+    access: anyFile,
     shared,
     stored: from ?? undefined,
     store: (now) => own.stored.push(now),

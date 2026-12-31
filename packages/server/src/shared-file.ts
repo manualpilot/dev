@@ -1,8 +1,7 @@
 import { isUtf8 } from "node:buffer";
-import { constants } from "node:fs";
-import { access, readFile, stat, writeFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { applyUpdate, Doc, encodeStateAsUpdate, encodeStateVector, mergeUpdates } from "yjs";
+import type { FileAccess } from "./file-access.ts";
 import { FILE_TEXT } from "./file-text.ts";
 import { createQueue } from "./queue.ts";
 import { findEdits } from "./text-edits.ts";
@@ -44,6 +43,8 @@ export interface StoredFile {
 }
 
 interface SharedFileOptions {
+  /** How to get to the file, which can be in a sandbox. */
+  access: FileAccess;
   /** The document that the browsers have. Its text has lines that end with "\n", whatever they end with in the file. */
   shared: Doc;
   stored: StoredFile | undefined;
@@ -89,7 +90,7 @@ export function isWorktreePath(path: string) {
  */
 export async function openFile(
   file: string,
-  { shared, stored, store, onStatus, onUnsaved }: SharedFileOptions,
+  { access, shared, stored, store, onStatus, onUnsaved }: SharedFileOptions,
 ) {
   const id = stored?.id ?? crypto.randomUUID();
   const disk = new Doc();
@@ -154,9 +155,9 @@ export async function openFile(
   const read = async () => {
     if (isLeft()) return;
     // This comes before the file is read, so that no change after that goes unseen.
-    const { stamp: stampNow, size } = await readStamp(file);
+    const { stamp: stampNow, size } = await readStamp(access, file);
     if (stampNow === stamp) return;
-    const now = size === undefined ? UNREADABLE : await readText(file, size);
+    const now = size === undefined ? UNREADABLE : await readText(access, file, size);
     if (stopped) return;
     stamp = stampNow;
     if ("error" in now) {
@@ -197,11 +198,10 @@ export async function openFile(
     store({ id, state: all, diskState: encodeStateAsUpdate(disk) });
     if (readOnly) return false;
     try {
-      // Not with a new file in its place, as that would lose a link, and who can read it.
-      await writeFile(file, encode(text, format));
+      await access.write(file, encode(text, format));
     } catch {
       // There may be a part of the text in the file now, which is not a change of someone else.
-      stamp = (await readStamp(file)).stamp;
+      stamp = (await readStamp(access, file)).stamp;
       return false;
     }
     applyUpdate(disk, all);
@@ -269,31 +269,24 @@ function toText(doc: Doc) {
 }
 
 /** Something that is not a file has no size, as it may never end. */
-async function readStamp(file: string) {
-  const stats = await stat(file, { bigint: true }).catch(() => undefined);
+async function readStamp(access: FileAccess, file: string) {
+  const stats = await access.stat(file).catch(() => undefined);
   if (!stats) return { stamp: "" };
   // The time also changes with who can read or write the file.
   const stamp = [stats.dev, stats.ino, stats.size, stats.ctimeNs].join();
   return { stamp, size: stats.isFile() ? Number(stats.size) : undefined };
 }
 
-async function readText(file: string, size: number) {
+async function readText(access: FileAccess, file: string, size: number) {
   if (size > MAX_SIZE) return { error: "This file is too large to show" };
   try {
-    const bytes = await readFile(file);
+    const bytes = await access.read(file);
     if (!isText(bytes)) return { error: "This file is not text" };
     // Other encodings show as well as they can, but would not survive a change.
-    return { ...decode(bytes), readOnly: !isUtf8(bytes) || !(await isWritable(file)) };
+    return { ...decode(bytes), readOnly: !isUtf8(bytes) || !(await access.isWritable(file)) };
   } catch {
     return UNREADABLE;
   }
-}
-
-async function isWritable(file: string) {
-  return access(file, constants.W_OK).then(
-    () => true,
-    () => false,
-  );
 }
 
 export function isText(bytes: Uint8Array) {

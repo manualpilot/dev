@@ -105,9 +105,9 @@ function ForwardItem({ forward }: { forward: Forward }) {
 }
 
 /** The server listens on the public ports in the same way as on its own. */
-function toPublicUrl({ localPort, publicPort }: Forward) {
+function toPublicUrl({ isDirect, publicPort }: Forward) {
   const { protocol, hostname } = window.location;
-  // If both ports are the same, this leads straight to what listens there, without the TLS of the server.
-  const isDirect = localPort === publicPort && LOCAL_HOSTS.includes(hostname);
-  return `${isDirect ? "http:" : protocol}//${hostname}:${publicPort}`;
+  // This leads straight to what listens there, without the TLS of the server.
+  const isPlain = isDirect && LOCAL_HOSTS.includes(hostname);
+  return `${isPlain ? "http:" : protocol}//${hostname}:${publicPort}`;
 }

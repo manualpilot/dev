@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { watchCommitted } from "./committed.ts";
+import { runDirectly } from "./run.ts";
 import { createTemporaryDirectory, git, initRepository } from "./test-repository.ts";
 
 let root: string;
@@ -32,7 +33,7 @@ function commit() {
 /** Returns a function that waits until these are all texts that there were. */
 function watch(path: string) {
   const texts: (string | null)[] = [];
-  const watcher = watchCommitted(join(repository, path), (text) => texts.push(text));
+  const watcher = watchCommitted(runDirectly, join(repository, path), (text) => texts.push(text));
   stops.push(watcher.stop);
   return async (...expected: (string | null)[]) => {
     const end = Date.now() + 3000;

@@ -5,6 +5,7 @@ import { getExpectedOrigin } from "./documents.ts";
 import { openForwards } from "./forwards.ts";
 import { getConfigDirectory } from "./preferences.ts";
 import { listPublicAddresses } from "./proxy.ts";
+import { openSandboxes } from "./sandbox/sandboxes.ts";
 import { reportReady, runService } from "./service.ts";
 import { runSetPassword } from "./set-password.ts";
 import { getImageDirectory } from "./terminals.ts";
@@ -29,8 +30,9 @@ async function serve() {
   // This throws if it is wrong. Otherwise, only the requests would fail.
   getExpectedOrigin();
   const db = openDatabase(getDatabasePath());
-  const forwards = openForwards(db);
-  const app = createApp(db, forwards);
+  const sandboxes = openSandboxes(db);
+  const forwards = openForwards(db, sandboxes);
+  const app = createApp(db, { sandboxes, forwards });
   hot.stop = listen(app, Number(process.env.PORT ?? 3000), getConfigDirectory(), {
     onListen: forwards.start,
   });

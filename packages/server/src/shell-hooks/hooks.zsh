@@ -9,6 +9,9 @@ else
   unset ZDOTDIR
 fi
 
+# In a sandbox there is no .zshrc at first, and the shell would ask what to put in one.
+[[ $HOME != /sandbox-home ]] || zsh-newuser-install() { : }
+
 if [[ -o interactive ]]; then
   __mp_dev_start() { printf '\e]7717;start\a' }
   __mp_dev_end() { printf '\e]7717;end;%s\a' $? }

@@ -39,7 +39,9 @@ afterEach(async () => {
 });
 
 function addWorkspace(id: number) {
-  db.query("INSERT INTO workspaces (id, name, directory, last_opened_at) VALUES ($id, $name, '/', 0)").run({
+  db.query(
+    "INSERT INTO workspaces (id, name, directory, last_opened_at, sandbox) VALUES ($id, $name, '/', 0, 0)",
+  ).run({
     id,
     name: `workspace-${id}`,
   });

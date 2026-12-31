@@ -3,10 +3,9 @@ import web from "@manualpilot/mp-dev-web/index.html";
 import login from "@manualpilot/mp-dev-web/login.html";
 import type { HTMLBundle, Server } from "bun";
 import { Elysia } from "elysia";
-import { createApi } from "./api.ts";
+import { type ApiParts, createApi } from "./api.ts";
 import { createAuthApi, getAddress, openAuth } from "./auth.ts";
 import { EDITOR_ROUTES } from "./editor-routes.ts";
-import { openForwards } from "./forwards.ts";
 
 /** In bytes. The text of a file can come and go as a whole, with all that was ever changed in it. */
 const MAX_MESSAGE_SIZE = 64 * 1024 * 1024;
@@ -16,7 +15,7 @@ export const WEBSOCKET_LIMITS = { maxPayloadLength: MAX_MESSAGE_SIZE, backpressu
  * The whole server: the API under /api, the web app at the root path and at that of each workspace, and the files that
  * its editor loads. Without a login, the API is closed, and a page to log in takes the place of the web app.
  */
-export function createApp(db: Database, forwards = openForwards(db)) {
+export function createApp(db: Database, parts?: ApiParts) {
   const auth = openAuth(db);
   // Bun only makes the scripts and styles of a page available if that has a route, and a route cannot pick one of two
   // pages. So these have routes that nobody else knows, and the real ones answer with what is there.
@@ -28,7 +27,12 @@ export function createApp(db: Database, forwards = openForwards(db)) {
     const user = auth.authenticate(request);
     if (!user && auth.isBanned(getAddress(request, server)))
       return new Response("Forbidden", { status: 403 });
-    const headers = new Headers({ "Content-Type": "text/html;charset=utf-8", "Cache-Control": "no-store" });
+    const headers = new Headers({
+      "Content-Type": "text/html;charset=utf-8",
+      "Cache-Control": "no-store",
+      // A page from a sandbox, on a forwarded port, could have the user click on what is in a frame without knowing.
+      "Content-Security-Policy": "frame-ancestors 'none'",
+    });
     if (user?.cookie) headers.set("Set-Cookie", user.cookie);
     return new Response(await readPage(user ? appPage : loginPage, server), { headers });
   };
@@ -58,7 +62,7 @@ export function createApp(db: Database, forwards = openForwards(db)) {
     },
   })
     .use(createAuthApi(auth))
-    .use(createApi(db, forwards));
+    .use(createApi(db, parts));
 }
 
 /**

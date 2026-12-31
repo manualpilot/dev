@@ -4,6 +4,7 @@ import type { CloseObstacles, NewSession, Session, Sessions } from "@manualpilot
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, WINDOW_ID } from "../api.ts";
+import { leaveWorkspace } from "../workspaces/leave.ts";
 import { useWorkspaces } from "../workspaces/WorkspacesProvider.tsx";
 
 /** Why a session did not close: something stands in the way, or something went wrong. */
@@ -35,9 +36,12 @@ export function useSessions() {
   /** Gets the list again, for when the server says that it has changed. */
   const refresh = async () => {
     const version = ++versionRef.current;
-    const { data } = await sessionsApi.get();
+    const { data, error } = await sessionsApi.get();
     // Only the answer to the last request counts, as the others may be from before a change.
-    if (data && version === versionRef.current) setList(data);
+    if (version !== versionRef.current) return;
+    if (data) setList(data);
+    // Another window has closed the last one, or deleted the workspace.
+    else if (error?.status === 404) leaveWorkspace();
   };
   /** Makes a change of this window right away. */
   const change = (update: (list: Sessions) => Sessions) => {
@@ -67,15 +71,17 @@ export function useSessions() {
   };
 
   /**
-   * Closes a session for good. After the last one there is a new one. While others have it open, or something would be
-   * lost, that takes `force`. Returns what went wrong, if anything.
+   * Closes a session for good, and the workspace along with the last one. While others have it open, or something would
+   * be lost, that takes `force`. Returns what went wrong, if anything.
    */
   const close = async (id: number, force: boolean): Promise<CloseProblem | undefined> => {
     const { data, error } = await sessionsApi({ id }).delete(null, { query: { window: WINDOW_ID, force } });
     if (error) {
       return error.status === 409 ? error.value : { error: "The server could not close the session" };
     }
-    flushSync(() => change(() => data));
+    const [first, ...others] = data;
+    if (!first) return void leaveWorkspace();
+    flushSync(() => change(() => [first, ...others]));
   };
 
   return { list, current, refresh, select, add, rename, close };

@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,6 +7,13 @@ import { join } from "node:path";
 /** For tests, which delete it when they are done. */
 export function createTemporaryDirectory() {
   return realpathSync(mkdtempSync(join(tmpdir(), "mp-dev-")));
+}
+
+/** Gives the workspaces that are added from now on no sandbox. Their sessions have worktrees then. */
+export function turnSandboxesOff(db: Database) {
+  db.run(`CREATE TRIGGER no_sandbox AFTER INSERT ON workspaces BEGIN
+    UPDATE workspaces SET sandbox = 0 WHERE id = NEW.id;
+  END`);
 }
 
 /** Runs Git in a directory, without the settings of the user that runs the tests. */
@@ -31,4 +39,21 @@ export function initRepository(directory: string, mainBranch = "main") {
   git(directory, "init", `--initial-branch=${mainBranch}`);
   git(directory, "commit", "--allow-empty", "--message=First");
   return directory;
+}
+
+/** Whether this computer can have sandboxes. Their tests are left out where it cannot. */
+export function hasSandboxes() {
+  const scope = ["/usr/bin/systemd-run", "--user", "--scope", "--quiet", "--collect", "--"];
+  try {
+    execFileSync(
+      "/usr/bin/env",
+      [...scope, "/usr/bin/bwrap", "--unshare-all", "--ro-bind", "/", "/", "true"],
+      {
+        stdio: "pipe",
+      },
+    );
+    return true;
+  } catch {
+    return false;
+  }
 }

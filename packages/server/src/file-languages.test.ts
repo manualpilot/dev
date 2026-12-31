@@ -37,7 +37,7 @@ beforeEach(() => {
   for (const file of ["src/a", "src/b.txt"]) writeFileSync(join(worktree, file), "");
   db = openDatabase(":memory:");
   for (const name of ["one", "two"])
-    db.run("INSERT INTO workspaces (name, directory, last_opened_at) VALUES (?, '/', 0)", [name]);
+    db.run("INSERT INTO workspaces (name, directory, last_opened_at, sandbox) VALUES (?, '/', 0, 0)", [name]);
   for (const [workspace, directory] of [
     [1, worktree],
     [1, "/"],

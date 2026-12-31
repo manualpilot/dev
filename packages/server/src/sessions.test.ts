@@ -7,7 +7,7 @@ import { treaty } from "@elysiajs/eden";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import { type Api, createApi } from "./api.ts";
 import { openDatabase } from "./database.ts";
-import { createTemporaryDirectory, git, initRepository } from "./test-repository.ts";
+import { createTemporaryDirectory, git, initRepository, turnSandboxesOff } from "./test-repository.ts";
 
 let root: string;
 /** Where worktrees go by default. */
@@ -20,6 +20,7 @@ beforeEach(async () => {
   root = createTemporaryDirectory();
   trees = join(root, "trees");
   db = openDatabase(":memory:");
+  turnSandboxesOff(db);
   server = createApi(db);
   const { api } = treaty(server);
   await api.preferences["git.defaultWorktreePath"].put({ value: trees });
@@ -301,32 +302,29 @@ test("a closed session is gone, but its worktree and the other sessions are left
   expect((await add("one", "b")).worktree).toBe(second.worktree);
 });
 
-test("closing the last session of a workspace starts a new one, for the main branch", async () => {
+test("closing the last session of a workspace leaves none, until it opens again", async () => {
   const { id } = await add("one", "a");
   const { data } = await workspaces({ name: "one" }).sessions({ id }).delete(null, ME);
-  expect(data).toEqual([{ id: id + 1, name: "main", worktree: join(root, "one"), connected: 0 }]);
+  expect(data).toEqual([]);
+  expect((await workspaces({ name: "one" }).sessions.get()).status).toBe(404);
+  expect(await open("one")).toEqual(["main"]);
   expect(await names("one")).toEqual(["main"]);
 });
 
-test("a workspace that is opened while its last session closes gets only one new session", async () => {
+test("a workspace that two windows open after its last session closed gets only one new session", async () => {
   const { id } = await add("one", "a");
   const close = () => workspaces({ name: "one" }).sessions({ id }).delete(null, ME);
-  await Promise.all([close(), open("one"), close(), open("one")]);
-  expect(await names("one")).toEqual(["main"]);
-
-  // Also when it had none.
-  db.run("DELETE FROM sessions");
+  await close();
   await Promise.all([open("one"), close(), open("one")]);
   expect(await names("one")).toEqual(["main"]);
 });
 
-test("the last session of a workspace stays if there cannot be a new one", async () => {
+test("the last session of a workspace can also be closed if its directory is gone", async () => {
   const { id } = await add("one", "a");
   rmSync(join(root, "one"), { recursive: true });
-  const { error } = await workspaces({ name: "one" }).sessions({ id }).delete(null, ME);
-  expect(error?.status).toBe(409);
+  expect((await workspaces({ name: "one" }).sessions({ id }).delete(null, ME)).data).toEqual([]);
+  const { error } = await workspaces({ name: "one" }).open.post();
   expect(error?.value).toEqual({ error: "The server cannot find this directory" });
-  expect(await names("one")).toEqual(["a"]);
 });
 
 test("a session cannot be without a name", async () => {
@@ -450,6 +448,6 @@ describe("while windows are open", () => {
     expect(await names("one")).toEqual(["a"]);
 
     const { data } = await session().delete(null, { query: { ...ME.query, force: true } });
-    expect(data).toEqual([{ id: id + 1, name: "main", worktree: join(root, "one"), connected: 0 }]);
+    expect(data).toEqual([]);
   });
 });

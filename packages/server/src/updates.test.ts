@@ -89,7 +89,7 @@ function start({ systemctl = fakeSystemctl(), ...options }: Parameters<typeof op
     executable,
     ...options,
   });
-  return treaty(createApi(db, undefined, updates)).api.updates;
+  return treaty(createApi(db, { updates })).api.updates;
 }
 
 /** Installs the update, and waits until that has failed or the service would restart. */

@@ -126,7 +126,9 @@ test("a document is saved when the last browser leaves", async () => {
 
 /** Adds a workspace with this many sessions. */
 function addSessions(count: number) {
-  db.run("INSERT INTO workspaces (id, name, directory, last_opened_at) VALUES (1, 'one', '/', 0)");
+  db.run(
+    "INSERT INTO workspaces (id, name, directory, last_opened_at, sandbox) VALUES (1, 'one', '/', 0, 0)",
+  );
   const add = db.query("INSERT INTO sessions (workspace_id, name, worktree) VALUES (1, 'main', '/')");
   for (let i = 0; i < count; i++) add.run();
 }
@@ -155,7 +157,9 @@ test("every session has a document of its own, which is still there after a rest
 test("every browser with a session open gets the files in its worktree, now and when they change", async () => {
   const worktree = createTemporaryDirectory();
   mkdirSync(join(worktree, "src"));
-  db.run("INSERT INTO workspaces (id, name, directory, last_opened_at) VALUES (1, 'one', '/', 0)");
+  db.run(
+    "INSERT INTO workspaces (id, name, directory, last_opened_at, sandbox) VALUES (1, 'one', '/', 0, 0)",
+  );
   db.query("INSERT INTO sessions (workspace_id, name, worktree) VALUES (1, 'main', $worktree)").run({
     worktree,
   });
@@ -191,6 +195,7 @@ test("every browser with a session open gets the files in its worktree, now and 
     shell: expect.any(String),
     dataSources: [],
     languages: [],
+    sandbox: null,
   });
 
   // A directory that opens in one browser is open in all of them.
@@ -217,7 +222,9 @@ describe("a file in the worktree of a session", () => {
   afterEach(() => rmSync(worktree, { recursive: true }));
 
   function addSession() {
-    db.run("INSERT INTO workspaces (id, name, directory, last_opened_at) VALUES (1, 'one', '/', 0)");
+    db.run(
+      "INSERT INTO workspaces (id, name, directory, last_opened_at, sandbox) VALUES (1, 'one', '/', 0, 0)",
+    );
     db.query("INSERT INTO sessions (workspace_id, name, worktree) VALUES (1, 'main', $worktree)").run({
       worktree,
     });
@@ -649,7 +656,9 @@ describe("a buffer of a session", () => {
 
   beforeEach(() => {
     worktree = createTemporaryDirectory();
-    db.run("INSERT INTO workspaces (id, name, directory, last_opened_at) VALUES (1, 'one', '/', 0)");
+    db.run(
+      "INSERT INTO workspaces (id, name, directory, last_opened_at, sandbox) VALUES (1, 'one', '/', 0, 0)",
+    );
     const add = db.query("INSERT INTO sessions (workspace_id, name, worktree) VALUES (1, 'main', $worktree)");
     for (let i = 0; i < 2; i++) add.run({ worktree });
   });

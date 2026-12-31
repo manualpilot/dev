@@ -49,7 +49,8 @@ export function CloseSessionModal({ opened, stopped, onCancel, onConfirm }: Clos
   );
 }
 
-function Obstacles({ others, terminals, buffers, queries }: CloseObstacles) {
+/** What stands in the way of closing one or more sessions. */
+export function Obstacles({ others, terminals, buffers, queries }: CloseObstacles) {
   return (
     <Stack gap="xs">
       {others > 0 && (

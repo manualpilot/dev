@@ -27,6 +27,9 @@ const ADDRESS_INTERVAL = 2000;
 /** These are about one connection, and not about what goes through it. Node takes care of "transfer-encoding". */
 const CONNECTION_HEADERS = ["connection", "keep-alive", "proxy-connection", "te", "trailer", "upgrade"];
 
+/** Where to connect to for a local port. Without a host, it is a socket in the file system. */
+export type LocalPlace = { host: string; port: number } | { socketPath: string };
+
 /** A server can listen on only one of these. */
 const LOCAL_ADDRESSES = ["127.0.0.1", "::1"] as const;
 
@@ -43,17 +46,23 @@ export async function findLocalAddress(port: number) {
   for (const address of LOCAL_ADDRESSES) if (await canConnect(address, port)) return address;
 }
 
+/** Finds what listens on a port of this computer. */
+export async function findLocalPlace(port: number): Promise<LocalPlace | undefined> {
+  const host = await findLocalAddress(port);
+  return host && { host, port };
+}
+
 /**
  * Listens on a public port, and passes the HTTP requests and WebSockets that come in on to a local one, if they have
  * the login of this server. With a certificate, the public side is over TLS. Without one, only this computer can reach
  * it. Throws if it cannot listen.
  *
- * If both ports are the same, this leaves the local addresses to what listens there, and only takes the others. Without
- * a certificate, that is none.
+ * If what is local is on the same port of this computer, this leaves the local addresses to that, and only takes the
+ * others. Without a certificate, that is none.
  */
 export async function startProxy(
   publicPort: number,
-  localPort: number,
+  { isSamePort, find }: { isSamePort: boolean; find: () => Promise<LocalPlace | undefined> },
   authenticate: Auth["authenticate"],
   certificate?: Certificate,
   addressInterval = ADDRESS_INTERVAL,
@@ -62,21 +71,21 @@ export async function startProxy(
   const servers = new Map<string | undefined, Server>();
   /** The connections of WebSockets, which the servers do not keep track of. */
   const sockets = new Set<Duplex>();
-  let address: string | undefined;
+  let place: LocalPlace | undefined;
 
-  /** Starts a request to the local port, for one that came in. */
+  /** Starts a request to the local port, for one that came in. Returns undefined if nothing listens there. */
   const pass = async (incoming: IncomingMessage, headers: IncomingHttpHeaders) => {
-    address ??= await findLocalAddress(localPort);
+    place ??= await find();
+    if (!place) return;
     const outgoing = request({
-      host: address ?? LOCAL_ADDRESSES[0],
-      port: localPort,
+      ...place,
       method: incoming.method,
       path: incoming.url,
       headers,
     });
     outgoing.on("error", () => {
-      // What listens there next can have the other address.
-      address = undefined;
+      // What listens there next can have another address.
+      place = undefined;
     });
     return outgoing;
   };
@@ -99,11 +108,12 @@ export async function startProxy(
       });
       return void response.end(STATUS_CODES[401]);
     }
-    const outgoing = await pass(incoming, toLocalHeaders(incoming, certificate !== undefined));
     const fail = () => {
       if (response.headersSent) return void response.destroy();
       response.writeHead(502, { "Content-Type": "text/plain" }).end(STATUS_CODES[502]);
     };
+    const outgoing = await pass(incoming, toLocalHeaders(incoming, certificate !== undefined));
+    if (!outgoing) return fail();
     outgoing.on("error", fail);
     outgoing.on("response", (answer) => {
       answer.on("error", fail);
@@ -142,6 +152,7 @@ export async function startProxy(
       upgrade,
     };
     const outgoing = await pass(incoming, headers);
+    if (!outgoing) return void refuse(502);
     outgoing.on("error", () => refuse(502));
     outgoing.on("response", (answer) => {
       answer.on("error", () => {});
@@ -223,7 +234,7 @@ export async function startProxy(
     await closed;
   };
 
-  if (publicPort !== localPort) await listen(getListenAddress(certificate));
+  if (!isSamePort) await listen(getListenAddress(certificate));
   else if (certificate) {
     try {
       await updateAddresses();

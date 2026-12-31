@@ -1,3 +1,5 @@
+import type { Run } from "../run.ts";
+
 /** The kinds of databases that can be a data source. */
 export type DatabaseKind = "sqlite";
 
@@ -48,6 +50,15 @@ export interface QueryResult {
 /** What went wrong with a database, in words that are for the user. */
 export class DatabaseError extends Error {}
 
+/** The session that a database is opened for. */
+export interface DatabasePlace {
+  /** The directory with its files. */
+  worktree: string;
+  /** Starts commands for it. */
+  run: Run;
+  isSandboxed: boolean;
+}
+
 /**
  * What the server can do with one kind of database. The options are what it takes to open one, and are kept as JSON. All
  * sessions of a workspace have the same ones, but they can lead to something else in the worktree of each.
@@ -55,11 +66,11 @@ export class DatabaseError extends Error {}
 export interface Driver<Options> {
   /** What tells a database from others with the same name. */
   describe: (options: Options) => string;
-  readSchema: (options: Options, worktree: string, signal: AbortSignal) => Promise<DatabaseSchema>;
+  readSchema: (options: Options, place: DatabasePlace, signal: AbortSignal) => Promise<DatabaseSchema>;
   /** Also tells whether the schema is another one than before. Stops when the signal says so. */
   query: (
     options: Options,
-    worktree: string,
+    place: DatabasePlace,
     text: string,
     signal: AbortSignal,
   ) => Promise<QueryResult & { isSchemaChanged: boolean }>;

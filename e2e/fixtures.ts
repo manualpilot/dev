@@ -4,7 +4,11 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import { test as base, expect, type Locator, type Page, type WebSocketRoute } from "@playwright/test";
-import { createTemporaryDirectory, initRepository } from "../packages/server/src/test-repository.ts";
+import {
+  createTemporaryDirectory,
+  initRepository,
+  turnSandboxesOff,
+} from "../packages/server/src/test-repository.ts";
 
 export { expect };
 
@@ -612,6 +616,11 @@ interface Fixtures {
    * and they can do the same on both sides.
    */
   hasDataSources: boolean;
+  /**
+   * Whether the workspaces have sandboxes, as they usually do. Most tests are about something else, and go without, so
+   * that they also run where there can be none.
+   */
+  hasSandboxes: boolean;
   /** A directory for the files of the test, which is deleted after it. */
   root: string;
   /** The Git repository of the workspace that is always there. */
@@ -624,7 +633,11 @@ interface Fixtures {
 }
 
 /** Starts the server on a free port, with a database that only has the password, and returns its address. */
-async function startServer(databasePath: string, configHome: string, shell: string, saveDelay: number) {
+async function startServer(
+  databasePath: string,
+  configHome: string,
+  { shell, saveDelay, hasSandboxes }: { shell: string; saveDelay: number; hasSandboxes: boolean },
+) {
   const server = spawn("dist/mp-dev", {
     env: {
       ...process.env,
@@ -651,6 +664,7 @@ async function startServer(databasePath: string, configHome: string, shell: stri
   // By hand, as the command to set it only takes what is typed in a terminal.
   const db = new Database(databasePath);
   db.query("INSERT INTO password (id, hash) VALUES (1, ?)").run(await Bun.password.hash(PASSWORD));
+  if (!hasSandboxes) turnSandboxesOff(db);
   db.close();
   return { url, stop: () => server.kill() };
 }
@@ -659,6 +673,7 @@ export const test = base.extend<Fixtures>({
   shellName: ["shell", { option: true }],
   saveDelay: [500, { option: true }],
   hasDataSources: [true, { option: true }],
+  hasSandboxes: [false, { option: true }],
 
   // biome-ignore lint/correctness/noEmptyPattern: Playwright needs it.
   root: async ({}, use) => {
@@ -671,13 +686,18 @@ export const test = base.extend<Fixtures>({
   otherRepository: async ({ root }, use) => use(initRepository(join(root, "other"))),
 
   // Every test has a server of its own, as all browsers that use the same one have the same layout.
-  server: async ({ root, repository, shellName, saveDelay, hasDataSources }, use) => {
+  server: async ({ root, repository, shellName, saveDelay, hasDataSources, hasSandboxes }, use) => {
     // The profile of the user that runs the tests could do anything. So could that of the system, which some builds of
     // bash load even with another file, unless they load none at all.
     const shell = join(root, shellName);
     const options = shellName === "bash" ? '--rcfile "$ENV"' : "--norc";
     writeFileSync(shell, `#!/bin/sh\nexec bash --noprofile ${options}\n`, { mode: 0o755 });
-    const server = await startServer(join(root, "test.sqlite"), join(root, "config"), shell, saveDelay);
+    const server = await startServer(join(root, "test.sqlite"), join(root, "config"), {
+      // A sandbox has nothing of the directory of the test, and no profile either.
+      shell: hasSandboxes ? "/bin/bash" : shell,
+      saveDelay,
+      hasSandboxes,
+    });
     try {
       const login = await fetch(new URL("/api/login", server.url), {
         method: "POST",

@@ -42,7 +42,7 @@ export function EdgeBar({ side, views, activeId, actions, onSelect }: EdgeBarPro
   }, [activeId]);
 
   const renderItem = (view: OpenView) => {
-    const { id, title, icon: Icon, kind, isUnsaved, status } = view;
+    const { id, title, icon: Icon, kind, isUnsaved, status, needsUser } = view;
     const active = id === activeId;
     const naming = id === actions.renamedId;
     const label = kind ? `${title} (${kind})` : title;
@@ -63,7 +63,10 @@ export function EdgeBar({ side, views, activeId, actions, onSelect }: EdgeBarPro
     if (!kind) {
       return (
         <div key={id} className="edge-bar-item" data-view={id}>
-          {button}
+          <div className="edge-bar-icon">
+            {button}
+            {needsUser && <StatusMark className="edge-bar-status" status="blocked" />}
+          </div>
         </div>
       );
     }

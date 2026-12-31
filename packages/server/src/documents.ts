@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { cp, lstat, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { lstat } from "node:fs/promises";
 import { basename, dirname, join, parse } from "node:path";
 import { Hocuspocus } from "@hocuspocus/server";
 import { Elysia, t } from "elysia";
@@ -7,12 +7,15 @@ import { applyUpdate, Doc, encodeStateAsUpdate } from "yjs";
 import { watchCommitted } from "./committed.ts";
 import type { DataSource, openDataSources } from "./data-sources.ts";
 import { isDirectory } from "./directories.ts";
+import { anyFile, filesIn } from "./file-access.ts";
+import { actionsIn, directActions } from "./file-actions.ts";
 import type { FileLanguage, openFileLanguages } from "./file-languages.ts";
 import { FILE_TEXT, FILLED_IN } from "./file-text.ts";
 import { type Files, watchFiles } from "./files.ts";
 import type { Forward, openForwards } from "./forwards.ts";
 import { OPEN_DIRECTORIES } from "./open-directories.ts";
 import { createQueue } from "./queue.ts";
+import type { openSandboxes, SandboxStatus } from "./sandbox/sandboxes.ts";
 import { type FileMessage, isWorktreePath, openFile, type StoredFile } from "./shared-file.ts";
 import { BUFFER_VIEW_PREFIX, QUERY_VIEW_PREFIX, TABS, type TabName, toQueryTitle } from "./tabs.ts";
 import type { openTerminals, TerminalStates } from "./terminals.ts";
@@ -52,6 +55,8 @@ export interface SessionStatus {
   dataSources: readonly DataSource[];
   /** The languages that were picked for files, which are those of its workspace. */
   languages: readonly FileLanguage[];
+  /** What there is to know about its sandbox, or null if it has none. */
+  sandbox: SandboxStatus | null;
 }
 
 /** What would be lost if a session closes. */
@@ -84,6 +89,7 @@ export function openDocuments(
   terminals: ReturnType<typeof openTerminals>,
   dataSources: ReturnType<typeof openDataSources>,
   languages: ReturnType<typeof openFileLanguages>,
+  sandboxes: ReturnType<typeof openSandboxes>,
 ) {
   const load = db.query<{ state: Uint8Array }, [{ name: string }]>(
     "SELECT state FROM documents WHERE name = $name",
@@ -196,6 +202,7 @@ export function openDocuments(
   const terminalWatchers = new WeakMap<Doc, ReturnType<typeof terminals.watch>>();
   const dataSourceWatchers = new WeakMap<Doc, ReturnType<typeof dataSources.watch>>();
   const languageWatchers = new WeakMap<Doc, ReturnType<typeof languages.watch>>();
+  const sandboxWatchers = new WeakMap<Doc, ReturnType<typeof sandboxes.watch>>();
   /** For the documents of the files that are open. */
   const openFiles = new WeakMap<Doc, Awaited<ReturnType<typeof openFile>>>();
   const committedWatchers = new WeakMap<Doc, ReturnType<typeof watchCommitted>>();
@@ -218,7 +225,14 @@ export function openDocuments(
     const { id, path } = parseSessionName(name) ?? {};
     const worktree = id === undefined ? undefined : loadSession.get({ id })?.worktree;
     if (id === undefined || path === undefined || worktree === undefined || !isWorktreePath(path)) return;
-    return { id, path, file: join(worktree, path) };
+    const isSandboxed = sandboxes.has(id);
+    return {
+      id,
+      path,
+      file: join(worktree, path),
+      access: isSandboxed ? filesIn(worktree) : anyFile,
+      actions: isSandboxed ? actionsIn(worktree, sandboxes.getRun(id)) : directActions,
+    };
   };
 
   const documents: Hocuspocus = new Hocuspocus({
@@ -257,10 +271,10 @@ export function openDocuments(
       }
       const { id, path } = parseSessionName(documentName) ?? {};
       if (id === undefined) return load.get({ name: documentName })?.state;
-      const session = loadSession.get({ id });
-      if (path === undefined || !session) return session?.state;
-      const location = join(session.worktree, path);
-      const file = await openFile(location, {
+      const place = locate(documentName);
+      if (path === undefined || !place) return loadSession.get({ id })?.state;
+      const file = await openFile(place.file, {
+        access: place.access,
         shared: document,
         stored: loadFile.get({ id, path }) ?? undefined,
         store: ({ id: documentId, ...stored }) => saveFile.run({ id, path, documentId, ...stored }),
@@ -269,7 +283,7 @@ export function openDocuments(
       });
       openFiles.set(document, file);
       document.on("destroy", file.stop);
-      const committedWatcher = watchCommitted(location, (committed) =>
+      const committedWatcher = watchCommitted(sandboxes.getRun(id), place.file, (committed) =>
         document.broadcastStateless(toMessage({ committed })),
       );
       committedWatchers.set(document, committedWatcher);
@@ -279,8 +293,11 @@ export function openDocuments(
       const { id, path } = parseSessionName(documentName) ?? {};
       const session = id === undefined ? undefined : loadSession.get({ id });
       if (id === undefined || !session || path !== undefined) return;
-      const watcher = watchFiles(session.worktree, document.getMap(OPEN_DIRECTORIES), (files) =>
-        document.broadcastStateless(toMessage({ files })),
+      const watcher = watchFiles(
+        sandboxes.getRun(id),
+        session.worktree,
+        document.getMap(OPEN_DIRECTORIES),
+        (files) => document.broadcastStateless(toMessage({ files })),
       );
       watchers.set(document, watcher);
       const forwardWatcher = forwards.watch(id, (forwards) =>
@@ -299,6 +316,10 @@ export function openDocuments(
         document.broadcastStateless(toMessage({ languages })),
       );
       languageWatchers.set(document, languageWatcher);
+      const sandboxWatcher = sandboxes.watch(id, (sandbox) =>
+        document.broadcastStateless(toMessage({ sandbox })),
+      );
+      sandboxWatchers.set(document, sandboxWatcher);
       document.getMap(TABS).observe(({ changes }) => {
         for (const [viewId, { action }] of changes.keys) {
           if (action !== "delete") continue;
@@ -313,6 +334,7 @@ export function openDocuments(
       document.on("destroy", terminalWatcher.stop);
       document.on("destroy", dataSourceWatcher.stop);
       document.on("destroy", languageWatcher.stop);
+      document.on("destroy", sandboxWatcher.stop);
     },
     onStateless: async ({ document, payload }) => {
       if (payload === "save") await openFiles.get(document)?.save();
@@ -346,6 +368,7 @@ export function openDocuments(
             shell: terminals.getShell(),
             dataSources: dataSourceWatchers.get(document)?.current(),
             languages: languageWatchers.get(document)?.current(),
+            sandbox: sandboxWatchers.get(document)?.current(),
           };
       // What is not there yet, it gets with the others.
       if (content !== undefined) connection.sendStateless(toMessage(content));
@@ -403,14 +426,14 @@ export function openDocuments(
     },
     /** Reads an image as a data URI. Returns undefined if the file is not one that can show. */
     readImage: async (name: string) => {
-      const file = locate(name)?.file;
-      if (file === undefined) return;
+      const { file, access } = locate(name) ?? {};
+      if (file === undefined || !access) return;
       try {
         const { type } = Bun.file(file);
         if (!type.startsWith("image/")) return;
-        const stats = await stat(file);
+        const stats = await access.stat(file);
         if (!stats.isFile() || stats.size > MAX_IMAGE_SIZE) return;
-        return `data:${type};base64,${(await readFile(file)).toString("base64")}`;
+        return `data:${type};base64,${(await access.read(file)).toString("base64")}`;
       } catch {}
     },
     /**
@@ -427,7 +450,7 @@ export function openDocuments(
           return false;
         }
         try {
-          await rename(from.file, target.file);
+          await from.actions.move(from.file, target.file);
         } catch {
           return false;
         }
@@ -462,12 +485,7 @@ export function openDocuments(
           const file = join(dirname(target.file), copyName);
           if (await exists(file)) continue;
           try {
-            await cp(from.file, file, {
-              recursive: true,
-              force: false,
-              errorOnExist: true,
-              verbatimSymlinks: true,
-            });
+            await from.actions.copy(from.file, file);
           } catch {
             return;
           }
@@ -486,8 +504,7 @@ export function openDocuments(
       if (!place) return false;
       const remove = async () => {
         try {
-          // It does not matter if someone else was first.
-          await rm(place.file, { recursive: true, force: true });
+          await place.actions.remove(place.file);
         } catch {
           return false;
         }
@@ -523,8 +540,7 @@ export function openDocuments(
         // Both are from the same moment, as others can go on typing.
         const [text, state] = [document.getText(FILE_TEXT).toString(), encodeStateAsUpdate(document)];
         try {
-          await mkdir(dirname(target.file), { recursive: true });
-          await writeFile(target.file, text, { flag: "wx" });
+          await target.actions.create(target.file, text);
         } catch {
           return error;
         }

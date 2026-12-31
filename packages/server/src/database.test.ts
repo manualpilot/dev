@@ -89,11 +89,30 @@ test("the sessions from before worktrees keep their tabs, in the directory of th
   add.run(9, 3, "3", null);
   db.run("DELETE FROM sessions WHERE id = 9");
 
-  migrate(db, MIGRATIONS);
+  migrate(db, MIGRATIONS.slice(0, 2));
   expect(db.query("SELECT id, workspace_id, name, worktree, state FROM sessions").values()).toEqual([
     [3, 7, "1", "/srv/one", new Uint8Array([1, 2])],
     [5, 7, "mine", "/srv/one", null],
   ]);
   db.run("INSERT INTO sessions (workspace_id, name, worktree) VALUES (7, 'new', '/')");
   expect(db.query("SELECT max(id) FROM sessions").values()).toEqual([[10]]);
+});
+
+test("the workspaces from before sandboxes have them, and start with new sessions", () => {
+  const db = new Database(":memory:");
+  migrate(db, MIGRATIONS.slice(0, 9));
+  db.run("INSERT INTO workspaces (id, name, directory, last_opened_at) VALUES (7, 'one', '/srv/one', 0)");
+  db.run("INSERT INTO sessions (id, workspace_id, name, worktree) VALUES (3, 7, 'main', '/srv/one')");
+  db.run("INSERT INTO files (session_id, path, document_id, state) VALUES (3, 'a', 'b', x'00')");
+  db.run("INSERT INTO buffers (session_id, id) VALUES (3, 'buffer-a')");
+  db.run("INSERT INTO forwards (session_id, local_port, public_port, enabled) VALUES (3, 1, 2, 1)");
+
+  migrate(db, MIGRATIONS);
+  expect(db.query("SELECT name, directory, sandbox FROM workspaces").values()).toEqual([
+    ["one", "/srv/one", 1],
+  ]);
+  for (const table of ["sessions", "files", "buffers", "forwards"])
+    expect(db.query(`SELECT * FROM ${table}`).values()).toEqual([]);
+  db.run("INSERT INTO sessions (workspace_id, name, worktree) VALUES (7, 'new', '/')");
+  expect(db.query("SELECT max(id) FROM sessions").values()).toEqual([[4]]);
 });

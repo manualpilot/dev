@@ -5,7 +5,7 @@ import { join, relative } from "node:path";
 import { treaty } from "@elysiajs/eden";
 import { type Api, createApi } from "./api.ts";
 import { openDatabase } from "./database.ts";
-import { createTemporaryDirectory, git, initRepository } from "./test-repository.ts";
+import { createTemporaryDirectory, git, initRepository, turnSandboxesOff } from "./test-repository.ts";
 
 const ROOT = createTemporaryDirectory();
 const DIRECTORY = initRepository(join(ROOT, "repository"));
@@ -15,7 +15,9 @@ let server: Api;
 let workspaces: ReturnType<typeof treaty<Api>>["api"]["workspaces"];
 
 beforeEach(() => {
-  server = createApi(openDatabase(":memory:"));
+  const db = openDatabase(":memory:");
+  turnSandboxesOff(db);
+  server = createApi(db);
   workspaces = treaty(server).api.workspaces;
 });
 

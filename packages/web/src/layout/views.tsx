@@ -4,6 +4,7 @@ import {
   IconDatabaseSearch,
   IconFile,
   IconListTree,
+  IconShieldLock,
   IconTerminal2,
   IconWorldShare,
 } from "@tabler/icons-react";
@@ -16,6 +17,8 @@ import { BufferView } from "../files/BufferView.tsx";
 import { FilePage } from "../files/FilePage.tsx";
 import { isBufferId, toFilePath } from "../files/file-views.ts";
 import { ForwardsView } from "../forwards/ForwardsView.tsx";
+import { SandboxView } from "../sandbox/SandboxView.tsx";
+import { SANDBOX_VIEW } from "../sandbox/status.ts";
 import { TerminalView } from "../terminal/TerminalView.tsx";
 import { WorktreeView } from "../worktree/WorktreeView.tsx";
 
@@ -94,6 +97,8 @@ export const SIDE_VIEWS: Record<Side, readonly View[]> = {
       icon: IconDatabase,
     },
     { id: "forwards", title: "Port Forwarding", content: <ForwardsView />, icon: IconWorldShare },
+    // Only a session with a sandbox shows this.
+    { id: SANDBOX_VIEW, title: "Sandbox", content: <SandboxView />, icon: IconShieldLock },
   ],
 };
 

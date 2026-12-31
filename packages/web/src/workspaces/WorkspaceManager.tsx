@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { PreferencesModal } from "../preferences/PreferencesModal.tsx";
 import { AddWorkspace } from "./AddWorkspace.tsx";
+import { leaveWorkspace } from "./leave.ts";
 import { WorkspaceSettings } from "./WorkspaceSettings.tsx";
 import "./WorkspaceManager.css";
 
@@ -87,7 +88,7 @@ function Content({ list, listFailed, refresh, currentName, notice }: ContentProp
   };
   const handleDeleted = async ({ name }: Workspace) => {
     // The page of a workspace that does not exist has nothing to show.
-    if (name === currentName) return window.location.assign("/");
+    if (name === currentName) return leaveWorkspace();
     await refresh();
     flushSync(() => setPicked(undefined));
     listRef.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus();
@@ -132,6 +133,7 @@ function Content({ list, listFailed, refresh, currentName, notice }: ContentProp
             <WorkspaceSettings
               key={selected.name}
               workspace={selected}
+              isOpen={selected.name === currentName}
               openRef={openRef}
               onDeleted={() => handleDeleted(selected)}
             />

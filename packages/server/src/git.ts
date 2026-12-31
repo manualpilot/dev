@@ -1,6 +1,7 @@
 import { realpath } from "node:fs/promises";
 import { GitError, simpleGit } from "simple-git";
 import { findWorktreePathError, isDirectory } from "./directories.ts";
+import type { Run } from "./run.ts";
 
 export interface Branch {
   name: string;
@@ -95,11 +96,13 @@ export async function listBranches(directory: string): Promise<Branch[]> {
 
 /**
  * Finds the worktree of a branch, or else makes one at the path. If there is no such branch, it is made too, and starts
- * from the main one. It cannot be one of the worktrees that are taken. Returns the directory of the worktree.
+ * from the main one. It cannot be one of the worktrees that are taken, or in a clone that a sandbox can write to, which
+ * the function finds. Returns the directory of the worktree.
  */
 export async function openWorktree(
   directory: string,
   { branch, path, taken }: { branch: string; path: string; taken: readonly string[] },
+  findClone: (path: string) => string | undefined,
 ): Promise<string | BranchRejection> {
   const repository = await openRepository(directory);
   if ("error" in repository) return repository;
@@ -119,6 +122,7 @@ export async function openWorktree(
   }
   const pathError = await findWorktreePathError(path);
   if (pathError) return { field: "worktree", error: pathError };
+  if (findClone(path) !== undefined) return { field: "worktree", error: describeCloneError(path) };
   if (!existing) {
     try {
       await git.raw("branch", "--no-track", "--", branch, repository.mainBranch);
@@ -143,40 +147,42 @@ export async function openWorktree(
   return { field: "worktree", error: describeGitError(failure) };
 }
 
+/** Why nothing else can be in a clone. */
+export function describeCloneError(path: string) {
+  return `'${path}' is in the files of a session with a sandbox`;
+}
+
 /**
  * Finds the directory that has the index of a worktree, which lists the files that Git keeps. There is none if this is
  * not in a repository.
  */
-export async function findIndexDirectory(directory: string) {
-  try {
-    return await simpleGit(directory).revparse(["--absolute-git-dir"]);
-  } catch {}
+export async function findIndexDirectory(run: Run, directory: string) {
+  return (await readGit(run, directory, "rev-parse", "--absolute-git-dir")).trimEnd() || undefined;
 }
 
 /**
  * Finds which of the files and directories in a directory Git ignores, by their names. That is none of them if this is
  * not in a repository.
  */
-export async function findIgnored(directory: string, names: readonly string[]) {
+export async function findIgnored(run: Run, directory: string, names: readonly string[]) {
   // Git does not ignore what is in its index, but looking there takes long for many names. Few of them have a rule.
-  const matches = await checkIgnore(directory, names, "--no-index");
-  return new Set(await checkIgnore(directory, matches));
+  const matches = await checkIgnore(run, directory, names, "--no-index");
+  return new Set(await checkIgnore(run, directory, matches));
 }
 
-/** This does not use simple-git, which cannot send the names as input. There can be too many for arguments. */
-async function checkIgnore(directory: string, names: readonly string[], ...options: string[]) {
+/** The names go in the input, as there can be too many for arguments. */
+async function checkIgnore(run: Run, directory: string, names: readonly string[], ...options: string[]) {
   if (names.length === 0) return [];
   try {
-    const { stdout } = Bun.spawn(["git", "check-ignore", "--stdin", "-z", ...options], {
+    const { stdout } = await run(["git", "check-ignore", "--stdin", "-z", ...options], {
       cwd: directory,
       // Without the ./ a colon at the start of a name would mean something to Git.
       stdin: Buffer.from(names.map((name) => `./${name}\0`).join("")),
-      stderr: "ignore",
     });
     const paths = (await new Response(stdout).text()).split("\0").slice(0, -1);
     return paths.map((path) => path.slice("./".length));
   } catch {
-    // The directory is gone.
+    // The directory is gone, or there is no sandbox to run Git in.
     return [];
   }
 }
@@ -186,11 +192,12 @@ async function checkIgnore(directory: string, names: readonly string[], ...optio
  * those directories. The keys are their paths from the directory, and end with a / for a directory. That is none of
  * them if this is not in a repository. What is in another repository in it is left out, and so are deleted files.
  */
-export async function findChanges(directory: string) {
+export async function findChanges(run: Run, directory: string) {
   const changes = new Map<string, FileChange>();
   const [prefix, status] = await Promise.all([
-    readGit(directory, "rev-parse", "--show-prefix"),
+    readGit(run, directory, "rev-parse", "--show-prefix"),
     readGit(
+      run,
       directory,
       // It would write to the index otherwise, which is watched.
       "--no-optional-locks",
@@ -232,30 +239,35 @@ export interface CommittedFile {
 }
 
 /** Finds a file of a directory in the last commit, by its name. A link does not count, as it has no text of its own. */
-export async function findCommitted(directory: string, name: string): Promise<CommittedFile | undefined> {
-  const line = await readGit(directory, "ls-tree", "-z", "--long", "HEAD", "--", `./${name}`);
+export async function findCommitted(
+  run: Run,
+  directory: string,
+  name: string,
+): Promise<CommittedFile | undefined> {
+  const line = await readGit(run, directory, "ls-tree", "-z", "--long", "HEAD", "--", `./${name}`);
   const [, id, size] = /^100\d+ blob (\w+) +(\d+)\t/.exec(line) ?? [];
   return id === undefined ? undefined : { id, size: Number(size) };
 }
 
 /** Reads a file of a directory as it is in the last commit, or as Git would write it to the disk. */
-export async function readCommitted(directory: string, name: string) {
+export async function readCommitted(run: Run, directory: string, name: string) {
   try {
-    const { stdout, exited } = Bun.spawn(["git", "cat-file", "--filters", `HEAD:./${name}`], {
-      cwd: directory,
-      stderr: "ignore",
-    });
+    const command = ["git", "cat-file", "--filters", `HEAD:./${name}`];
+    const { stdout, exited } = await run(command, { cwd: directory });
     const bytes = await new Response(stdout).bytes();
     return (await exited) === 0 ? bytes : undefined;
   } catch {
-    // The directory is gone.
+    // As above.
   }
 }
 
-/** Returns what Git prints, or "" if the directory is gone. This is without the 50 ms that simple-git can add. */
-async function readGit(directory: string, ...args: string[]) {
+/**
+ * Returns what Git prints about the files of a session, or "" if the directory is gone. Git also runs what the
+ * repository tells it to, so this never uses simple-git, which knows nothing of sandboxes.
+ */
+async function readGit(run: Run, directory: string, ...args: string[]) {
   try {
-    const { stdout } = Bun.spawn(["git", ...args], { cwd: directory, stderr: "ignore" });
+    const { stdout } = await run(["git", ...args], { cwd: directory });
     return await new Response(stdout).text();
   } catch {
     return "";
@@ -276,7 +288,7 @@ interface Ref {
  * Lists the refs that are, or are in, one of the given ones. All that there is to know comes from one command, as
  * simple-git takes 50 ms longer for each that prints nothing.
  */
-async function listRefs(directory: string, ...names: string[]): Promise<Ref[]> {
+export async function listRefs(directory: string, ...names: string[]): Promise<Ref[]> {
   const output = await simpleGit(directory).raw(
     "for-each-ref",
     "--sort=-committerdate",
@@ -290,12 +302,12 @@ async function listRefs(directory: string, ...names: string[]): Promise<Ref[]> {
   });
 }
 
-function toBranchName(ref: string) {
+export function toBranchName(ref: string) {
   return ref.replace(/^refs\/heads\//, "");
 }
 
 /** Takes the message for the user out of what Git printed. Throws the error again if it is not from Git. */
-function describeGitError(error: unknown) {
+export function describeGitError(error: unknown) {
   if (!(error instanceof GitError)) throw error;
   const message = /^(?:fatal|error): (.+)$/m.exec(error.message)?.[1] ?? error.message.trim();
   return message.charAt(0).toUpperCase() + message.slice(1);

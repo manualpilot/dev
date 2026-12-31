@@ -25,13 +25,13 @@ function prepare(sql: string) {
 }
 
 function query(text: string) {
-  const response = respond({ file, query: text });
+  const response = respond({ kind: "query", file, query: text });
   if ("error" in response) throw new Error(response.error);
   return response.answer as QueryAnswer;
 }
 
 function readSchema() {
-  const response = respond({ file });
+  const response = respond({ kind: "schema", file });
   if ("error" in response) throw new Error(response.error);
   return response.answer as DatabaseSchema;
 }
@@ -212,8 +212,10 @@ test("a trigger can be made", () => {
 
 test("a file that is gone is not made again, and one that is not a database is left alone", () => {
   rmSync(file);
-  expect(respond({ file, query: "CREATE TABLE t (a)" })).toEqual({ error: "unable to open database file" });
+  expect(respond({ kind: "query", file, query: "CREATE TABLE t (a)" })).toEqual({
+    error: "unable to open database file",
+  });
   expect(existsSync(file)).toBe(false);
   writeFileSync(file, "this is a text, and long enough to have the header of a database in it".repeat(10));
-  expect(respond({ file })).toEqual({ error: "file is not a database" });
+  expect(respond({ kind: "schema", file })).toEqual({ error: "file is not a database" });
 });

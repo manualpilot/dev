@@ -6,6 +6,7 @@ import type { Map as SharedMap } from "yjs";
 import { isDirectory } from "./directories.ts";
 import { compareFiles } from "./file-order.ts";
 import { type FileChange, findChanges, findIgnored, findIndexDirectory } from "./git.ts";
+import type { Run } from "./run.ts";
 
 /** A file or a directory in a worktree. */
 export interface FileNode {
@@ -44,7 +45,12 @@ const INDEX = ".git/";
  * back with the list at first, and each time that it is another one. Only the directories in the list are watched, as
  * all of them can be too many. What Git says about the others is looked up every now and then.
  */
-export function watchFiles(directory: string, open: SharedMap<unknown>, onChange: (files: Files) => void) {
+export function watchFiles(
+  run: Run,
+  directory: string,
+  open: SharedMap<unknown>,
+  onChange: (files: Files) => void,
+) {
   let files: Files | undefined;
   let stopped = false;
 
@@ -65,7 +71,7 @@ export function watchFiles(directory: string, open: SharedMap<unknown>, onChange
   /** Git does not ignore the files in its index, and compares them with the last commit, so a change there can show. */
   const watchIndex = async () => {
     if (watchers.has(INDEX)) return;
-    const indexDirectory = await findIndexDirectory(directory);
+    const indexDirectory = await findIndexDirectory(run, directory);
     if (indexDirectory === undefined || stopped) return;
     const watcher = tryWatch(indexDirectory, (_, name) => {
       // Git takes this lock whenever there is another last commit, also if the name of the branch stays the same.
@@ -107,10 +113,10 @@ export function watchFiles(directory: string, open: SharedMap<unknown>, onChange
     const readChanges = async (): Promise<Changes> => {
       if (isIgnored) return { root: path, found: new Map() };
       if (parentChanges && entries.length === all.length) return parentChanges;
-      return { root: path, found: await findChanges(join(directory, path)) };
+      return { root: path, found: await findChanges(run, join(directory, path)) };
     };
     const [ignored, changes] = await Promise.all([
-      isIgnored ? new Set(names) : findIgnored(join(directory, path), names),
+      isIgnored ? new Set(names) : findIgnored(run, join(directory, path), names),
       readChanges(),
     ]);
     ignoredNames.set(path, ignored);
@@ -175,7 +181,7 @@ export function watchFiles(directory: string, open: SharedMap<unknown>, onChange
   /** Waits after each time, as this can take long in a large repository. */
   const checkChangesLater = () => {
     changesTimer = setTimeout(async () => {
-      const found = await findChanges(directory);
+      const found = await findChanges(run, directory);
       if (stopped) return;
       if (!isDeepStrictEqual(found, lastChanges)) update();
       checkChangesLater();

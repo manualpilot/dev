@@ -75,3 +75,8 @@ test("any other path is a 404", async () => {
   const response = await fetch(`${origin}/some/deep/path`, { headers });
   expect(response.status).toBe(404);
 });
+
+test("no other page can have this one in a frame", async () => {
+  const response = await fetch(origin, { headers });
+  expect(response.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
+});

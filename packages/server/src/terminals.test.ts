@@ -7,6 +7,7 @@ import { HocuspocusProvider } from "@hocuspocus/provider";
 import type { Api } from "./api.ts";
 import { openDatabase } from "./database.ts";
 import type { SessionStatus } from "./documents.ts";
+import { openSandboxes } from "./sandbox/sandboxes.ts";
 import { TABS } from "./tabs.ts";
 import type { TerminalStatus } from "./terminal-status.ts";
 import { openTerminals, type TerminalEvent, type TerminalName, type TerminalRequest } from "./terminals.ts";
@@ -29,12 +30,12 @@ beforeEach(() => {
   Object.assign(process.env, { SHELL: "/bin/bash", HOME: join(root, "home") });
   db = openDatabase(":memory:");
   db.query(
-    "INSERT INTO workspaces (id, name, directory, last_opened_at) VALUES (1, 'one', $directory, 0)",
+    "INSERT INTO workspaces (id, name, directory, last_opened_at, sandbox) VALUES (1, 'one', $directory, 0, 0)",
   ).run({ directory: worktree });
   db.query("INSERT INTO sessions (workspace_id, name, worktree) VALUES (1, 'main', $worktree)").run({
     worktree,
   });
-  app = createOpenApp(db, undefined, undefined, openTerminals(db, 100, root));
+  app = createApp();
   app.listen(0);
   sockets = [];
 });
@@ -45,6 +46,11 @@ afterEach(async () => {
   Object.assign(process.env, { SHELL, HOME });
   rmSync(root, { recursive: true });
 });
+
+function createApp() {
+  const sandboxes = openSandboxes(db, root);
+  return createOpenApp(db, { sandboxes, terminals: openTerminals(db, sandboxes, 100, root) });
+}
 
 function address() {
   return `localhost:${app.server?.port}`;
@@ -478,7 +484,9 @@ test("a session with a program that runs only closes with force", async () => {
 test("the shell ends with its workspace, and with the server", async () => {
   const { api } = treaty<Api>(`http://${address()}`);
   const isRunning = await findProcess(await show());
-  db.run("INSERT INTO workspaces (id, name, directory, last_opened_at) VALUES (2, 'two', '/', 0)");
+  db.run(
+    "INSERT INTO workspaces (id, name, directory, last_opened_at, sandbox) VALUES (2, 'two', '/', 0, 0)",
+  );
   db.run("INSERT INTO sessions (id, workspace_id, name, worktree) VALUES (2, 2, 'main', '/')");
   await api.workspaces({ name: "one" }).delete();
   await until(() => !isRunning());

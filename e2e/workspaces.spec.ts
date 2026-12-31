@@ -347,6 +347,23 @@ test("deleting the workspace that is open goes to the root path", async ({
   await expect(page.getByRole("main")).toHaveCount(0);
 });
 
+test("the workspace that is open closes and opens again", async ({ context, page, workbench }) => {
+  await workbench.open();
+  await page.evaluate(() => Object.assign(window, { isFirst: true }));
+  await workbench.openManager();
+  const { modal } = manager(page);
+  const newTab = context.waitForEvent("page");
+  await modal.getByRole("link", { name: "Open" }).click({ modifiers: ["Control"] });
+  await expect(await newTab).toHaveTitle("e2e - mp-dev");
+  await expect(modal).toBeVisible();
+
+  await modal.getByRole("link", { name: "Open" }).click();
+  await expect(modal).toHaveCount(0);
+  await expect(page).toHaveURL(WORKSPACE);
+  await expect(workbench.sessions()).toHaveText(["main"]);
+  expect(await page.evaluate(() => "isFirst" in window)).toBe(false);
+});
+
 test("a path that is not a valid name shows the modal", async ({ page }) => {
   await page.goto("/not%20valid");
   await expect(manager(page).modal.getByRole("alert")).toHaveText("There is no workspace at /not%20valid");
@@ -408,6 +425,20 @@ test.describe("the File menu", () => {
 
     await page.goBack();
     await expect(page).toHaveTitle("e2e - mp-dev");
+  });
+
+  test("closes the workspace, whose sessions stay as they are", async ({ page, workbench }) => {
+    await workbench.open();
+    await workbench.addSession("other");
+    await workbench.menuButton("File").click();
+    await workbench.menuItems("File").filter({ hasText: "Close Workspace" }).click();
+    await expect(page).toHaveURL("/");
+    const { modal, heading, closeButton } = manager(page);
+    await expect(heading("e2e")).toBeVisible();
+    await expect(closeButton).toHaveCount(0);
+    await modal.getByRole("link", { name: "Open" }).click();
+    await expect(page).toHaveURL(WORKSPACE);
+    await expect(workbench.sessions()).toHaveText(["main", "other"]);
   });
 
   test("opens the modal, which can be closed", async ({ page, workbench }) => {
