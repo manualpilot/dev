@@ -19,6 +19,7 @@ import { treaty } from "@elysiajs/eden";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import { Doc } from "yjs";
 import type { Api } from "./api.ts";
+import { readZip } from "./archive/test-zip.ts";
 import { openDatabase } from "./database.ts";
 import type { FileDocumentName, SessionStatus } from "./documents.ts";
 import { FILE_TEXT } from "./file-text.ts";
@@ -517,6 +518,157 @@ describe("a file in the worktree of a session", () => {
     expect((await files().copy.post({ name: "session-1/src", to: "session-1/src/src" })).status).toBe(409);
     expect(readdirSync(worktree)).toEqual(["src"]);
     expect(readdirSync(join(worktree, "src"))).toEqual(["a, b?.ts"]);
+  });
+
+  /** Sends a file as a browser would, and returns the path that it has then. */
+  async function upload(path: string, body: string | Blob | Uint8Array<ArrayBuffer>, size?: number) {
+    const name = `session-1/${path}` as const;
+    const query = { name, size: size ?? new Blob([body]).size };
+    const { data } = await files().upload.post(undefined, { query, fetch: { body } });
+    return data?.name.replace("session-1/", "");
+  }
+
+  test("can be uploaded, whatever is in it", async () => {
+    // The type is that of what is in the file, and not for the server.
+    const json = new File(["{"], "a.json", { type: "application/json" });
+    expect(await upload("a.json", json)).toBe("a.json");
+    expect(readFileSync(join(worktree, "a.json"), "utf8")).toBe("{");
+    const bytes = crypto.getRandomValues(new Uint8Array(60_000));
+    expect(await upload("src/a, b&c?\n%.bin", bytes)).toBe("src/a, b&c?\n%.bin");
+    expect(new Uint8Array(readFileSync(join(worktree, "src/a, b&c?\n%.bin")))).toEqual(bytes);
+    expect(await upload("empty", "")).toBe("empty");
+    expect(readFileSync(join(worktree, "empty"), "utf8")).toBe("");
+  });
+
+  test("gets a name of its own when it is uploaded to where there is something already", async () => {
+    symlinkSync("nowhere", join(worktree, "link"));
+    expect(await upload("src/a, b?.ts", "two")).toBe("src/a, b? copy.ts");
+    expect(await upload("src", "two")).toBe("src copy");
+    expect(await upload("link", "two")).toBe("link copy");
+    expect(readFileSync(file, "utf8")).toBe("one\n");
+    const names = await Promise.all(["one", "two", "three"].map((text) => upload("new.ts", text)));
+    expect(names.sort()).toEqual(["new copy 2.ts", "new copy.ts", "new.ts"]);
+    expect(names.map((name) => readFileSync(join(worktree, name ?? ""), "utf8")).sort()).toEqual([
+      "one",
+      "three",
+      "two",
+    ]);
+  });
+
+  test("is not uploaded out of the worktree, or to a directory that is not there", async () => {
+    mkdirSync(join(worktree, ".git"));
+    for (const path of ["", "../a", "/a", "src/", ".git/a", "src/.git", "nope/a", "src/a, b?.ts/a"]) {
+      expect(await upload(path, "two")).toBeUndefined();
+    }
+    const query = { name: "session-2/a", size: 0 };
+    expect((await files().upload.post(undefined, { query })).status).toBe(409);
+    expect(readdirSync(worktree).sort()).toEqual([".git", "src"]);
+    expect(readdirSync(join(worktree, ".git"))).toEqual([]);
+    expect(readdirSync(join(worktree, "src"))).toEqual(["a, b?.ts"]);
+  });
+
+  test("leaves nothing when the upload stops halfway, and has its name to itself until then", async () => {
+    const stopping = new AbortController();
+    const body = new ReadableStream({ start: (controller) => controller.enqueue(Buffer.from("half")) });
+    const query = { name: "session-1/new", size: 8 };
+    const sent = files().upload.post(undefined, { query, fetch: { body, signal: stopping.signal } });
+    await until(() => existsSync(join(worktree, "new")));
+    const { error } = await files().move.post({ name: "session-1/src", to: "session-1/new" });
+    expect(error?.value).toEqual({ error: "There is already something with the name 'new'" });
+    expect(await upload("new", "whole")).toBe("new copy");
+    stopping.abort();
+    expect((await sent).data).toBeNull();
+    await until(() => !existsSync(join(worktree, "new")));
+    // With less than there should be.
+    expect(await upload("new", "half", 8)).toBeUndefined();
+    expect(readdirSync(worktree).sort()).toEqual(["new copy", "src"]);
+    expect(await upload("new", "whole")).toBe("new");
+  });
+
+  test("has nothing of one that was in its place before, when it is uploaded", async () => {
+    const { provider, text } = await openFile();
+    text.insert(0, "zero\n");
+    await hasDisk("zero\none\n");
+    provider.destroy();
+    await until(() => db.query("SELECT 1 FROM files WHERE disk_state IS NULL").all().length === 1);
+    rmSync(file);
+    expect(await upload("src/a, b?.ts", "two\n")).toBe("src/a, b?.ts");
+    expect(db.query("SELECT * FROM files").all()).toEqual([]);
+    expect((await openFile()).text.toString()).toBe("two\n");
+  });
+
+  test("can be uploaded to a new directory, which has a name of its own", async () => {
+    const add = async (path: string, inside: string[] = []) => {
+      const { data } = await files().directory.post({ name: `session-1/${path}`, inside });
+      return data?.name.replace("session-1/", "");
+    };
+    expect(await add("src", ["-p", "web", "web/a 'b'\n"])).toBe("src copy");
+    expect(readdirSync(join(worktree, "src copy/web"))).toEqual(["a 'b'\n"]);
+    expect(await upload("src copy/web/a", "a")).toBe("src copy/web/a");
+    expect(await add("src/v1.2")).toBe("src/v1.2");
+    expect(await add("src/v1.2")).toBe("src/v1.2 copy");
+    for (const path of ["", "../a", ".git", "nope/a"]) expect(await add(path)).toBeUndefined();
+    for (const path of ["", "..", "../a", "/a", "a/.git", "a/"]) {
+      expect(await add("new", [path])).toBeUndefined();
+    }
+    expect(readdirSync(worktree).sort()).toEqual(["src", "src copy"]);
+  });
+
+  /** Asks for a file or directory as a browser does. */
+  function download(path: string) {
+    const query = new URLSearchParams({ name: `session-1/${path}` });
+    return fetch(`http://localhost:${app.server?.port}/api/files/download?${query}`);
+  }
+  async function findDownloadError(path: string) {
+    const { data } = await files()["download-error"].get({ query: { name: `session-1/${path}` } });
+    return data?.error;
+  }
+
+  test("can be downloaded with its name and what was just typed, and never opens as a page", async () => {
+    const { provider, text } = await openFile();
+    text.insert(0, "zero\n");
+    await until(() => !provider.hasUnsyncedChanges);
+    const response = await download("src/a, b?.ts");
+    expect(await response.text()).toBe("zero\none\n");
+    const { headers } = response;
+    expect(headers.get("content-disposition")).toBe("attachment; filename*=UTF-8''a%2C%20b%3F.ts");
+    expect(headers.get("content-type")).toBe("application/octet-stream");
+    expect(headers.get("x-content-type-options")).toBe("nosniff");
+    expect(headers.get("cross-origin-resource-policy")).toBe("same-origin");
+
+    const bytes = crypto.getRandomValues(new Uint8Array(3_000_000));
+    writeFileSync(join(worktree, "ü ('*')\n.html"), bytes);
+    const other = await download("ü ('*')\n.html");
+    expect(Buffer.from(await other.arrayBuffer()).equals(bytes)).toBe(true);
+    expect(other.headers.get("content-disposition")).toEndWith("''%C3%BC%20%28%27%2A%27%29%0A.html");
+    expect(await findDownloadError("ü ('*')\n.html")).toBeNull();
+  });
+
+  test("is in the archive when its directory is downloaded", async () => {
+    const { provider, text } = await openFile();
+    text.insert(0, "zero\n");
+    await until(() => !provider.hasUnsyncedChanges);
+    mkdirSync(join(worktree, "src/-v1.2"));
+    expect(await findDownloadError("src")).toBeNull();
+    const response = await download("src");
+    expect(response.headers.get("content-disposition")).toEndWith("''src.zip");
+    const entries = readZip(await response.bytes());
+    expect([...entries.keys()]).toEqual(["src/", "src/-v1.2/", "src/a, b?.ts"]);
+    expect(entries.get("src/a, b?.ts")?.content.toString()).toBe("zero\none\n");
+    expect(readZip(await (await download("src/-v1.2")).bytes()).size).toBe(1);
+  });
+
+  test("is not downloaded if it cannot be read, and an archive without it breaks off", async () => {
+    mkdirSync(join(worktree, ".git"));
+    for (const path of ["", "../a", "/a", ".git", "src/.git", "nope"]) {
+      expect((await download(path)).status).toBe(409);
+      expect(await findDownloadError(path)).toBe("The server could not read this");
+    }
+    chmodSync(file, 0);
+    expect((await download("src/a, b?.ts")).status).toBe(409);
+    expect(await findDownloadError("src/a, b?.ts")).toBe("The server could not read this");
+    expect(await findDownloadError("src")).toBe("The server could not read 'src/a, b?.ts'");
+    await expect(download("src").then((response) => response.bytes())).rejects.toThrow();
   });
 
   test("can be deleted while it is open, and nothing brings it back", async () => {

@@ -8,7 +8,7 @@ import {
 } from "@mantine/core";
 import type { FileNode } from "@manualpilot/mp-dev-server/files";
 import { OPEN_DIRECTORIES } from "@manualpilot/mp-dev-server/open-directories";
-import { type KeyboardEvent, type SyntheticEvent, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type SyntheticEvent, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { toDataSourceId } from "../databases/query-views.ts";
 import { toFilePath } from "../files/file-views.ts";
@@ -21,6 +21,7 @@ import { FileLabel } from "./FileLabel.tsx";
 import { FileMenu } from "./FileMenu.tsx";
 import { type FileProblem, FileProblemModal } from "./FileProblemModal.tsx";
 import { useRevealed } from "./reveal.ts";
+import { forgetProblem, useUploads } from "./uploads.ts";
 import { useFileActions } from "./useFileActions.ts";
 import { useFileDrag } from "./useFileDrag.ts";
 import "./WorktreeView.css";
@@ -32,8 +33,9 @@ const UNREADABLE = "\0";
  * The files in the worktree of the session, as they are now. Which directories are open is in the document of the
  * session. It is the same in every browser, and tells the server what to send. A click on a file opens it in the main
  * section, or a query if it is a database, and the one that shows there is the selected one here. Files and directories
- * can be dragged to another directory, and have a context menu. What is dropped or pasted next to them goes to the top of
- * the worktree.
+ * can be dragged to another directory, or out of the browser to download them, and have a context menu. Those from outside
+ * of the page are uploaded when they are dropped here. What is dropped or pasted next to the files goes to the top of the
+ * worktree.
  */
 export function WorktreeView() {
   const { name: session, doc, dataSources } = useCurrentSession();
@@ -97,14 +99,32 @@ export function WorktreeView() {
     setProblemOpened(true);
   };
 
-  const { dragProps, target: dropTarget } = useFileDrag(findPath, async (path, directory) => {
+  // An upload can also have failed while the panel did not show the files.
+  const { problem: uploadProblem } = useUploads(session);
+  useEffect(() => {
+    if (!uploadProblem) return;
+    setFailed(uploadProblem);
+    setProblemOpened(true);
+    forgetProblem(session);
+  }, [uploadProblem, session]);
+
+  const moveInto = async (path: string, directory: string) => {
     const problem = await actions.moveInto(path, directory);
     showProblem(`Could not move ${toName(path)}`, problem);
     // It is a new element, without the focus that the old one had. It does not show yet in a directory that was closed.
     if (problem === undefined && document.activeElement === document.body) {
       focusRow(putInto(path, directory), directory);
     }
+  };
+  const { dragProps, target: dropTarget } = useFileDrag({
+    findPath,
+    onDrag: actions.offerDownload,
+    onDrop: moveInto,
+    onDropFromOutside: actions.uploadInto,
   });
+
+  const download = async (path: string) =>
+    showProblem(`Could not download ${toName(path)}`, await actions.download(path));
 
   const paste = async () => {
     if (!clipboard) return;
@@ -183,6 +203,8 @@ export function WorktreeView() {
           onCut={() => actions.cut(menuPath)}
           onCopy={() => actions.copy(menuPath)}
           onPaste={paste}
+          onUpload={(isForDirectory) => actions.pickUpload(menuPath, isForDirectory)}
+          onDownload={() => download(menuPath)}
           onRename={() => setRenamedPath(menuPath)}
           onDelete={() => {
             setDeletedPath(menuPath);

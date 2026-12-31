@@ -26,6 +26,7 @@ import { SearchView } from "../search/SearchView.tsx";
 import { SEARCH_RESULTS_VIEW } from "../search/searches.ts";
 import { TerminalView } from "../terminal/TerminalView.tsx";
 import { WORKTREE_VIEW } from "../worktree/reveal.ts";
+import { UploadLoader } from "../worktree/UploadLoader.tsx";
 import { WorktreeView } from "../worktree/WorktreeView.tsx";
 
 /** Something the main section or a panel can show. */
@@ -99,7 +100,13 @@ export function nextTerminalId(openIds: readonly string[]) {
  */
 export const SIDE_VIEWS: Record<Side, readonly View[]> = {
   left: [
-    { id: WORKTREE_VIEW, title: "Worktree", content: <WorktreeView />, icon: IconListTree },
+    {
+      id: WORKTREE_VIEW,
+      title: "Worktree",
+      content: <WorktreeView />,
+      action: <UploadLoader />,
+      icon: IconListTree,
+    },
     { id: "search", title: "Search", content: <SearchView />, icon: IconSearch },
   ],
   right: [

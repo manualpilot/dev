@@ -10,6 +10,8 @@ const LOGIN_LIFETIME = 14 * DAY;
 const RENEW_AFTER = 4 * DAY;
 const MAX_FAILURES = 3;
 export const MAX_PASSWORD_LENGTH = 1024;
+/** In bytes. In JSON, a character of the password can take up to six. */
+const MAX_LOGIN_SIZE = 6 * MAX_PASSWORD_LENGTH + 1024;
 
 /** The prefix makes browsers refuse one that is not secure, or that is from another host. */
 const INSTALLED_LOGIN_COOKIE = "__Host-mp-dev-login";
@@ -134,8 +136,23 @@ export function createAuthApi(auth: Auth) {
           ? status(403, { error: "Banned" })
           : status(401, { error: "Wrong password" });
       },
-      { body: t.Object({ password: t.String({ maxLength: MAX_PASSWORD_LENGTH }) }) },
+      {
+        parse: ({ request }) => readLogin(request),
+        body: t.Object({ password: t.String({ maxLength: MAX_PASSWORD_LENGTH }) }),
+      },
     );
+}
+
+/** Reads the JSON of who is not logged in yet, who could send so much that the memory is full. */
+async function readLogin({ body }: Request) {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of body ?? []) {
+    size += chunk.length;
+    if (size > MAX_LOGIN_SIZE) throw new Error("This is too large for a login");
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString());
 }
 
 /**

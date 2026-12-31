@@ -1,0 +1,11 @@
+/* Most uploads are done before it shows. */
+.upload-loader {
+  flex: none;
+  animation: upload-loader 100ms ease 150ms backwards;
+}
+
+@keyframes upload-loader {
+  from {
+    opacity: 0;
+  }
+}

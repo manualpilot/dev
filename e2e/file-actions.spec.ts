@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
+import { readZip } from "../packages/server/src/archive/test-zip.ts";
 import { git } from "../packages/server/src/test-repository.ts";
 import { expect, test, Workbench } from "./fixtures.ts";
 
@@ -94,6 +95,32 @@ async function drag(page: Page, path: string, to: string | { x: number; y: numbe
   await page.mouse.move(to.x, to.y, { steps: 5 });
 }
 
+/**
+ * Drags files and directories from outside of the browser to a place, by their full paths. Returns what drops them, and
+ * what moves them somewhere else before that.
+ */
+async function dragFromOutside(page: Page, files: string[], to: string | Locator | { x: number; y: number }) {
+  const session = await page.context().newCDPSession(page);
+  const data = { items: [], files, dragOperationsMask: 1 };
+  let place = { x: 0, y: 0 };
+  const move = async (to: string | Locator | { x: number; y: number }) => {
+    if (typeof to === "string") to = row(page, to);
+    if ("boundingBox" in to) {
+      const box = await to.boundingBox();
+      if (!box) throw new Error("the place to drop files is not visible");
+      to = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    }
+    place = to;
+    // The first one only tells the page that the pointer is on another element.
+    for (let count = 0; count < 2; count++) {
+      await session.send("Input.dispatchDragEvent", { type: "dragOver", ...place, data });
+    }
+  };
+  await session.send("Input.dispatchDragEvent", { type: "dragEnter", ...place, data });
+  await move(to);
+  return { move, drop: () => session.send("Input.dispatchDragEvent", { type: "drop", ...place, data }) };
+}
+
 /** The paths of the directories that show as the place where a dragged file would go. */
 async function dropTargets(page: Page) {
   return page
@@ -104,12 +131,14 @@ async function dropTargets(page: Page) {
 test("a file or directory has a context menu, and so does the room below them", async ({ page }) => {
   await row(page, "README.md").click({ button: "right" });
   const items = (name: string) => page.getByRole("menu", { name, exact: true }).getByRole("menuitem");
-  await expect(items("README.md")).toHaveText(["Cut", "Copy", "Paste", "Rename", "Delete"]);
+  await expect(items("README.md")).toHaveText(["Cut", "Copy", "Paste", "Download", "Rename", "Delete"]);
   await expect(menuItem(page, "README.md", "Paste")).toBeDisabled();
   // A click with the right button opens nothing else, and one on another file opens the menu for that.
   await expect(page.getByRole("main").getByRole("tab")).toHaveCount(0);
   await row(page, "src/").click({ button: "right" });
-  await expect(items("src")).toHaveText(["Cut", "Copy", "Paste", "Rename", "Delete"]);
+  await expect(items("src")).toHaveText([
+    ...["Cut", "Copy", "Paste", "Upload Files", "Upload Folder", "Download", "Rename", "Delete"],
+  ]);
   await expect(page.getByRole("menu")).toHaveCount(1);
   await expect(rows(page)).toHaveText(TOP);
 
@@ -118,8 +147,8 @@ test("a file or directory has a context menu, and so does the room below them", 
   await expect(item(page, "src/")).toBeFocused();
   const { x, y } = await findSpace(page);
   await page.mouse.click(x, y, { button: "right" });
-  await expect(items("Worktree")).toHaveText(["Paste"]);
-  await expect(items("Worktree")).toBeDisabled();
+  await expect(items("Worktree")).toHaveText(["Paste", "Upload Files", "Upload Folder"]);
+  await expect(menuItem(page, "Worktree", "Paste")).toBeDisabled();
 });
 
 test("the keyboard opens the context menu too, and goes on from the same file after it", async ({ page }) => {
@@ -493,4 +522,221 @@ test("nothing takes the place of something else, and a modal says why", async ({
   await expect(rows(page)).toHaveText(TOP);
   expect(readFileSync(join(repository, "README.md"), "utf8")).toBe("Read me");
   expect(readFileSync(join(repository, "docs/README.md"), "utf8")).toBe("Other");
+});
+
+test("files and directories from outside are uploaded to where they are dropped", async ({
+  page,
+  repository,
+  root,
+}) => {
+  const outside = join(root, "outside");
+  mkdirSync(join(outside, "lib/deep/er"), { recursive: true });
+  mkdirSync(join(outside, "lib/empty"));
+  mkdirSync(join(outside, "lib/.git"));
+  writeFileSync(join(outside, "lib/.git/config"), "");
+  writeFileSync(join(outside, "lib/deep/er/b & c?.json"), "{");
+  // The browser does not list all of them at once.
+  for (let count = 0; count < 150; count++) writeFileSync(join(outside, `lib/deep/${count}`), `${count}`);
+  const bytes = Buffer.from(Array.from({ length: 300_000 }, (_, index) => index % 251));
+  writeFileSync(join(outside, "bytes"), bytes);
+  writeFileSync(join(outside, "README.md"), "Other");
+  const paths = ["lib", "bytes", "README.md"].map((name) => join(outside, name));
+
+  // On a directory that is closed, which opens.
+  const { move, drop } = await dragFromOutside(page, paths, "src/");
+  await expect.poll(() => dropTargets(page)).toEqual(["src/"]);
+  await move("docs/");
+  await expect.poll(() => dropTargets(page)).toEqual(["docs/"]);
+  await drop();
+  await expect(rows(page)).toHaveText(["docs", "lib", "a b.md", "bytes", "README.md", "src", "README.md"]);
+  await expect.poll(() => dropTargets(page)).toEqual([]);
+  const status = page.getByRole("status", { name: "Uploading" });
+  await expect(status).toHaveCount(0);
+  const lib = join(repository, "docs/lib");
+  expect(readdirSync(lib).sort()).toEqual(["deep", "empty"]);
+  expect(readdirSync(join(lib, "deep"))).toHaveLength(151);
+  expect(readFileSync(join(lib, "deep/149"), "utf8")).toBe("149");
+  expect(readFileSync(join(lib, "deep/er/b & c?.json"), "utf8")).toBe("{");
+  expect(readFileSync(join(repository, "docs/bytes")).equals(bytes)).toBe(true);
+
+  // On a file they go next to that, and nothing takes the place of something else.
+  await (await dragFromOutside(page, paths, "docs/a b.md")).drop();
+  for (const path of ["docs/lib copy/", "docs/bytes copy", "docs/README copy.md"]) {
+    await expect(row(page, path)).toBeVisible();
+  }
+  await expect.poll(() => readdirSync(join(repository, "docs/lib copy/deep")).length).toBe(151);
+  const below = await dragFromOutside(page, [join(outside, "README.md")], await findSpace(page));
+  await expect.poll(() => dropTargets(page)).toEqual([""]);
+  await below.drop();
+  await expect(row(page, "README copy.md")).toBeVisible();
+  await expect.poll(() => readFileSync(join(repository, "README copy.md"), "utf8")).toBe("Other");
+  expect(readFileSync(join(repository, "README.md"), "utf8")).toBe("Read me");
+});
+
+test("nothing happens to a file from outside that is dropped next to the worktree", async ({
+  page,
+  repository,
+  root,
+  workbench,
+}) => {
+  writeFileSync(join(root, "outside.txt"), "Other");
+  await row(page, "README.md").click();
+  await expect(text(page, "README.md")).toHaveText("Read me");
+  const url = page.url();
+  const { move, drop } = await dragFromOutside(page, [join(root, "outside.txt")], "docs/");
+  await expect.poll(() => dropTargets(page)).toEqual(["docs/"]);
+  for (const place of [text(page, "README.md"), workbench.panel("Bottom panel"), workbench.bar("top")]) {
+    await move(place);
+    await expect.poll(() => dropTargets(page)).toEqual([]);
+    await drop();
+  }
+  await expect(text(page, "README.md")).toHaveText("Read me");
+  await expect(workbench.unsavedMarks(MAIN)).toHaveCount(0);
+  await expect(rows(page)).toHaveText(TOP);
+  expect(page.url()).toBe(url);
+  expect(page.context().pages()).toHaveLength(1);
+  expect(readdirSync(repository).sort()).toEqual([".git", "README.md", "docs", "src"]);
+});
+
+test("an upload shows while it goes on, and a modal says why something of it did not work", async ({
+  page,
+  repository,
+  root,
+  workbench,
+}) => {
+  for (const name of ["one", "two"]) writeFileSync(join(root, name), name);
+  let refuse = () => {};
+  const refused = new Promise<void>((resolve) => {
+    refuse = resolve;
+  });
+  await page.route(/\/api\/files\/upload\?.*one/, async (route) => {
+    await refused;
+    await route.fulfill({ status: 409, json: { error: "The server could not save this" } });
+  });
+  await (await dragFromOutside(page, [join(root, "one"), join(root, "two")], "README.md")).drop();
+  const status = page.getByRole("status", { name: "Uploading" });
+  await expect(status).toBeVisible();
+  await expect(row(page, "two")).toBeVisible();
+
+  // It goes on without the files, and says so when they show again.
+  await workbench.bringOtherIcon("Left panel");
+  await expect(rows(page)).toHaveCount(0);
+  refuse();
+  await page.waitForResponse(/\/api\/files\/upload/);
+  await workbench.icon("Left panel").click();
+  const modal = page.getByRole("dialog", { name: "Could not upload one" });
+  await expect(modal).toContainText("The server could not save this");
+  await expect(status).toHaveCount(0);
+  await modal.getByRole("button", { name: "Close" }).click();
+  await expect(modal).toHaveCount(0);
+  expect(readdirSync(repository).sort()).toEqual([".git", "README.md", "docs", "src", "two"]);
+});
+
+test("files or a directory are picked to upload to a directory, or to the top of the worktree", async ({
+  page,
+  repository,
+  root,
+}) => {
+  const outside = join(root, "outside");
+  for (const path of ["lib/deep/er", "lib/.git"]) mkdirSync(join(outside, path), { recursive: true });
+  for (const path of ["README.md", "b.txt", "lib/.git/config", "lib/.env", "lib/deep/er/c.txt"]) {
+    writeFileSync(join(outside, path), path);
+  }
+  const choose = async (open: () => Promise<void>, ...paths: string[]) => {
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), open()]);
+    await chooser.setFiles(paths.map((path) => join(outside, path)));
+  };
+
+  // It opens, as when something is dropped on it.
+  await choose(() => pick(page, "docs/", "Upload Files"), "README.md", "b.txt");
+  await expect(rows(page)).toHaveText(["docs", "a b.md", "b.txt", "README.md", "src", "README.md"]);
+  await choose(() => pick(page, "docs/", "Upload Folder"), "lib");
+  await expect(row(page, "docs/lib/")).toBeVisible();
+  await expect.poll(() => existsSync(join(repository, "docs/lib/deep/er/c.txt"))).toBe(true);
+  await expect.poll(() => existsSync(join(repository, "docs/lib/.env"))).toBe(true);
+  expect(readdirSync(join(repository, "docs/lib")).sort()).toEqual([".env", "deep"]);
+
+  const pickBelow = async (label: string) => {
+    const { x, y } = await findSpace(page);
+    await page.mouse.click(x, y, { button: "right" });
+    await menuItem(page, "Worktree", label).click();
+  };
+  await choose(() => pickBelow("Upload Files"), "README.md");
+  await expect(row(page, "README copy.md")).toBeVisible();
+  await expect.poll(() => readFileSync(join(repository, "README copy.md"), "utf8")).toBe("README.md");
+  expect(readFileSync(join(repository, "README.md"), "utf8")).toBe("Read me");
+  await choose(() => pickBelow("Upload Folder"), "lib");
+  await expect(row(page, "lib/")).toBeVisible();
+  await expect.poll(() => existsSync(join(repository, "lib/deep/er/c.txt"))).toBe(true);
+  await expect(page.locator('input[type="file"]')).toHaveCount(0);
+});
+
+test("a file is downloaded with what was just typed, and a directory as an archive", async ({ page }) => {
+  const download = async (path: string) => {
+    const [started] = await Promise.all([page.waitForEvent("download"), pick(page, path, "Download")]);
+    return { name: started.suggestedFilename(), content: readFileSync(await started.path()) };
+  };
+  await openDirectories(page, "docs/");
+  await row(page, "docs/a b.md").click();
+  await expect(text(page, "a b.md")).toHaveText("a");
+  await text(page, "a b.md").click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("!");
+  const url = page.url();
+  expect(await download("docs/a b.md")).toEqual({ name: "a b.md", content: Buffer.from("a!") });
+
+  const { name, content } = await download("src/");
+  expect(name).toBe("src.zip");
+  const entries = readZip(content);
+  expect([...entries.keys()]).toEqual(["src/", "src/index.ts", "src/web/", "src/web/app.tsx"]);
+  expect(entries.get("src/web/app.tsx")?.content.toString()).toBe("app");
+  expect(page.url()).toBe(url);
+  expect(page.context().pages()).toHaveLength(1);
+});
+
+test("a modal says why a directory cannot be downloaded", async ({ page, repository }) => {
+  chmodSync(join(repository, "src/index.ts"), 0);
+  let count = 0;
+  page.on("download", () => count++);
+  await pick(page, "src/", "Download");
+  const modal = page.getByRole("dialog", { name: "Could not download src" });
+  await expect(modal).toContainText("The server could not read 'src/index.ts'");
+  await modal.getByRole("button", { name: "Close" }).click();
+  await expect(modal).toHaveCount(0);
+  expect(count).toBe(0);
+});
+
+test("what is dragged tells the browser where to download it, and still moves", async ({
+  page,
+  repository,
+}) => {
+  await page.evaluate(() => {
+    const found: string[] = [];
+    Object.assign(window, { found });
+    window.addEventListener("dragstart", ({ dataTransfer }) => {
+      found.push(dataTransfer?.getData("DownloadURL") ?? "", dataTransfer?.effectAllowed ?? "");
+    });
+  });
+  const takeFound = () => page.evaluate(() => (window as unknown as { found: string[] }).found.splice(0));
+  const { origin } = new URL(page.url());
+  const start = (name: string) => `application/octet-stream:${name}:${origin}/api/files/download?name=`;
+  await openDirectories(page, "docs/");
+  await drag(page, "docs/a b.md", "src/");
+  const [file = "", allowed] = await takeFound();
+  expect(allowed).toBe("copyMove");
+  expect(file).toContain(start("a b.md"));
+  await page.mouse.up();
+  await expect.poll(() => existsSync(join(repository, "src/a b.md"))).toBe(true);
+  await drag(page, "src/", "docs/");
+  const [directory = ""] = await takeFound();
+  expect(directory).toContain(start("src.zip"));
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+
+  const response = await page.request.get(directory.slice(directory.indexOf("http")));
+  expect(
+    readZip(await response.body())
+      .get("src/a b.md")
+      ?.content.toString(),
+  ).toBe("a");
 });

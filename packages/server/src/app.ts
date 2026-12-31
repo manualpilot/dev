@@ -51,6 +51,8 @@ export function createApp(db: Database, parts?: ApiParts) {
       reusePort: false,
       // In seconds. This is the maximum, as a worktree of a large repository can take long to make.
       idleTimeout: 255,
+      // A file that is uploaded can have any size. Without a login, nobody can send more than a password.
+      maxRequestBodySize: Number.MAX_SAFE_INTEGER,
       // The web app finds out itself whether there is a workspace with the name in the path.
       routes: {
         "/": servePage,

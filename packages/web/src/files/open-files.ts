@@ -127,6 +127,51 @@ export async function deleteFile(name: FileDocumentName) {
   if (error) return error.status === 409 ? error.value.error : "The server could not delete this";
 }
 
+/**
+ * Sends a file to a place in the worktree, or to one like it if that is taken. Returns what went wrong, if anything.
+ */
+export async function uploadFile(name: FileDocumentName, file: File) {
+  const query = { name, size: file.size };
+  // As the body of the request itself, the browser reads it bit by bit.
+  const { error } = await api.files.upload.post(undefined, { query, fetch: { body: file } });
+  if (error) return error.status === 409 ? error.value.error : "The server could not save this";
+}
+
+/**
+ * Makes a new directory in the worktree, or one with a name like it if that is taken, and others inside. Those have paths
+ * from there, and come after the ones that they are in. Returns the name that it has, or what went wrong.
+ */
+export async function addDirectory(
+  name: FileDocumentName,
+  inside: string[],
+): Promise<{ name: FileDocumentName } | { problem: string }> {
+  const { data, error } = await api.files.directory.post({ name, inside });
+  if (data) return { name: data.name };
+  return { problem: error.status === 409 ? error.value.error : "The server could not save this" };
+}
+
+/** Where the browser can download a file from, or an archive of a directory. */
+export function toDownloadUrl(name: FileDocumentName) {
+  const query = new URLSearchParams({ name });
+  return `${window.location.origin}/api/files/download?${query}`;
+}
+
+/**
+ * Has the browser download a file, or an archive of a directory, with all that was typed in this window. Returns what went
+ * wrong before that, if anything.
+ */
+export async function downloadFile(name: FileDocumentName) {
+  await flushFiles(name);
+  const { data, error } = await api.files["download-error"].get({ query: { name } });
+  if (error) return "The server could not read this";
+  if (data.error !== null) return data.error;
+  const link = document.createElement("a");
+  link.href = toDownloadUrl(name);
+  // Without this, an error would take the place of the page. The server has the name of the file.
+  link.download = "";
+  link.click();
+}
+
 /** Reads an image in the worktree as a data URI. Returns undefined if that did not work. */
 export async function readImage(name: FileDocumentName) {
   const { data } = await api.files.image.get({ query: { name } });

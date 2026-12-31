@@ -1,9 +1,12 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { rmSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { treaty } from "@elysiajs/eden";
 import type { Api } from "./api.ts";
 import { createApp } from "./app.ts";
 import { openAuth } from "./auth.ts";
 import { openDatabase } from "./database.ts";
+import { createTemporaryDirectory } from "./test-repository.ts";
 
 const db = openDatabase(":memory:");
 const app = createApp(db);
@@ -29,6 +32,25 @@ test("health reports ok", async () => {
   const { data, status } = await treaty<Api>(origin, { headers }).api.health.get();
   expect(status).toBe(200);
   expect(data).toEqual({ status: "ok" });
+});
+
+test("a file of any size can be uploaded, but nobody can send much without a login", async () => {
+  const worktree = createTemporaryDirectory();
+  db.run("INSERT INTO workspaces (id, name, directory, last_opened_at, sandbox) VALUES (1, 'a', '/', 0, 0)");
+  db.query("INSERT INTO sessions (workspace_id, name, worktree) VALUES (1, 'main', ?)").run(worktree);
+  // Bun has a limit of 128 MiB otherwise.
+  const body = new Uint8Array(130 * 1024 * 1024);
+  const url = `${origin}/api/files/upload?name=session-1/a&size=${body.length}`;
+  expect((await fetch(url, { method: "POST", headers, body })).status).toBe(200);
+  expect(statSync(join(worktree, "a")).size).toBe(body.length);
+  rmSync(worktree, { recursive: true });
+
+  const logIn = (body: string | ReadableStream) => fetch(`${origin}/api/login`, { method: "POST", body });
+  const long = `{"password":"${" ".repeat(10_000)}"}`;
+  expect((await logIn(long)).status).toBe(400);
+  expect((await logIn(new Response(long).body ?? "")).status).toBe(400);
+  expect((await logIn("nope")).status).toBe(400);
+  expect((await logIn(JSON.stringify({ password: "\0".repeat(1024) }))).status).toBe(401);
 });
 
 test("an icon is an image, and one that is not there a JSON 404", async () => {

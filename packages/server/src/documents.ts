@@ -4,6 +4,7 @@ import { basename, dirname, join, parse } from "node:path";
 import { Hocuspocus } from "@hocuspocus/server";
 import { Elysia, t } from "elysia";
 import { applyUpdate, Doc, encodeStateAsUpdate } from "yjs";
+import { archivesIn } from "./archive/archive.ts";
 import { watchCommitted } from "./committed.ts";
 import type { DataSource, openDataSources } from "./data-sources.ts";
 import { isDirectory } from "./directories.ts";
@@ -15,6 +16,7 @@ import { type Files, watchFiles } from "./files.ts";
 import type { Forward, openForwards } from "./forwards.ts";
 import { OPEN_DIRECTORIES } from "./open-directories.ts";
 import { createQueue } from "./queue.ts";
+import { SandboxError } from "./sandbox/bubblewrap.ts";
 import type { openSandboxes, SandboxStatus } from "./sandbox/sandboxes.ts";
 import { type FileMessage, isWorktreePath, openFile, type StoredFile } from "./shared-file.ts";
 import { BUFFER_VIEW_PREFIX, QUERY_VIEW_PREFIX, TABS, type TabName, toQueryTitle } from "./tabs.ts";
@@ -226,12 +228,14 @@ export function openDocuments(
     const worktree = id === undefined ? undefined : loadSession.get({ id })?.worktree;
     if (id === undefined || path === undefined || worktree === undefined || !isWorktreePath(path)) return;
     const isSandboxed = sandboxes.has(id);
+    const run = sandboxes.getRun(id);
     return {
       id,
       path,
       file: join(worktree, path),
       access: isSandboxed ? filesIn(worktree) : anyFile,
-      actions: isSandboxed ? actionsIn(worktree, sandboxes.getRun(id)) : directActions,
+      actions: isSandboxed ? actionsIn(worktree, run) : directActions,
+      archives: archivesIn(worktree, run, isSandboxed),
     };
   };
 
@@ -413,6 +417,51 @@ export function openDocuments(
     return queue(task);
   };
 
+  /** Where something is about to be, by the full path. A file that takes long to come in does not hold up the others. */
+  const claimed = new Set<string>();
+  const isTaken = async (file: string) => claimed.has(file) || (await exists(file));
+
+  type Place = NonNullable<ReturnType<typeof locate>>;
+  /**
+   * Finds where something new can go: to a place in the worktree, or to one like it if that is taken. Returns undefined
+   * if the directory that it goes in is not there.
+   */
+  const findFree = async ({ path, file }: Place, isForDirectory: boolean) => {
+    if (!(await isDirectory(dirname(file)))) return;
+    const parent = path.slice(0, path.lastIndexOf("/") + 1);
+    for (const name of listCopyNames(basename(path), isForDirectory)) {
+      const free = { path: parent + name, file: join(dirname(file), name) };
+      if (!(await isTaken(free.file))) return free;
+    }
+  };
+  /**
+   * Makes something new in a place, or in one like it if that is taken. Returns the name that it has, or undefined if it
+   * did not work.
+   */
+  const add = async (
+    name: string,
+    isForDirectory: boolean,
+    make: (actions: Place["actions"], file: string) => Promise<void>,
+  ): Promise<FileDocumentName | undefined> => {
+    const target = locate(name);
+    if (!target) return;
+    const free = await inTurn(target.id, async () => {
+      const found = await findFree(target, isForDirectory);
+      if (found) claimed.add(found.file);
+      return found;
+    });
+    if (!free) return;
+    // It has nothing to do with one that was there before.
+    forgetFiles(target.id, free.path);
+    try {
+      await make(target.actions, free.file);
+      return `session-${target.id}/${free.path}`;
+    } catch {
+    } finally {
+      claimed.delete(free.file);
+    }
+  };
+
   const files = {
     /** Saves the text right away. Returns whether all of it is in the file now. */
     save: async (name: string) => {
@@ -445,7 +494,7 @@ export function openDocuments(
       let error: string | undefined = "The server could not move this";
       if (!from || !target || from.id !== target.id) return error;
       const move = async () => {
-        if (await exists(target.file)) {
+        if (await isTaken(target.file)) {
           error = describeTaken(target.path);
           return false;
         }
@@ -479,24 +528,67 @@ export function openDocuments(
       if (!from || !target || from.id !== target.id) return;
       const copy = async () => {
         const stats = await lstat(from.file).catch(() => undefined);
-        // Without the check, this would make the directory that the copy goes to.
-        if (!stats || !(await isDirectory(dirname(target.file)))) return;
-        for (const copyName of listCopyNames(basename(target.path), stats.isDirectory())) {
-          const file = join(dirname(target.file), copyName);
-          if (await exists(file)) continue;
-          try {
-            await from.actions.copy(from.file, file);
-          } catch {
-            return;
-          }
-          const parent = target.path.slice(0, target.path.lastIndexOf("/") + 1);
-          forgetFiles(from.id, parent + copyName);
-          return `session-${from.id}/${parent}${copyName}`;
+        const free = stats && (await findFree(target, stats.isDirectory()));
+        if (!free) return;
+        try {
+          await from.actions.copy(from.file, free.file);
+        } catch {
+          return;
         }
+        forgetFiles(from.id, free.path);
+        return `session-${from.id}/${free.path}`;
       };
       return inTurn(from.id, () =>
         findOpenFiles(name).reduceRight((next, file) => () => file.hold(next), copy)(),
       );
+    },
+    /**
+     * Makes a new file of what a browser sends, which has this size in bytes. If there is something already, the file
+     * gets a name of its own. Returns the name that it has, or undefined if it did not work.
+     */
+    upload: (name: string, content: ReadableStream<Uint8Array>, size: number) =>
+      add(name, false, (actions, file) => actions.receive(file, content, size)),
+    /**
+     * Makes a new directory, with others in it. Those have paths from there, and come after the ones that they are in.
+     * If there is something already, the new one gets a name of its own. Returns the name that it has, or undefined if it
+     * did not work.
+     */
+    addDirectory: async (name: string, inside: readonly string[]) => {
+      if (!inside.every(isWorktreePath)) return;
+      return add(name, true, (actions, directory) =>
+        actions.makeDirectories([directory, ...inside.map((path) => join(directory, path))]),
+      );
+    },
+    /** Finds out why a file, or a directory with all that is in it, cannot be downloaded, if there is a reason. */
+    findDownloadError: async (name: string, signal: AbortSignal) => {
+      const place = locate(name);
+      const error = "The server could not read this";
+      if (!place) return error;
+      try {
+        if ((await place.access.stat(place.file)).isDirectory()) {
+          const unreadable = await place.archives.findUnreadable(place.path, signal);
+          return unreadable && `The server could not read '${unreadable}'`;
+        }
+        await (await place.access.stream(place.file)).cancel();
+      } catch (reason) {
+        return reason instanceof SandboxError ? reason.message : error;
+      }
+    },
+    /**
+     * Reads a file, or makes an archive of a directory. Returns this with the name that it gets, or undefined if it did
+     * not work. An archive can also break off with an error.
+     */
+    download: async (name: string, signal: AbortSignal) => {
+      const place = locate(name);
+      if (!place) return;
+      const fileName = basename(place.path);
+      // They come with what was just typed.
+      await Promise.all(findOpenFiles(name).map((file) => file.save()));
+      try {
+        return (await place.access.stat(place.file)).isDirectory()
+          ? { fileName: `${fileName}.zip`, content: await place.archives.open(place.path, signal) }
+          : { fileName, content: await place.access.stream(place.file) };
+      } catch {}
     },
     /** Deletes a file, or a directory with all that is in it. Returns whether it is gone. */
     remove: async (name: string) => {
@@ -535,7 +627,7 @@ export function openDocuments(
       return inTurn(buffer.id, async () => {
         const stored = loadBuffer.get(buffer);
         if (!stored) return error;
-        if (await exists(target.file)) return describeTaken(target.path);
+        if (await isTaken(target.file)) return describeTaken(target.path);
         const document = readDocument(documents, name, stored.state);
         // Both are from the same moment, as others can go on typing.
         const [text, state] = [document.getText(FILE_TEXT).toString(), encodeStateAsUpdate(document)];
@@ -631,7 +723,8 @@ export function createDocumentsApi(documents: Hocuspocus) {
 
 /**
  * The API for the files in the worktrees of the sessions, under /files. The names are those of their documents. What can
- * be done with a directory too takes the name that its document would have.
+ * be done with a directory too takes the name that its document would have. The body of an upload is what goes in the
+ * file.
  */
 export function createFilesApi(files: ReturnType<typeof openDocuments>["files"]) {
   const name = t.String();
@@ -666,12 +759,66 @@ export function createFilesApi(files: ReturnType<typeof openDocuments>["files"])
       },
       { body: t.Object({ name, to: name }) },
     )
+    .post(
+      "/upload",
+      async ({ query, request, status }) => {
+        // It is not read as a whole, as it can be larger than the memory. An empty file has no body.
+        const content = request.body ?? new Blob().stream();
+        const added = await files.upload(query.name, content, query.size);
+        return added === undefined
+          ? status(409, { error: "The server could not save this" })
+          : { name: added };
+      },
+      { parse: "none", query: t.Object({ name, size: t.Integer({ minimum: 0 }) }) },
+    )
+    .get(
+      "/download",
+      async ({ query, request, server, status }) => {
+        // It can take long, and the user can have the browser wait with the rest.
+        server?.timeout(request, 0);
+        const download = await files.download(query.name, request.signal);
+        if (!download) return status(409, { error: "The server could not read this" });
+        return new Response(download.content, { headers: toDownloadHeaders(download.fileName) });
+      },
+      { query: t.Object({ name }) },
+    )
+    .get(
+      "/download-error",
+      async ({ query, request, server }) => {
+        // This is for before a download, as the browser does not tell the page how that goes.
+        server?.timeout(request, 0);
+        return { error: (await files.findDownloadError(query.name, request.signal)) ?? null };
+      },
+      { query: t.Object({ name }) },
+    )
+    .post(
+      "/directory",
+      async ({ body, status }) => {
+        const added = await files.addDirectory(body.name, body.inside);
+        return added === undefined
+          ? status(409, { error: "The server could not save this" })
+          : { name: added };
+      },
+      { body: t.Object({ name, inside: t.Array(t.String()) }) },
+    )
     .delete(
       "/",
       async ({ body, status }) =>
         (await files.remove(body.name)) ? body : status(409, { error: "The server could not delete this" }),
       { body: t.Object({ name }) },
     );
+}
+
+/** Has a browser save what comes in, whatever that is. A page that is in a worktree must not open as one of this site. */
+function toDownloadHeaders(fileName: string) {
+  const encode = (character: string) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`;
+  return {
+    "Content-Type": "application/octet-stream",
+    "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fileName).replace(/['()*]/g, encode)}`,
+    "X-Content-Type-Options": "nosniff",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Cache-Control": "no-store",
+  };
 }
 
 /** The API for the buffers of the sessions, under /buffers. The names are those of their documents. */

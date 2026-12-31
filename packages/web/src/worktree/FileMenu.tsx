@@ -1,6 +1,6 @@
 import { Menu } from "@mantine/core";
 import { type ReactElement, useRef } from "react";
-import { toName } from "../files/paths.ts";
+import { toDirectory, toName } from "../files/paths.ts";
 
 interface FileMenuProps {
   /** What it is about: a file, a directory, or "" for the worktree itself. */
@@ -9,6 +9,9 @@ interface FileMenuProps {
   onCut: () => void;
   onCopy: () => void;
   onPaste: () => void;
+  /** Not for a file. What to upload is either files or a directory. */
+  onUpload: (isForDirectory: boolean) => void;
+  onDownload: () => void;
   onRename: () => void;
   onDelete: () => void;
   onChange: (opened: boolean) => void;
@@ -20,8 +23,20 @@ interface FileMenuProps {
 
 /** The context menu of the files. */
 export function FileMenu(props: FileMenuProps) {
-  const { path, canPaste, onCut, onCopy, onPaste, onRename, onDelete, onChange, onReturnFocus, children } =
-    props;
+  const {
+    path,
+    canPaste,
+    onCut,
+    onCopy,
+    onPaste,
+    onUpload,
+    onDownload,
+    onRename,
+    onDelete,
+    onChange,
+    onReturnFocus,
+    children,
+  } = props;
   const dropdownRef = useRef<HTMLDivElement>(null);
   return (
     <Menu
@@ -46,8 +61,16 @@ export function FileMenu(props: FileMenuProps) {
         <Menu.Item disabled={!canPaste} onClick={onPaste}>
           Paste
         </Menu.Item>
+        <Menu.Divider />
+        {toDirectory(path) === path && (
+          <>
+            <Menu.Item onClick={() => onUpload(false)}>Upload Files</Menu.Item>
+            <Menu.Item onClick={() => onUpload(true)}>Upload Folder</Menu.Item>
+          </>
+        )}
         {path !== "" && (
           <>
+            <Menu.Item onClick={onDownload}>Download</Menu.Item>
             <Menu.Divider />
             <Menu.Item onClick={onRename}>Rename</Menu.Item>
             <Menu.Item onClick={onDelete}>Delete</Menu.Item>

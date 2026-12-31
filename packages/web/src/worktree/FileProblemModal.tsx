@@ -13,7 +13,7 @@ interface FileProblemModalProps {
   onClose: () => void;
 }
 
-/** Says why a file or directory did not move, or was not copied, or why an image was not pasted. */
+/** Says why a file or directory did not move, or was not copied, uploaded or downloaded, or why an image was not pasted. */
 export function FileProblemModal({ opened, failed, onClose }: FileProblemModalProps) {
   return (
     <Modal

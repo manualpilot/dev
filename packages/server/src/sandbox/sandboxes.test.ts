@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { treaty } from "@elysiajs/eden";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import type { Api } from "../api.ts";
+import { readZip } from "../archive/test-zip.ts";
 import { openDatabase } from "../database.ts";
 import type { SessionStatus } from "../documents.ts";
 import { FILE_TEXT } from "../file-text.ts";
@@ -304,6 +305,51 @@ describeSandboxes("a workspace with a sandbox", () => {
     expect(readdirSync(clone).sort()).toEqual(["-b", ".git", "a copy.txt"]);
     await api.files.delete({ name: "session-1/-b" });
     expect(readdirSync(clone).sort()).toEqual([".git", "a copy.txt"]);
+  });
+
+  test("files and directories are uploaded to the clone, and not through a link out of it", async () => {
+    const clone = await open();
+    symlinkSync(join(root, "outside"), join(clone, "linked"));
+    const upload = async (path: string, body: string | Uint8Array<ArrayBuffer>, size: number) => {
+      const query = { name: `session-1/${path}`, size };
+      return (await api.files.upload.post(undefined, { query, fetch: { body } })).data?.name;
+    };
+    const bytes = crypto.getRandomValues(new Uint8Array(3_000_000));
+    expect(await upload("-a b.bin", bytes, bytes.length)).toBe("session-1/-a b.bin");
+    expect(readFileSync(join(clone, "-a b.bin")).equals(bytes)).toBe(true);
+    expect(await upload("a.txt", "", 0)).toBe("session-1/a copy.txt");
+    expect(readFileSync(join(clone, "a copy.txt"), "utf8")).toBe("");
+    expect(await upload("half", "half", 8)).toBeUndefined();
+    expect(await upload("linked/a", "a", 1)).toBeUndefined();
+    const add = async (path: string, inside: string[]) =>
+      (await api.files.directory.post({ name: `session-1/${path}`, inside })).data?.name;
+    expect(await add("-new", ["a 'b'", "a 'b'/c\n"])).toBe("session-1/-new");
+    expect(readdirSync(join(clone, "-new/a 'b'"))).toEqual(["c\n"]);
+    expect(await add("linked/new", [])).toBeUndefined();
+    expect(readdirSync(clone).sort()).toEqual(["-a b.bin", "-new", ".git", "a copy.txt", "a.txt", "linked"]);
+    expect(readdirSync(join(root, "outside"))).toEqual(["secret"]);
+  });
+
+  test("files and directories are downloaded from the clone, and not through a link out of it", async () => {
+    const clone = await open();
+    mkdirSync(join(clone, "-src"));
+    writeFileSync(join(clone, "-src/a"), "a");
+    symlinkSync(join(root, "outside"), join(clone, "-src/linked"));
+    symlinkSync(join(root, "outside"), join(clone, "linked"));
+    symlinkSync(join(root, "outside/secret"), join(clone, "secret"));
+    const download = (path: string) =>
+      fetch(`http://localhost:${app.server?.port}/api/files/download?name=session-1/${path}`);
+    const findError = async (path: string) =>
+      (await api.files["download-error"].get({ query: { name: `session-1/${path}` } })).data?.error;
+    expect(await (await download("a.txt")).text()).toBe("one\n");
+    expect(await findError("-src")).toBeNull();
+    const entries = readZip(await (await download("-src")).bytes());
+    expect([...entries.keys()]).toEqual(["-src/", "-src/a", "-src/linked"]);
+    expect(entries.get("-src/linked")?.content.toString()).toBe(join(root, "outside"));
+    for (const path of ["linked", "linked/secret", "secret"]) {
+      expect((await download(path)).status).toBe(409);
+      expect(await findError(path)).toBe("The server could not read this");
+    }
   });
 
   test("zsh asks nothing when it starts, and tells how its commands went", async () => {

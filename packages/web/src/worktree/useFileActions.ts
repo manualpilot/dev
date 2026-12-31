@@ -3,11 +3,15 @@ import type { Files } from "@manualpilot/mp-dev-server/files";
 import { OPEN_DIRECTORIES } from "@manualpilot/mp-dev-server/open-directories";
 import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { copyFile, deleteFile, moveFile } from "../files/open-files.ts";
+import { copyFile, deleteFile, downloadFile, moveFile, toDownloadUrl } from "../files/open-files.ts";
 import { canMoveInto, isInPlace, movePath, putInto, toDirectory, toParent } from "../files/paths.ts";
 import { useTabAreas } from "../layout/useTabAreas.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
+import { DOWNLOAD_TYPE, describeDownload } from "./downloads.ts";
+import type { Dropped } from "./dropped.ts";
 import { moveNode, removeNode } from "./file-nodes.ts";
+import { type PickedDirectory, pickFiles } from "./picked.ts";
+import { upload } from "./uploads.ts";
 import { useOpenFile } from "./useOpenFile.ts";
 
 /** What was cut or copied. */
@@ -122,6 +126,13 @@ export function useFileActions() {
     return problem;
   };
 
+  /** Sends what was dropped or picked to a directory. What goes wrong is in `useUploads`. */
+  const uploadInto = (items: readonly (Dropped | PickedDirectory)[], directory: string) => {
+    if (items.length === 0) return;
+    openDirectory(directory);
+    void upload(session, items, directory);
+  };
+
   return {
     /** Undefined until the server has sent the files, and null if it cannot read them. */
     files: changed && changed.from === files ? changed.files : files,
@@ -129,6 +140,14 @@ export function useFileActions() {
     move,
     moveInto,
     remove,
+    uploadInto,
+    /** Has the user pick what to upload to a directory: files, or another directory. */
+    pickUpload: (directory: string, isForDirectory: boolean) =>
+      pickFiles(isForDirectory, (picked) => uploadInto(picked, directory)),
+    download: (path: string) => downloadFile(toDocumentName(path)),
+    /** Has the browser download what is dragged when it is dropped outside of it, if it can do that. */
+    offerDownload: (path: string, dataTransfer: DataTransfer) =>
+      dataTransfer.setData(DOWNLOAD_TYPE, describeDownload(path, toDownloadUrl(toDocumentName(path)))),
     clipboard,
     cut: (path: string) => setClipboard({ path, isCut: true }),
     copy: (path: string) => setClipboard({ path, isCut: false }),
