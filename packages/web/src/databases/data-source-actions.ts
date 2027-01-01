@@ -1,4 +1,5 @@
 import type { DataSource } from "@manualpilot/mp-dev-server/data-sources";
+import type { DatabaseKind } from "@manualpilot/mp-dev-server/databases";
 import type { SessionDocumentName } from "@manualpilot/mp-dev-server/documents";
 import { api } from "../api.ts";
 
@@ -16,9 +17,9 @@ export function addSqlite(session: SessionDocumentName, path: string) {
   return add({ session, kind: "sqlite", path });
 }
 
-/** Does the same for a Postgres database, by its URL. */
-export function addPostgres(session: SessionDocumentName, url: string) {
-  return add({ session, kind: "postgres", url });
+/** Does the same for a database on a server, by its URL. */
+export function addServer(session: SessionDocumentName, kind: Exclude<DatabaseKind, "sqlite">, url: string) {
+  return add({ session, kind, url });
 }
 
 type NewDataSource = Parameters<(typeof api)["data-sources"]["post"]>[0];

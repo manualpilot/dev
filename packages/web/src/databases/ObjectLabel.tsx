@@ -28,6 +28,7 @@ const ICONS: Record<Exclude<DatabaseObject["type"], "group">, Icon> = {
 const LOGOS: Record<DatabaseKind, string> = {
   sqlite: "/api/icons/file_type_sqlite",
   postgres: "/api/icons/file_type_pgsql",
+  mysql: "/api/icons/file_type_mysql",
 };
 
 /** The icon and the name of something in a database, with what else there is to know about it. */

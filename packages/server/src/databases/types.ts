@@ -1,7 +1,7 @@
 import type { Run } from "../run.ts";
 
-/** The kinds of databases that can be a data source. */
-export type DatabaseKind = "sqlite" | "postgres";
+/** The kinds of databases that can be a data source. MariaDB is one for MySQL. */
+export type DatabaseKind = "sqlite" | "postgres" | "mysql";
 
 /** Something in a database that has a name, or a group of those. */
 export interface DatabaseObject {

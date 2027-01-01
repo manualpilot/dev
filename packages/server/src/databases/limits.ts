@@ -1,3 +1,5 @@
+import type { Cell } from "./types.ts";
+
 /** How many rows a statement can return. */
 export const MAX_ROWS = 1000;
 
@@ -15,4 +17,11 @@ export const ROLLED_BACK = "The transaction was rolled back, as nothing commits 
 
 export function cutText(text: string) {
   return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text;
+}
+
+/** Reads a number as a database writes it. */
+export function readNumber(text: string): Cell {
+  const number = Number(text);
+  // Such as for 1.50, or for one that is too large for JavaScript.
+  return Number.isFinite(number) && String(number) === text ? number : { number: text };
 }

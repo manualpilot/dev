@@ -24,3 +24,16 @@ test("a name for Postgres also needs quotes if it is not lowercase, and can have
   expect(select("orderItems", "sales")).toBe('SELECT * FROM sales."orderItems" LIMIT 100');
   expect(select("orders", "My Sales")).toBe('SELECT * FROM "My Sales".orders LIMIT 100');
 });
+
+test("a name for MySQL has other quotes, and needs them if it is a type", () => {
+  const select = (name: string, schema?: string) => selectRows({ name, schema }, DIALECTS.mysql);
+  expect(select("Users")).toBe("SELECT * FROM Users LIMIT 100");
+  expect(select("orders", "my-sales")).toBe("SELECT * FROM `my-sales`.orders LIMIT 100");
+  expect(select("a `b`")).toBe("SELECT * FROM `a ``b``` LIMIT 100");
+  for (const name of ["order", "Rank", "int", "longtext", "varchar", "convert"]) {
+    expect(select(name)).toBe(`SELECT * FROM \`${name}\` LIMIT 100`);
+  }
+  for (const name of ["status", "date", "user", "interest", "text_id"]) {
+    expect(select(name)).toBe(`SELECT * FROM ${name} LIMIT 100`);
+  }
+});

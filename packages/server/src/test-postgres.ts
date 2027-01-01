@@ -26,6 +26,12 @@ export async function createPostgres() {
     url: url.href,
     options,
     sql,
+    /** Counts the connections to the database that run a statement with this in it. */
+    countRunning: async (text: string) => {
+      const [row] = await sql`SELECT count(*)::int AS count FROM pg_stat_activity
+        WHERE datname = current_database() AND query LIKE ${`%${text}%`} AND pid <> pg_backend_pid()`;
+      return Number(row.count);
+    },
     drop: async () => {
       await sql.close({ timeout: 0 });
       await runOnServer(`DROP DATABASE ${name} WITH (FORCE)`);

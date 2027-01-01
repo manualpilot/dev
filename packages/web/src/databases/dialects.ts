@@ -17,6 +17,8 @@ export interface Dialect {
   settingWords: readonly string[];
   /** The names that need no quotes, unless they are a word that has a meaning. */
   plainName: RegExp;
+  /** What is before and after any other name. */
+  quote: '"' | "`";
 }
 
 /** A table or a view, by its name. */
@@ -115,6 +117,7 @@ const SQLITE: Dialect = {
   databases: ["main", "temp"],
   settingWords: ["PRAGMA"],
   plainName: /^[a-z_][\w$]*$/i,
+  quote: '"',
 };
 
 const POSTGRES: Dialect = {
@@ -231,9 +234,142 @@ const POSTGRES: Dialect = {
   settingWords: ["SET", "SHOW", "RESET", "LOCAL", "SESSION"],
   // It makes other names lowercase unless they have quotes.
   plainName: /^[a-z_][a-z0-9_$]*$/,
+  quote: '"',
 };
 
-export const DIALECTS: Readonly<Record<DatabaseKind, Dialect>> = { sqlite: SQLITE, postgres: POSTGRES };
+/** Also that of MariaDB. What only one of them has is here too, as both say well enough what they do not know. */
+const MYSQL: Dialect = {
+  kind: "mysql",
+  keywords: [
+    ...toWords(`
+      ALL ANALYZE AND AS ASC AUTO_INCREMENT BEGIN BETWEEN CALL CASCADE CASE CHECK COLLATE COMMIT CONSTRAINT CURRENT_DATE
+      CURRENT_TIME CURRENT_TIMESTAMP CURRENT_USER DECLARE DEFAULT DELIMITER DESC DESCRIBE DISTINCT DIV ELSE END EXCEPT
+      EXISTS EXPLAIN FALSE FROM GRANT HAVING IN INTERSECT INTERVAL IS JOIN KILL LATERAL LIKE LIMIT MOD NOT NULL OFFSET ON
+      OR OVER RECURSIVE REFERENCES REGEXP RETURNING REVOKE ROLLBACK SAVEPOINT SELECT SEPARATOR SET THEN TRUE TRUNCATE
+      UNION UNIQUE UNSIGNED UPDATE USE USING VALUES WHEN WHERE WINDOW WITH XOR
+    `),
+    ...toLines(`
+      ALTER TABLE
+      ADD COLUMN
+      ADD CONSTRAINT
+      ADD INDEX
+      CHARACTER SET
+      CREATE DATABASE
+      CREATE FULLTEXT INDEX
+      CREATE FUNCTION
+      CREATE INDEX
+      CREATE OR REPLACE VIEW
+      CREATE PROCEDURE
+      CREATE TABLE
+      CREATE TEMPORARY TABLE
+      CREATE TRIGGER
+      CREATE UNIQUE INDEX
+      CREATE VIEW
+      CROSS JOIN
+      CURRENT ROW
+      DELETE FROM
+      DROP COLUMN
+      DROP CONSTRAINT
+      DROP DATABASE
+      DROP FOREIGN KEY
+      DROP FUNCTION
+      DROP INDEX
+      DROP PRIMARY KEY
+      DROP PROCEDURE
+      DROP TABLE
+      DROP TRIGGER
+      DROP VIEW
+      EXPLAIN ANALYZE
+      FOR EACH ROW
+      FOR UPDATE
+      FORCE INDEX
+      FOREIGN KEY
+      GENERATED ALWAYS AS
+      GROUP BY
+      IF EXISTS
+      IF NOT EXISTS
+      INNER JOIN
+      INSERT IGNORE INTO
+      INSERT INTO
+      IS NOT NULL
+      IS NULL
+      LEFT JOIN
+      LOCK TABLES
+      MODIFY COLUMN
+      NATURAL JOIN
+      NO ACTION
+      NOT NULL
+      ON DELETE
+      ON DUPLICATE KEY UPDATE
+      ON UPDATE
+      ORDER BY
+      PARTITION BY
+      PRIMARY KEY
+      RANGE BETWEEN
+      RENAME COLUMN
+      RENAME TABLE
+      RENAME TO
+      REPLACE INTO
+      RIGHT JOIN
+      ROWS BETWEEN
+      SET NULL
+      SHOW COLUMNS FROM
+      SHOW CREATE TABLE
+      SHOW DATABASES
+      SHOW INDEX FROM
+      SHOW PROCESSLIST
+      SHOW TABLES
+      SHOW VARIABLES LIKE
+      SHOW WARNINGS
+      SKIP LOCKED
+      START TRANSACTION
+      STRAIGHT_JOIN
+      UNBOUNDED FOLLOWING
+      UNBOUNDED PRECEDING
+      UNION ALL
+      UNLOCK TABLES
+      USE INDEX
+      WITH ROLLUP
+    `),
+  ],
+  otherWords: toWords(`
+    ACCESSIBLE AFTER AGAINST ASENSITIVE BEFORE BOTH BY CHANGE CONDITION CONTINUE CONVERT CREATE CROSS CUBE CUME_DIST
+    CURRENT_ROLE CURSOR DATABASE DATABASES DAY_HOUR DAY_MICROSECOND DAY_MINUTE DAY_SECOND DEFINER DELAYED DELETE DELETE_DOMAIN_ID
+    DENSE_RANK DETERMINISTIC DISTINCTROW DO_DOMAIN_IDS DROP DUAL EACH ELSEIF EMPTY ENCLOSED ENGINE ESCAPE ESCAPED EXIT FETCH
+    FIRST_VALUE FOR FORCE FOREIGN FULLTEXT FUNCTION GENERATED GET GROUP GROUPING GROUPS HANDLER HIGH_PRIORITY
+    HOUR_MICROSECOND HOUR_MINUTE HOUR_SECOND IF IGNORE IGNORE_DOMAIN_IDS INDEX INFILE INNER INOUT INSENSITIVE INSERT INTO
+    IO_AFTER_GTIDS IO_BEFORE_GTIDS ITERATE JSON_TABLE KEY KEYS LAG LAST_VALUE LEAD LEADING LEAVE LEFT LINEAR LINES LOAD
+    LOCALTIME LOCALTIMESTAMP LOCK LOOP LOW_PRIORITY MASTER_DEMOTE_TO_REPLICA MASTER_DEMOTE_TO_SLAVE MATCH MAXVALUE
+    MINUTE_MICROSECOND MINUTE_SECOND MODIFIES MODIFY NATURAL NO_WRITE_TO_BINLOG NTH_VALUE NTILE OF OPTIMIZE OPTIMIZER_COSTS
+    OPTION OPTIONALLY ORDER OUT OUTER OUTFILE PAGE_CHECKSUM PARSE_VCOL_EXPR PARTITION PERCENT_RANK PORTION PRECISION PRIMARY
+    PROCEDURE PURGE QUALIFY RANGE RANK READ READS READ_WRITE REF_SYSTEM_ID RELEASE RENAME REPEAT REPLACE REQUIRE RESIGNAL
+    RESTRICT RETURN RETURNS RIGHT RLIKE ROW ROWS ROW_NUMBER SCHEMA SCHEMAS SECOND_MICROSECOND SENSITIVE SHOW SIGNAL SPATIAL
+    SPECIFIC SQL SQLEXCEPTION SQLSTATE SQLWARNING SQL_AFTER_GTIDS SQL_BEFORE_GTIDS SQL_BIG_RESULT SQL_CALC_FOUND_ROWS
+    SQL_SMALL_RESULT SSL STARTING STATS_AUTO_RECALC STATS_PERSISTENT STATS_SAMPLE_PAGES STORED SYSTEM TABLE TABLESAMPLE
+    TEMPORARY TERMINATED TO TRAILING TRIGGER UNDO UNLOCK UNTIL USAGE UTC_DATE UTC_TIME UTC_TIMESTAMP VARYING VIEW VIRTUAL
+    WHILE WRITE YEAR_MONTH ZEROFILL
+  `),
+  types: toWords(`
+    bigint binary bit blob boolean char date datetime decimal double enum float int json longblob longtext mediumblob
+    mediumint mediumtext numeric real smallint text time timestamp tinyblob tinyint tinytext varbinary varchar vector year
+  `),
+  systemTables: toWords(`
+    information_schema.columns information_schema.processlist information_schema.referential_constraints
+    information_schema.routines information_schema.statistics information_schema.tables
+  `),
+  databases: [],
+  settingWords: ["SET", "GLOBAL", "SESSION", "LOCAL", "PERSIST"],
+  // Unlike in the others, most types cannot be a name.
+  plainName:
+    /^(?!(?:(?:big|medium|middle|small|tiny)?int|int[1-48]|integer|(?:long|medium|tiny)?(?:blob|text)|(?:var)?(?:binary|char(?:acter)?)|dec(?:imal)?|double|float[48]?|long|numeric|real|vector)$)[a-z_][\w$]*$/i,
+  quote: "`",
+};
+
+export const DIALECTS: Readonly<Record<DatabaseKind, Dialect>> = {
+  sqlite: SQLITE,
+  postgres: POSTGRES,
+  mysql: MYSQL,
+};
 
 /** How many rows a query for all of a table asks for. The user can change that in the text. */
 const ROW_LIMIT = 100;
@@ -244,12 +380,12 @@ export function listWords({ keywords, otherWords }: Dialect) {
 }
 
 /** Writes a name as it can be in a query, given all words that have a meaning. */
-export function toSqlName(name: string, { plainName }: Dialect, words: ReadonlySet<string>) {
-  return plainName.test(name) && !words.has(name.toUpperCase()) ? name : quoteName(name);
+export function toSqlName(name: string, dialect: Dialect, words: ReadonlySet<string>) {
+  return dialect.plainName.test(name) && !words.has(name.toUpperCase()) ? name : quoteName(name, dialect);
 }
 
-export function quoteName(name: string) {
-  return `"${name.replaceAll('"', '""')}"`;
+export function quoteName(name: string, { quote }: Dialect) {
+  return quote + name.replaceAll(quote, quote + quote) + quote;
 }
 
 /** Writes the query for the rows of a table or a view. */

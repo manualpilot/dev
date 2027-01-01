@@ -36,7 +36,7 @@ function registerDialects(monaco: Monaco) {
       { open: "[", close: "]" },
       { open: "'", close: "'", notIn: ["string", "comment"] },
       { open: '"', close: '"', notIn: ["string", "comment"] },
-      ...(dialect.kind === "sqlite" ? [{ open: "`", close: "`", notIn: ["string", "comment"] }] : []),
+      ...(dialect.kind === "postgres" ? [] : [{ open: "`", close: "`", notIn: ["string", "comment"] }]),
     ];
     monaco.languages.setLanguageConfiguration(dialect.kind, {
       comments: { lineComment: "--", blockComment: ["/*", "*/"] },
@@ -45,7 +45,7 @@ function registerDialects(monaco: Monaco) {
       surroundingPairs: pairs,
     });
     monaco.languages.registerCompletionItemProvider(dialect.kind, {
-      triggerCharacters: [".", " ", '"'],
+      triggerCharacters: [".", " ", dialect.quote],
       provideCompletionItems: (model, position, { triggerCharacter }) => {
         const sql = model.getValue();
         const offset = model.getOffsetAt(position);
@@ -57,7 +57,7 @@ function registerDialects(monaco: Monaco) {
         if (triggerCharacter === " " && !isExpected) return { suggestions: [] };
         const range = monaco.Range.fromPositions(model.getPositionAt(start), model.getPositionAt(end));
         const isCall = sql[offset] === "(";
-        const isQuoted = sql[start] === '"';
+        const isQuoted = sql[start] === dialect.quote;
         return {
           suggestions: items.map(({ type, label, insert = label, detail }, index) => ({
             label: detail === undefined ? label : { label, description: detail },

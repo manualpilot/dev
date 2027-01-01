@@ -18,10 +18,17 @@ test("every object has a value of its own, whatever is in its name", () => {
   });
   const objects: DatabaseObject[] = [
     { type: "group", name: "Tables", children: [table("a"), table("a/b:c"), table("ü")] },
-    { type: "group", name: "Indexes", children: [{ type: "index", name: "a" }] },
+    {
+      type: "group",
+      name: "Indexes",
+      children: [
+        { type: "index", name: "a", detail: "a" },
+        { type: "index", name: "a", detail: "ü" },
+      ],
+    },
   ];
   const values = listValues(toSourceNode(SOURCE, { schema: { objects, functions: [], settings: [] } }));
-  expect(new Set(values).size).toBe(10);
+  expect(new Set(values).size).toBe(11);
   // The data source, two groups and three tables.
   expect(values.filter(canOpen)).toHaveLength(6);
   expect(values).toEqual(expect.arrayContaining(listOpenAtFirst([SOURCE])));

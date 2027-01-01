@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 import { Elysia, t } from "elysia";
+import { findMysql, mysql } from "./databases/mysql.ts";
 import { findPostgres, postgres } from "./databases/postgres.ts";
 import { findSqliteFile, type SqliteOptions, sqlite } from "./databases/sqlite.ts";
 import { DatabaseError, type DatabaseKind, type Driver } from "./databases/types.ts";
@@ -45,7 +46,10 @@ interface Watcher {
 
 // The options come from the database, where each kind only has its own.
 // biome-ignore lint/suspicious/noExplicitAny: This is where they get their type.
-const DRIVERS: Record<DatabaseKind, Driver<any>> = { sqlite, postgres };
+const DRIVERS: Record<DatabaseKind, Driver<any>> = { sqlite, postgres, mysql };
+
+/** The kinds that are on a server, which a URL is for. */
+type ServerKind = Exclude<DatabaseKind, "sqlite">;
 
 const SELECT = "SELECT id, workspace_id AS workspaceId, kind, name, options FROM data_sources";
 
@@ -142,19 +146,22 @@ export function openDataSources(db: Database, sandboxes: ReturnType<typeof openS
       return get(id);
     },
     /**
-     * Does the same for a Postgres database by its URL, which has the password. If there is one for the same user of the
+     * Does the same for a database on a server by its URL, which has the password. If there is one for the same user of the
      * same database, that gets what else is in the URL.
      */
-    addPostgres: async (sessionId: number, url: string) => {
+    addServer: async (sessionId: number, kind: ServerKind, url: string) => {
       const session = findSession.get({ sessionId });
       if (!session) return;
-      const options = await findPostgres(url, getPlace(sessionId, session.worktree));
+      const options = await { postgres: findPostgres, mysql: findMysql }[kind](
+        url,
+        getPlace(sessionId, session.worktree),
+      );
       const { workspaceId } = session;
-      const row = { workspaceId, kind: "postgres", name: options.database } as const;
+      const row = { workspaceId, kind, name: options.database ?? options.host };
       const json = JSON.stringify(options);
-      const location = postgres.describe(options);
+      const location = DRIVERS[kind].describe(options);
       const known = listAll(workspaceId).find(
-        (source) => source.kind === "postgres" && source.location === location,
+        (source) => source.kind === kind && source.location === location,
       );
       if (known) {
         setOptions.run({ id: known.id, name: known.name, options: json });
@@ -257,7 +264,7 @@ export function createDataSourcesApi(dataSources: ReturnType<typeof openDataSour
           try {
             const added = await (body.kind === "sqlite"
               ? dataSources.addSqlite(sessionId, body.path.trim())
-              : dataSources.addPostgres(sessionId, body.url.trim()));
+              : dataSources.addServer(sessionId, body.kind, body.url.trim()));
             return added ?? status(404, { error: "Not found" });
           } catch (error) {
             return status(409, { error: toMessage(error) });
@@ -266,7 +273,11 @@ export function createDataSourcesApi(dataSources: ReturnType<typeof openDataSour
         {
           body: t.Union([
             t.Object({ session, kind: t.Literal("sqlite"), path: t.String() }),
-            t.Object({ session, kind: t.Literal("postgres"), url: t.String() }),
+            t.Object({
+              session,
+              kind: t.Union([t.Literal("postgres"), t.Literal("mysql")]),
+              url: t.String(),
+            }),
           ]),
         },
       )

@@ -1,8 +1,7 @@
-import { userInfo } from "node:os";
-import { getServerCommand } from "../sandbox/bubblewrap.ts";
-import { readAnswer } from "./answers.ts";
+import { readConnectionUrl } from "./connection-url.ts";
 import { POSTGRES_COMMAND } from "./postgres-command.ts";
 import type { PostgresRequest } from "./postgres-process.ts";
+import { requestAnswer } from "./server-request.ts";
 import {
   DatabaseError,
   type DatabasePlace,
@@ -28,10 +27,6 @@ export interface PostgresOptions {
   settings?: string;
 }
 
-/** A password can have any character in it, also those that should be written in another way. */
-const CONNECTION_URL =
-  /^postgres(?:ql)?:\/\/(?:(?<user>[^:@/?]*)(?::(?<password>.*?))?@)?(?<host>\[[^\]@]*\]|[^:@/?,]*)(?::(?<port>\d{1,5}))?(?:\/(?<database>[^@/?]*))?(?:\?(?<parameters>.*))?$/is;
-
 /** The databases on a Postgres server. Each request has a process of its own, as it says there. */
 export const postgres: Driver<PostgresOptions> = {
   // The password is only for the server.
@@ -50,64 +45,31 @@ export async function findPostgres(url: string, place: DatabasePlace) {
 
 /** Reads a URL as psql does, but leaves out the parameters that it does not know, as other programs have their own. */
 export function parseConnectionUrl(url: string): PostgresOptions {
-  const { user, password, host, port, database, parameters } = CONNECTION_URL.exec(url)?.groups ?? {};
-  if (host === undefined) {
-    throw new DatabaseError("Enter a URL like postgres://user:password@host:5432/database");
-  }
-  const found = new URLSearchParams(parameters);
+  const found = readConnectionUrl(url, ["postgres", "postgresql"]);
+  if (!found) throw new DatabaseError("Enter a URL like postgres://user:password@host:5432/database");
+  const { host, port, user, password, database, parameters } = found;
   const pick = <Value extends string>(name: string, values: readonly Value[]) => {
-    const value = found.get(name);
+    const value = parameters.get(name);
     if (value === null) return;
     const known = values.find((other) => other === value);
     if (!known) throw new DatabaseError(`The ${name} cannot be '${value}'`);
     return known;
   };
-  const userName = decode(user) || userInfo().username;
   const sslMode = pick("sslmode", SSL_MODES);
   const channelBinding = pick("channel_binding", CHANNEL_BINDINGS);
-  const settings = found.get("options");
+  const settings = parameters.get("options");
   return {
-    host: decode(host).replace(/^\[(.*)\]$/, "$1") || found.get("host") || "localhost",
-    port: Number(port ?? found.get("port") ?? 5432),
-    user: userName,
-    ...(password && { password: decode(password) }),
-    database: decode(database) || userName,
+    host: host || parameters.get("host") || "localhost",
+    port: port ?? Number(parameters.get("port") ?? 5432),
+    user,
+    ...(password && { password }),
+    database: database || user,
     ...(sslMode && { sslMode }),
     ...(channelBinding && { channelBinding }),
     ...(settings && { settings }),
   };
 }
 
-function decode(text = "") {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    // It was not written for a URL.
-    return text;
-  }
-}
-
-async function request<Answer>(
-  content: PostgresRequest,
-  { run, isSandboxed }: DatabasePlace,
-  signal?: AbortSignal,
-) {
-  signal?.throwIfAborted();
-  // The process stops the query when this ends. If it was killed, that would go on in the database.
-  const stdin = new ReadableStream<Uint8Array>({
-    start: (controller) => {
-      controller.enqueue(Buffer.from(`${JSON.stringify(content)}\n`));
-      const close = () => {
-        try {
-          controller.close();
-        } catch {
-          // The process has ended by itself.
-        }
-      };
-      signal?.addEventListener("abort", close, { once: true });
-    },
-  });
-  // Not in the worktree, as Bun would load the .env file from there.
-  const child = await run([...getServerCommand(isSandboxed), POSTGRES_COMMAND], { cwd: "/", stdin });
-  return readAnswer<Answer>(child, signal);
+function request<Answer>(content: PostgresRequest, place: DatabasePlace, signal?: AbortSignal) {
+  return requestAnswer<Answer>(POSTGRES_COMMAND, content, place, signal);
 }

@@ -92,3 +92,25 @@ test("Postgres has words, strings, names and comments of its own", () => {
   ]);
   expect(colorPostgres("a /* b /* c */ SELECT */ d")).toEqual(["comment /* b /* c */ SELECT */"]);
 });
+
+test("MySQL has strings, names and comments of its own", () => {
+  const colorMysql = (line: string) => color(line, "mysql");
+  expect(colorMysql("select `a ``b`` SELECT`, \"it's\", 'a\\'b', @a, @@global.b from t # from")).toEqual([
+    "keyword select",
+    "name `a ``b`` SELECT`",
+    'string "it\'s"',
+    "string 'a",
+    "escape \\'",
+    "string b'",
+    "name @a",
+    "name @@global.b",
+    "keyword from",
+    "comment # from",
+  ]);
+  expect(colorMysql("5--1 -- select")).toEqual(["number 5", "number 1", "comment -- select"]);
+  expect(colorMysql("/* select */ /*!40101 SET */")).toEqual([
+    "comment /* select */",
+    "number 40101",
+    "keyword SET",
+  ]);
+});

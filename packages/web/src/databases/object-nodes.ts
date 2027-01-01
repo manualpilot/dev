@@ -37,7 +37,7 @@ export function listOpenAtFirst(sources: readonly DataSource[]) {
   return sources.flatMap(({ id, kind }) => {
     const value = toSourceValue(id);
     const tables = { type: "group", name: "Tables" } as const;
-    if (kind === "sqlite") return [value, toObjectValue(value, tables)];
+    if (kind !== "postgres") return [value, toObjectValue(value, tables)];
     const schema = toObjectValue(value, { type: "schema", name: "public" });
     return [value, schema, toObjectValue(schema, tables)];
   });
@@ -79,9 +79,11 @@ function toObjectNode(
   };
 }
 
-function toObjectValue(parent: string, { type, name }: Pick<DatabaseObject, "type" | "name">) {
-  // The name can have any character.
-  return `${parent}/${type}:${encodeURIComponent(name)}`;
+function toObjectValue(parent: string, { type, name, detail = "" }: Omit<DatabaseObject, "children">) {
+  // In MySQL, two tables can have an index with the same name.
+  const names = type === "index" ? [name, detail] : [name];
+  // They can have any character.
+  return `${parent}/${type}:${names.map(encodeURIComponent).join(":")}`;
 }
 
 function toNode(value: string, label: string, content: ObjectNode): TreeNodeData {

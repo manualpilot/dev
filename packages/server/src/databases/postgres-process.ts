@@ -1,15 +1,12 @@
-import { createInterface } from "node:readline";
 import { SQL } from "bun";
-import { cutText, MAX_BINARY, MAX_ROWS, MAX_SIZE, ROLLED_BACK } from "./limits.ts";
+import { cutText, MAX_BINARY, MAX_ROWS, MAX_SIZE, ROLLED_BACK, readNumber } from "./limits.ts";
 import type { PostgresOptions } from "./postgres.ts";
 import { SCHEMA_QUERY, toSchema } from "./postgres-schema.ts";
+import { runServerProcess } from "./server-process.ts";
 import { isWord, type SqlToken, splitStatements } from "./sql-tokens.ts";
 import type { Cell, DatabaseResponse, QueryAnswer, StatementResult } from "./types.ts";
 
-/**
- * What a process gets to do, as JSON in the first line of its input: tell whether there is a database, read the schema,
- * or run a query. It stops when the input ends.
- */
+/** What a process gets to do: tell whether there is a database, read the schema, or run a query. */
 export type PostgresRequest = { options: PostgresOptions } & (
   | { kind: "check" }
   | { kind: "schema" }
@@ -29,9 +26,6 @@ type Run = (text: string) => Promise<Result>;
 
 /** In seconds. */
 const CONNECT_TIMEOUT = 10;
-
-/** In milliseconds. This is how long it can take to stop a query. */
-const STOP_TIMEOUT = 2000;
 
 /** How many rows it asks for at a time. */
 const BATCH = 200;
@@ -59,22 +53,8 @@ const NO_TRANSACTION = "25P01";
 /** The errors of a server that stops, starts, or has too many connections already. */
 const UNAVAILABLE = ["57P01", "57P02", "57P03", "53300"];
 
-/**
- * Answers one request about a Postgres database. It is a process of its own as it can be in a sandbox, which can connect
- * to other places than the server, and as nobody knows how large the rows are.
- */
-export async function runPostgresProcess() {
-  const stopping = new AbortController();
-  const lines = createInterface({ input: process.stdin });
-  const request = await new Promise<PostgresRequest>((resolve) => {
-    lines.once("line", (line) => resolve(JSON.parse(line)));
-    lines.once("close", () => {
-      stopping.abort();
-      setTimeout(() => process.exit(1), STOP_TIMEOUT);
-    });
-  });
-  await Bun.write(Bun.stdout, JSON.stringify(await respond(request, stopping.signal)));
-  process.exit();
+export function runPostgresProcess() {
+  return runServerProcess(respond);
 }
 
 export function connect(options: PostgresOptions) {
@@ -223,11 +203,7 @@ function toCell(value: Buffer | null, type?: number): Cell {
   if (value === null) return null;
   const text = value.toString();
   if (type === BOOLEAN) return text === "t" ? "true" : "false";
-  if (type !== undefined && NUMBERS.includes(type)) {
-    const number = Number(text);
-    // Such as for 1.50, or for one that is too large for JavaScript.
-    return Number.isFinite(number) && String(number) === text ? number : { number: text };
-  }
+  if (type !== undefined && NUMBERS.includes(type)) return readNumber(text);
   // It can also have another format, if a query changes that.
   if (type === BINARY && text.startsWith("\\x")) {
     return { binary: text.slice(2, 2 + MAX_BINARY * 2), size: (text.length - 2) / 2 };

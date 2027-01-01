@@ -50,6 +50,9 @@ const CLAUSES = [
 /** The words that are a value, unlike the other keywords. After a value there can be no other. */
 const VALUES = ["NULL", "TRUE", "FALSE", "CURRENT_DATE", "CURRENT_TIME", "CURRENT_TIMESTAMP", "END"];
 
+/** What is typed in one of these is not the name of something in the database. */
+const NOT_NAMES: readonly SqlToken["type"][] = ["comment", "string", "number", "variable", "delimiter"];
+
 const NOTHING = { items: [], isExpected: false };
 
 /** Finds what can come next at a place in a query. Without a schema, that is only the language itself. */
@@ -66,20 +69,20 @@ export function suggest(
   /** What is being typed. */
   const typed = current?.type === "word" || isQuoted ? current : undefined;
   const range = { start: typed?.start ?? offset, end: isQuoted ? (typed?.end ?? offset) : offset };
-  if (current && ["comment", "string", "number"].includes(current.type)) return { ...NOTHING, ...range };
+  if (current && NOT_NAMES.includes(current.type)) return { ...NOTHING, ...range };
 
   const isName = (token: SqlToken | undefined) =>
     token?.type === "quoted" || (token?.type === "word" && !words.has(token.text.toUpperCase()));
 
   // The one that it is in. For a statement in a trigger, that is only this part of it.
   const others = tokens.filter((token) => token !== typed && token.type !== "comment");
-  const from = others.findLastIndex(({ text, end }) => text === ";" && end <= offset) + 1;
-  const to = others.findIndex(({ text, start }) => text === ";" && start >= offset);
+  const from = others.findLastIndex((token) => isEnd(token) && token.end <= offset) + 1;
+  const to = others.findIndex((token) => isEnd(token) && token.start >= offset);
   const statement = others.slice(from, to === -1 ? undefined : to);
   const before = statement.filter(({ end }) => end <= offset);
   const last = before.at(-1);
 
-  const quote = (name: string) => (isQuoted ? quoteName(name) : toSqlName(name, dialect, words));
+  const quote = (name: string) => (isQuoted ? quoteName(name, dialect) : toSqlName(name, dialect, words));
   /** The name can have more than one part, with a dot between them. */
   const toItem = (type: Suggestion["type"], name: string | string[], detail?: string): Suggestion => {
     const parts = [name].flat();
@@ -107,7 +110,9 @@ export function suggest(
   const tableItems = [
     ...madeTables.map(({ name }) => toItem("table", name)),
     ...tables.map(toObjectItem),
-    ...dialect.systemTables.map((name) => toItem("table", name)),
+    ...dialect.systemTables.map((label) =>
+      isQuoted ? toItem("table", label.split(".")) : { type: "table" as const, label },
+    ),
   ];
   /** Those of the tables that the statement is about, or of all while it has none. */
   const listColumnItems = () => {
@@ -158,7 +163,11 @@ export function suggest(
     return names(objects.filter(({ object }) => object.type === type).map(toObjectItem));
   }
   const isInTables = last?.text === "," && isWord(findClause(before), "FROM", "JOIN");
-  if (isWord(leading, ...BEFORE_TABLE) || isInTables || (isMaking && isWord(last, "ON"))) {
+  if (
+    isWord(leading, ...BEFORE_TABLE) ||
+    isInTables ||
+    ((isMaking || isWord(before[0], "DROP")) && isWord(last, "ON"))
+  ) {
     // A new table has a name that is not there yet.
     return isMaking && isWord(leading, "TABLE") ? { ...NOTHING, ...range } : names(tableItems);
   }
@@ -212,6 +221,11 @@ function isSameName(one: string, other: string) {
   return one.toLowerCase() === other.toLowerCase();
 }
 
+/** Whether a statement ends with this. */
+function isEnd({ type, text }: SqlToken) {
+  return text === ";" || type === "delimiter";
+}
+
 function isClosed({ text }: SqlToken) {
   return text.length > 1 && text.endsWith(text[0] === "[" ? "]" : (text[0] ?? ""));
 }
@@ -243,7 +257,7 @@ function isValue(tokens: readonly SqlToken[], isName: IsName) {
       isWord(previous, "SELECT", "DISTINCT", "RETURNING") || [".", ",", "("].includes(previous?.text ?? "")
     );
   }
-  if (last?.type === "string" || last?.type === "number") return true;
+  if (last && ["string", "number", "variable"].includes(last.type)) return true;
   if (last?.text === ")" || last?.text === "]") return true;
   return isName(last) || isWord(last, ...VALUES);
 }

@@ -3,7 +3,9 @@ import { copyFileSync, rmSync, writeFileSync } from "node:fs";
 import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
+import { mysql } from "../packages/server/src/databases/mysql.ts";
 import { postgres } from "../packages/server/src/databases/postgres.ts";
+import { createMysql, MYSQL_SERVERS } from "../packages/server/src/test-mysql.ts";
 import { createPostgres, hasPostgres, hasPostgresPort } from "../packages/server/src/test-postgres.ts";
 import { expect, holdAnswers, test, Workbench } from "./fixtures.ts";
 
@@ -90,14 +92,14 @@ class Databases {
   }
 
   /** Opens the modal to add a data source. */
-  async add(kind: "SQLite" | "Postgres" = "SQLite") {
+  async add(kind: "SQLite" | "Postgres" | "MySQL / MariaDB" = "SQLite") {
     await this.addButton().click();
     await this.kinds().filter({ hasText: kind }).click();
     const modal = this.page.getByRole("dialog", { name: "Add data source" });
     return {
       modal,
       pathInput: modal.getByRole("combobox", { name: "SQLite file" }),
-      urlInput: modal.getByRole("textbox", { name: "Postgres URL" }),
+      urlInput: modal.getByRole("textbox", { name: `${kind} URL` }),
     };
   }
 
@@ -231,7 +233,7 @@ test("a data source is added by the path of its file, which is suggested", async
   await expect(databases.addButton()).toBeFocused();
 
   await page.keyboard.press("Enter");
-  await expect(databases.kinds()).toHaveText(["SQLite", "Postgres"]);
+  await expect(databases.kinds()).toHaveText(["SQLite", "Postgres", "MySQL / MariaDB"]);
   await expect(page.getByRole("menu", { name: "Add data source" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(databases.kinds()).toHaveCount(0);
@@ -906,3 +908,77 @@ test.describe("a Postgres database", () => {
     await expect(databases.row("later")).toHaveCount(0);
   });
 });
+
+for (const [name, server] of MYSQL_SERVERS) {
+  test.describe(`a ${name} database`, () => {
+    test.skip(!server, "there is no URL for one");
+
+    let database: Awaited<ReturnType<typeof createMysql>>;
+    let tree: string[];
+    test.beforeAll(async () => {
+      database = await createMysql(server);
+      tree = [database.name, "Tables", "order", "users", "Views", "Indexes"];
+      await database.sql
+        .unsafe(
+          `CREATE TABLE users (id int PRIMARY KEY, \`Full Name\` varchar(80), photo blob, KEY by_name (\`Full Name\`));
+           INSERT INTO users VALUES (1, 'Ada', x'00ff'), (2, 'Grace', NULL);
+           CREATE TABLE \`order\` (id int, price decimal(10, 2), KEY by_name (price));
+           INSERT INTO \`order\` VALUES (1, 1.50);
+           CREATE VIEW names AS SELECT \`Full Name\` FROM users;`,
+        )
+        .simple();
+    });
+    test.afterAll(() => database?.drop());
+
+    test.beforeEach(({ page, workbench }) => {
+      databases = new Databases(page, workbench, database.name);
+    });
+
+    test("is added by its URL, and runs queries", async ({ page, workbench }) => {
+      await page.getByRole("button", { name: "Data Sources", exact: true }).click();
+      const { modal, urlInput } = await databases.add("MySQL / MariaDB");
+      await expect(urlInput).toBeFocused();
+      await urlInput.fill("localhost");
+      await urlInput.press("Enter");
+      await expect(modal).toContainText("Enter a URL like mysql://");
+      await urlInput.fill(database.url.replace(database.name, "mp_dev_nope"));
+      await urlInput.press("Enter");
+      await expect(modal).toContainText("Unknown database 'mp_dev_nope'");
+      await urlInput.fill(database.url);
+      await urlInput.press("Enter");
+      await expect(databases.editor()).toBeFocused();
+      await expect(workbench.tabs(MAIN)).toHaveText([database.name]);
+      await expect(databases.rows()).toHaveText(tree);
+      await databases.expectLogo(database.name, "file_type_mysql");
+      await databases.row(database.name).getByText(database.name).hover();
+      await expect(page.getByRole("tooltip")).toHaveText(mysql.describe(database.options));
+
+      await databases.row("order").dblclick();
+      await expect(databases.text()).toHaveText("SELECT * FROM `order` LIMIT 100");
+      await expect(databases.cells()).toHaveText(["1", "1.50"]);
+      await databases.row("users").dblclick();
+      await expect(databases.cells()).toHaveText(["1", "Ada", "x'00ff'", "2", "Grace", "NULL"]);
+      await databases.row("Indexes").click();
+      await expect(databases.rows()).toHaveText([...tree, "by_nameorder", "by_nameusers"]);
+
+      await databases.editor().focus();
+      await page.keyboard.press("Control+a");
+      await page.keyboard.type("SELECT * FROM users WHERE ful");
+      await expect(databases.suggestions().first()).toHaveText("Full Name");
+      await page.keyboard.press("Enter");
+      await expect(databases.text()).toHaveText("SELECT * FROM users WHERE `Full Name`");
+
+      await databases.run("SELECT nope FROM users");
+      await expect(databases.results().getByRole("alert")).toContainText("Unknown column 'nope'");
+      await databases.run("SELECT SLEEP(60)");
+      await databases.results().getByRole("button", { name: "Stop" }).click();
+      await expect(databases.results().getByRole("alert")).toHaveText("The query was stopped");
+      // It also does not go on in the database.
+      await expect.poll(() => database.countRunning("SELECT SLEEP(60)")).toBe(0);
+      await databases.run("CREATE TABLE later (id int)");
+      await expect(databases.row("later")).toBeVisible();
+      await databases.run("DROP TABLE later");
+      await expect(databases.row("later")).toHaveCount(0);
+    });
+  });
+}

@@ -8,15 +8,18 @@ import { HocuspocusProvider } from "@hocuspocus/provider";
 import type { Api } from "./api.ts";
 import type { DataSource } from "./data-sources.ts";
 import { openDatabase } from "./database.ts";
+import { mysql } from "./databases/mysql.ts";
 import { postgres } from "./databases/postgres.ts";
 import type { SessionStatus } from "./documents.ts";
 import { FILE_TEXT, FILLED_IN } from "./file-text.ts";
 import { TABS } from "./tabs.ts";
 import { createOpenApp } from "./test-app.ts";
+import { createMysql, hasMysql } from "./test-mysql.ts";
 import { createPostgres, hasPostgres } from "./test-postgres.ts";
 import { createTemporaryDirectory } from "./test-repository.ts";
 
 const describePostgres = hasPostgres ? describe : describe.skip;
+const describeMysql = hasMysql ? describe : describe.skip;
 
 const ENDLESS = "WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT max(i) FROM n";
 
@@ -523,6 +526,93 @@ describePostgres("a Postgres database", () => {
     await untilRunning(false);
 
     const second = query(id, "SELECT pg_sleep(30)");
+    await untilRunning(true);
+    await stop();
+    await Promise.allSettled([second]);
+    await untilRunning(false);
+  });
+});
+
+describeMysql("a MySQL database", () => {
+  let database: Awaited<ReturnType<typeof createMysql>>;
+
+  beforeAll(async () => {
+    database = await createMysql();
+  });
+  afterAll(() => database?.drop());
+
+  const addMysql = (url: string, session = "session-1") =>
+    api["data-sources"].post({ session, kind: "mysql", url });
+
+  test("is added by its URL, and nobody gets to know the password", async () => {
+    const { sources } = await open("session-2");
+    const { data } = await addMysql(` ${database.url} `);
+    const location = mysql.describe(database.options);
+    expect(data).toEqual({ id: 1, kind: "mysql", name: database.name, location, revision: 0 });
+    await until(() => sources()?.length === 1);
+    await query(1, "CREATE TABLE users (id int PRIMARY KEY, name text)");
+    await until(() => sources()?.[0]?.revision === 1);
+    await query(1, "INSERT INTO users VALUES (1, 'Ada')", "session-2");
+    expect((await query(1, "SELECT name FROM users")).data).toEqual({
+      results: [{ columns: ["name"], rows: [["Ada"]], hasMore: false }],
+      duration: expect.any(Number),
+    });
+    expect((await readSchema(1)).data?.objects).toMatchObject([
+      { name: "Tables", children: [{ name: "users" }] },
+    ]);
+    // It is still the same one with something else in its URL.
+    const { data: again } = await addMysql(`${database.url}?ssl-mode=preferred`);
+    expect(again).toEqual({ ...(data as DataSource), revision: 2 });
+  });
+
+  test("can be all of those on a server, also if the environment names one", async () => {
+    const url = new URL(database.url);
+    url.pathname = "/";
+    process.env.MARIADB_DATABASE = "mp_dev_nope";
+    try {
+      const { data } = await addMysql(url.href);
+      const { host, port, user } = database.options;
+      expect(data).toMatchObject({ id: 1, name: host, location: `${user}@${host}:${port}` });
+      const names = (await readSchema(1)).data?.objects.map(({ name }) => name);
+      expect(names).toContain(database.name);
+      expect((await query(1, "SELECT DATABASE() AS a")).data?.results).toMatchObject([{ rows: [[null]] }]);
+    } finally {
+      delete process.env.MARIADB_DATABASE;
+    }
+  });
+
+  test("is not added if there is none", async () => {
+    expect((await addMysql("postgres://localhost/app")).error?.value).toEqual({
+      error: "Enter a URL like mysql://user:password@host:3306/database",
+    });
+    expect((await addMysql("mysql://ada@127.0.0.1:1/app")).error?.value).toEqual({
+      error: "Failed to connect to 127.0.0.1:1",
+    });
+    expect(db.query("SELECT * FROM data_sources").all()).toEqual([]);
+  });
+
+  test("does not go on with a query that nobody waits for, or when the server stops", async () => {
+    const { data } = await addMysql(database.url);
+    const id = (data as DataSource).id;
+    const text = "SELECT SLEEP(30)";
+    const untilRunning = async (expected: boolean) => {
+      const end = Date.now() + 3000;
+      while ((await database.countRunning(text)) > 0 !== expected) {
+        if (Date.now() > end) throw new Error("it did not happen in time");
+        await Bun.sleep(10);
+      }
+    };
+    const waiting = new AbortController();
+    const first = api["data-sources"]({ id }).query.post(
+      { session: "session-1", text },
+      { fetch: { signal: waiting.signal } },
+    );
+    await untilRunning(true);
+    waiting.abort();
+    await Promise.allSettled([first]);
+    await untilRunning(false);
+
+    const second = query(id, text);
     await untilRunning(true);
     await stop();
     await Promise.allSettled([second]);

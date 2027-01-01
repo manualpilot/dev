@@ -390,7 +390,8 @@ bun run dev</code></pre>
               <td>
                 Runs the unit tests. Here and in the browser tests, those about Postgres are skipped without
                 <code>TEST_POSTGRES_URL</code>, the URL of a server of version 15 or later, with a user who can create
-                databases.
+                databases. In the same way, those about MySQL and MariaDB need <code>TEST_MYSQL_URL</code>, for version
+                8 or later, and <code>TEST_MARIADB_URL</code>, for version 10.11 or later.
               </td>
             </tr>
             <tr>

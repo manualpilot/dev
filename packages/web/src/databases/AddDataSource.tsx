@@ -7,7 +7,14 @@ import { focusView } from "../layout/focus.ts";
 import { useLatestTabAreas } from "../layout/useTabAreas.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { DirectoryInput } from "../workspaces/DirectoryInput.tsx";
-import { addPostgres, addSqlite } from "./data-source-actions.ts";
+import { addServer, addSqlite } from "./data-source-actions.ts";
+
+const NAMES: Record<DatabaseKind, string> = {
+  sqlite: "SQLite",
+  postgres: "Postgres",
+  mysql: "MySQL / MariaDB",
+};
+const KINDS = Object.keys(NAMES) as DatabaseKind[];
 
 /** The button to add a data source, with a menu for its kind and the modal for that. The new one shows with a query. */
 export function AddDataSource() {
@@ -52,8 +59,11 @@ export function AddDataSource() {
           </ActionIcon>
         </Menu.Target>
         <Menu.Dropdown ref={dropdownRef}>
-          <Menu.Item onClick={() => open("sqlite")}>SQLite</Menu.Item>
-          <Menu.Item onClick={() => open("postgres")}>Postgres</Menu.Item>
+          {KINDS.map((kind) => (
+            <Menu.Item key={kind} onClick={() => open(kind)}>
+              {NAMES[kind]}
+            </Menu.Item>
+          ))}
         </Menu.Dropdown>
       </Menu>
       <Modal
@@ -79,7 +89,7 @@ interface AddDataSourceFormProps {
 
 function AddDataSourceForm({ kind, onCancel, onAdded }: AddDataSourceFormProps) {
   const { name: session, worktree } = useCurrentSession();
-  /** The path of a file for SQLite, and a URL for Postgres. */
+  /** The path of a file for SQLite, and a URL for the others. */
   const [location, setLocation] = useState("");
   const [problem, setProblem] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -89,7 +99,9 @@ function AddDataSourceForm({ kind, onCancel, onAdded }: AddDataSourceFormProps) 
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    const added = await (kind === "sqlite" ? addSqlite : addPostgres)(session, location);
+    const added = await (kind === "sqlite"
+      ? addSqlite(session, location)
+      : addServer(session, kind, location));
     if (typeof added !== "string") return onAdded(added.id);
     setSaving(false);
     setProblem(added);
@@ -115,7 +127,7 @@ function AddDataSourceForm({ kind, onCancel, onAdded }: AddDataSourceFormProps) 
         {kind === "sqlite" ? (
           <DirectoryInput
             {...inputProps}
-            label="SQLite file"
+            label={`${NAMES[kind]} file`}
             isFile
             root={/^[/~]/.test(location) ? undefined : worktree}
             // The buttons are below.
@@ -125,7 +137,7 @@ function AddDataSourceForm({ kind, onCancel, onAdded }: AddDataSourceFormProps) 
         ) : (
           <TextInput
             {...inputProps}
-            label="Postgres URL"
+            label={`${NAMES[kind]} URL`}
             onChange={({ currentTarget }) => change(currentTarget.value)}
           />
         )}

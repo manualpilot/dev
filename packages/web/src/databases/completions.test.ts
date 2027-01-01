@@ -271,3 +271,24 @@ test("a type comes after ::, and only a keyword after an element of an array", (
   expect(labels).toEqual(keywords);
   expect(inPostgres("SELECT $$ na|").labels).toEqual([]);
 });
+
+const inMysql = (text: string) => at(text, SCHEMA, DIALECTS.mysql);
+
+test("MySQL has other quotes for names, and its own tables have their database before them", () => {
+  const insertOf = (text: string, name: string) =>
+    inMysql(text).items.find(({ label }) => label === name)?.insert;
+  expect(insertOf("SELECT fu| FROM users", "Full Name")).toBe("`Full Name`");
+  expect(insertOf("SELECT `na|` FROM users", "name")).toBe("`name`");
+  const { tables } = inMysql("SELECT * FROM |");
+  expect(tables).toEqual(["users", "posts", "recent", ...DIALECTS.mysql.systemTables]);
+  expect(insertOf("SELECT * FROM |", "information_schema.tables")).toBeUndefined();
+  expect(inMysql("DROP INDEX by_name ON |").tables).toEqual(tables);
+});
+
+test("nothing comes next in a string, a variable or a delimiter of MySQL", () => {
+  for (const text of ['SELECT "na|', "SELECT @na|", "DELIMITER $|"]) expect(inMysql(text).labels).toEqual([]);
+  const { labels, keywords } = inMysql("SELECT @a |");
+  expect(labels).toEqual(keywords);
+  expect(inMysql("DELIMITER $$\nSELECT 1$$ SELECT | FROM posts$$").columns).toEqual(["id", "title"]);
+  expect(inMysql("SET |")).toMatchObject({ labels: ["foreign_keys"], isExpected: true });
+});
