@@ -257,6 +257,35 @@ test("tabs in the main section switch its view, which it keeps after a reload", 
   await expect(second).toBeVisible();
 });
 
+test("the part of the page that has the focus is highlighted", async ({ page, workbench }) => {
+  const parts = {
+    main: page.getByRole("main"),
+    left: workbench.panel("Left panel"),
+    right: workbench.panel("Right panel"),
+    bottom: workbench.panel("Bottom panel"),
+  };
+  const highlighted = async () => {
+    const names: string[] = [];
+    for (const [name, part] of Object.entries(parts)) {
+      const content = await part.evaluate((element) => getComputedStyle(element, "::after").content);
+      if (content !== "none") names.push(name);
+    }
+    return names;
+  };
+
+  await workbench.addTab("Main section", 1);
+  await expect.poll(highlighted).toEqual(["main"]);
+  await workbench.focusFirstTerminal();
+  await expect.poll(highlighted).toEqual(["bottom"]);
+  await parts.left.getByRole("treeitem").first().click();
+  await expect.poll(highlighted).toEqual(["left"]);
+  await parts.right.getByRole("textbox").first().click();
+  await expect.poll(highlighted).toEqual(["right"]);
+
+  await workbench.sessions().first().focus();
+  await expect.poll(highlighted).toEqual([]);
+});
+
 test("the browser's own context menu does not show anywhere", async ({ page, workbench }) => {
   const isPrevented = (element: Element) =>
     !element.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));

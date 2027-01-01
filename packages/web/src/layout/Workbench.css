@@ -88,6 +88,17 @@
   overflow: hidden;
 }
 
+/* A line around the part that has the focus. Over its content, as that would cover it otherwise. */
+.workbench-main:focus-within::after,
+.panel:focus-within::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--mantine-primary-color-filled) 50%, transparent);
+  pointer-events: none;
+}
+
 /* The panels can have sizes from a browser with a larger window. In a small one they shrink to leave this much. */
 .workbench-center {
   min-width: 160px;
