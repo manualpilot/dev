@@ -131,6 +131,8 @@ function Editor({ monaco, file, model, readOnly, title, font, onSave, options, o
     const created = monaco.editor.create(container, {
       // What shows next to the cursor can be higher than the editor.
       fixedOverflowWidgets: true,
+      // The context menu would be where the colors of the theme do not get to.
+      useShadowDOM: false,
       ...options,
       model,
       readOnly,

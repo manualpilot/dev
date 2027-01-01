@@ -209,6 +209,23 @@ test("code has colors, also on a dark page, and nothing for that comes from anot
   expect(others).toEqual([]);
 });
 
+test("the context menu of the editor has the colors of the page", async ({ page }) => {
+  await row(page, "README.md").click();
+  const menu = page.locator(".monaco-menu-container > .monaco-scrollable-element");
+  const openMenu = async () => {
+    await text(page, "README.md").click({ button: "right" });
+    await expect(menu.getByRole("menuitem", { name: "Cut" })).toBeVisible();
+  };
+  await openMenu();
+  await expect(menu).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await openMenu();
+  await expect(menu).toHaveCSS("background-color", "rgb(37, 37, 38)");
+});
+
 /** Puts the cursor at the end of the file. */
 async function goToEnd(page: Page, name: string) {
   await text(page, name).click();
