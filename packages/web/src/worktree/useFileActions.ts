@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { copyFile, deleteFile, downloadFile, moveFile, toDownloadUrl } from "../files/open-files.ts";
 import { canMoveInto, isInPlace, movePath, putInto, toDirectory, toParent } from "../files/paths.ts";
+import { forgetViewStates } from "../files/view-states.ts";
 import { useTabAreas } from "../layout/useTabAreas.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { DOWNLOAD_TYPE, describeDownload } from "./downloads.ts";
@@ -80,6 +81,7 @@ export function useFileActions() {
       if (held) setClipboard({ ...held, path: movePath(held.path, from, to) });
       change((list) => moveNode(list, from, to));
     });
+    forgetViewStates(toDocumentName(from));
   };
 
   const moveInto = async (path: string, directory: string) => {
@@ -100,6 +102,8 @@ export function useFileActions() {
       if (held && isInPlace(held.path, place)) setClipboard(undefined);
       change((list) => removeNode(list, place));
     });
+    // The editor still tells where it was when its tab closes.
+    forgetViewStates(toDocumentName(place));
   };
 
   /** Finds where the clipboard goes when it is pasted on something, if it can go there. */

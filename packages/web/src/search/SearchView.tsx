@@ -8,17 +8,17 @@ import {
   Stack,
   Text,
   TextInput,
-  Tooltip,
   UnstyledButton,
 } from "@mantine/core";
 import { useDebouncedCallback, useSessionStorage } from "@mantine/hooks";
 import type { Search } from "@manualpilot/mp-dev-server/search";
 import { toRegExp } from "@manualpilot/mp-dev-server/search-pattern";
-import { type Icon, IconChevronRight, IconLetterCase, IconPlus, IconRegex } from "@tabler/icons-react";
+import { IconChevronRight, IconLetterCase, IconPlus, IconRegex } from "@tabler/icons-react";
 import { type SubmitEvent, useRef, useState } from "react";
 import { useTabAreas } from "../layout/useTabAreas.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { toExcludedGlob } from "./excluded.ts";
+import { SearchToggle } from "./SearchToggle.tsx";
 import { SEARCH_RESULTS_VIEW, startSearch, useSearchDraft } from "./searches.ts";
 import "./SearchView.css";
 
@@ -107,13 +107,13 @@ export function SearchView() {
             rightSectionWidth={52}
             rightSection={
               <Group gap={2} wrap="nowrap">
-                <Toggle
+                <SearchToggle
                   label="Match case"
                   icon={IconLetterCase}
                   isOn={isCaseSensitive}
                   onChange={(isCaseSensitive) => changeOption({ isCaseSensitive })}
                 />
-                <Toggle
+                <SearchToggle
                   label="Regular expression"
                   icon={IconRegex}
                   isOn={isRegex}
@@ -202,31 +202,5 @@ function ExcludedEditor({ excluded, onChange }: ExcludedEditorProps) {
         </ul>
       )}
     </form>
-  );
-}
-
-interface ToggleProps {
-  label: string;
-  icon: Icon;
-  isOn: boolean;
-  onChange: (isOn: boolean) => void;
-}
-
-/** A button in the field, which leaves the focus there. */
-function Toggle({ label, icon: Icon, isOn, onChange }: ToggleProps) {
-  return (
-    <Tooltip label={label}>
-      <ActionIcon
-        size={22}
-        variant={isOn ? "filled" : "subtle"}
-        color={isOn ? undefined : "gray"}
-        aria-label={label}
-        aria-pressed={isOn}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => onChange(!isOn)}
-      >
-        <Icon size={16} />
-      </ActionIcon>
-    </Tooltip>
   );
 }

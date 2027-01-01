@@ -11,6 +11,7 @@ import { isImage } from "./images.ts";
 import { renderMarkdown } from "./markdown.ts";
 import { loadMonaco } from "./monaco.ts";
 import { findFile, readImage, type TextName } from "./open-files.ts";
+import { PreviewSearch } from "./PreviewSearch.tsx";
 import { toParent } from "./paths.ts";
 import { setPreview } from "./previews.ts";
 import { goToAnchor, rememberScroll } from "./scroll.ts";
@@ -25,6 +26,7 @@ interface MarkdownPreviewProps {
 /** Shows what a Markdown text looks like, also while it changes in another window. */
 export function MarkdownPreview({ name, model, title }: MarkdownPreviewProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const anchorsRef = useRef<ReadonlyMap<string, Element>>(new Map());
   const { name: session } = useCurrentSession();
   const tabs = useTabAreas();
@@ -56,7 +58,7 @@ export function MarkdownPreview({ name, model, title }: MarkdownPreviewProps) {
       const options = { directory, onOpen: openLink, readImage: findImage };
       const { content, anchors } = renderMarkdown(model.getValue(), options);
       anchorsRef.current = anchors;
-      ref.current?.replaceChildren(content);
+      contentRef.current?.replaceChildren(content);
     };
     render();
     const listener = model.onDidChangeContent(render);
@@ -81,7 +83,12 @@ export function MarkdownPreview({ name, model, title }: MarkdownPreviewProps) {
   }, []);
 
   return (
-    <Typography ref={ref} className="markdown-preview" role="document" aria-label={title} tabIndex={0} />
+    <div className="markdown-preview-frame">
+      <PreviewSearch pageRef={ref} />
+      <Typography ref={ref} className="markdown-preview" role="document" aria-label={title} tabIndex={0}>
+        <div ref={contentRef} />
+      </Typography>
+    </div>
   );
 }
 

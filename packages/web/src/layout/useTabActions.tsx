@@ -5,6 +5,7 @@ import { findLanguage, PLAIN_TEXT } from "../files/languages.ts";
 import { saveBuffer, saveFileLanguage } from "../files/open-files.ts";
 import { toName } from "../files/paths.ts";
 import { SaveBufferModal } from "../files/SaveBufferModal.tsx";
+import { forgetViewStates } from "../files/view-states.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { CloseTabModal, type StoppedClose } from "./CloseTabModal.tsx";
 import { focusView } from "./focus.ts";
@@ -68,6 +69,7 @@ export function useTabActions(area: Area): TabActions {
     if (path === undefined) return;
     const isFocused = hasFocus(tab.id);
     flushSync(() => latestTabs.current.placeFile(tab.id, path));
+    forgetViewStates(`${session}/${oldPath}`);
     const newId = toFileViewId(path);
     if (isFocused) focusView(area, newId);
     return newId;

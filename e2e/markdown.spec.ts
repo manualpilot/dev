@@ -77,7 +77,7 @@ test("a Markdown file switches between its text and a preview", async ({
   await expect(workbench.viewInput(MAIN, "others.md")).toBeAttached();
 });
 
-test("a preview stays after a reload, and is scrolled to where it was", async ({
+test("a preview stays after a reload and after its tab is closed, and is scrolled to where it was", async ({
   page,
   repository,
   workbench,
@@ -121,6 +121,11 @@ test("a preview stays after a reload, and is scrolled to where it was", async ({
   await openFile(page, "app.ts");
   await expect(shown).toHaveCount(0);
   await openFile(page, "notes.md");
+  await expect.poll(readTop).toBe(top);
+  await (await workbench.openTabMenu(MAIN, 0)).close.click();
+  await expect(workbench.tabs(MAIN)).toHaveText(["app.ts"]);
+  await openFile(page, "notes.md");
+  await expect(previewButton).toHaveAttribute("aria-pressed", "true");
   await expect.poll(readTop).toBe(top);
   const nextTop = await scrollFromEnd(2500);
   expect(nextTop).toBeLessThan(top);

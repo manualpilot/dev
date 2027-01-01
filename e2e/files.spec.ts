@@ -620,7 +620,10 @@ test("a file is scrolled to where it was when its tab shows again", async ({ pag
   await expect(text(page, "long.txt")).toContainText("line 300");
 });
 
-test("a reload keeps where files are scrolled to, until their tab is closed", async ({ page, workbench }) => {
+test("files stay scrolled to where they were after a reload, and after their tab is closed", async ({
+  page,
+  workbench,
+}) => {
   const tabs = workbench.tabs("Main section");
   const firstLine = (name: string) =>
     text(page, name).evaluate((lines) => {
@@ -663,7 +666,72 @@ test("a reload keeps where files are scrolled to, until their tab is closed", as
   await (await workbench.openTabMenu("Main section", 0)).close.click();
   await expect(tabs).toHaveText(["README.md"]);
   await row(page, "longer.txt").click();
-  await expect(text(page, "longer.txt")).toContainText("line 1line 2");
+  await expect.poll(() => firstLine("longer.txt")).toEqual(place);
+  await (await workbench.openTabMenu("Main section", 1)).close.click();
+  await expect(tabs).toHaveText(["README.md"]);
+  await page.reload();
+  await row(page, "longer.txt").click();
+  await expect.poll(() => firstLine("longer.txt")).toEqual(place);
+});
+
+test("a new file starts at the top, also where another one was deleted or renamed", async ({
+  page,
+  repository,
+  workbench,
+}) => {
+  const tabs = workbench.tabs("Main section");
+  const pick = async (name: string, label: string) => {
+    await row(page, name).click({ button: "right" });
+    await page.getByRole("menu", { name, exact: true }).getByRole("menuitem", { name: label }).click();
+  };
+  const remove = async () => {
+    await pick("long.txt", "Delete");
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+    await expect(row(page, "long.txt")).toHaveCount(0);
+    await expect(tabs).toHaveCount(0);
+  };
+  const scrollToEnd = async () => {
+    await row(page, "long.txt").click();
+    await expect(text(page, "long.txt")).toContainText("line 1line 2");
+    await text(page, "long.txt").click();
+    await page.keyboard.press("Control+End");
+    await expect(text(page, "long.txt")).toContainText("line 300");
+  };
+  const close = async () => {
+    await (await workbench.openTabMenu("Main section", 0)).close.click();
+    await expect(tabs).toHaveCount(0);
+  };
+
+  /** With another file, as the server does not tell of one that is only gone for a moment. */
+  const add = (other: string) => {
+    for (const name of ["long.txt", other]) writeFileSync(join(repository, name), LONG);
+  };
+
+  // While its tab shows it, and then without one.
+  await scrollToEnd();
+  await remove();
+  add("a.txt");
+  await scrollToEnd();
+  await close();
+  await remove();
+  add("b.txt");
+  await scrollToEnd();
+  await close();
+
+  // The place goes along with another name.
+  await pick("long.txt", "Rename");
+  await page.getByRole("tree").getByRole("textbox", { name: "File name" }).fill("longer.txt");
+  await page.keyboard.press("Enter");
+  await row(page, "longer.txt").click();
+  await expect(text(page, "longer.txt")).toContainText("line 300");
+  await close();
+  add("c.txt");
+  await scrollToEnd();
+  await workbench.renameTab("Main section", 0, "longest.txt");
+  await expect(text(page, "longest.txt")).toContainText("line 300");
+  await close();
+  add("d.txt");
+  await scrollToEnd();
 });
 
 test("the tooltip of a button at the edge of the editor does not cover the button", async ({ page }) => {

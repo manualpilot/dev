@@ -12,11 +12,11 @@ export class SharedStates<Key, State> {
   /** This is another map after every change. */
   getAll = () => this.#states;
 
-  /** Without a state, this forgets the key. */
+  /** The key is the last one from then on. Without a state, this forgets it. */
   set(key: Key, state: State | undefined) {
     const states = new Map(this.#states);
-    if (state === undefined) states.delete(key);
-    else states.set(key, state);
+    states.delete(key);
+    if (state !== undefined) states.set(key, state);
     this.#states = states;
     for (const listener of this.#listeners) listener();
   }

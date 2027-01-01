@@ -23,7 +23,7 @@ import type { ExternalName } from "./file-views.ts";
 import { PLAIN_TEXT } from "./languages.ts";
 import { markLineChanges } from "./line-changes.ts";
 import type { Monaco } from "./monaco.ts";
-import { getViewState, keepViewStates, moveViewState, updateViewState } from "./view-states.ts";
+import { getViewState, keepViewStates, moveViewStates, updateViewState } from "./view-states.ts";
 
 /** What shows for a file: its text in the editor, or why there is none. */
 export type FileState =
@@ -114,6 +114,7 @@ export async function saveBuffer(name: BufferDocumentName, to: FileDocumentName)
   await file?.flush();
   const { error } = await api.buffers.save.post({ name, to });
   if (error) return error.status === 409 ? error.value.error : "The server could not save this buffer";
+  moveViewStates(name, to);
   if (file instanceof OpenFile) relocate(file, name, to);
 }
 
@@ -137,7 +138,6 @@ function relocate(file: OpenFile, name: TextDocumentName, to: FileDocumentName) 
   files.get(to)?.forget();
   files.set(to, file);
   file.move(to);
-  moveViewState(name, to);
 }
 
 /** The files that have shown in this window, from a place that is that of a file or a directory. */
@@ -158,6 +158,7 @@ export async function moveFile(name: FileDocumentName, to: FileDocumentName) {
   await flushFiles(name);
   const { error } = await api.files.move.post({ name, to });
   if (error) return error.status === 409 ? error.value.error : "The server could not move this";
+  moveViewStates(name, to);
   for (const [oldName, file] of findFiles(name)) {
     relocate(file, oldName, `${to}${oldName.slice(name.length)}`);
   }

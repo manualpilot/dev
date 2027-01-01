@@ -1,0 +1,63 @@
+/* As in the editor. */
+::highlight(preview-match) {
+  background-color: #ea5c0055;
+}
+
+::highlight(preview-current-match) {
+  background-color: light-dark(#a8ac94, #515c6a);
+}
+
+.preview-search {
+  position: absolute;
+  z-index: 1;
+  top: 4px;
+  right: 24px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 380px;
+  max-width: calc(100% - 32px);
+  height: 36px;
+  padding: 0 6px 0 3px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+  box-shadow: var(--mantine-shadow-sm);
+}
+
+.preview-search-input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The buttons next to it stay where they are. */
+.preview-search-count {
+  flex: none;
+  width: 72px;
+  padding-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Room for the bar, so that it does not cover the first lines. */
+.preview-search ~ .markdown-preview::before {
+  content: "";
+  display: block;
+  height: 32px;
+}
+
+/* On top of the scroll bar, which still gets the mouse. */
+.preview-search-marks {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 0 auto;
+  width: 14px;
+  pointer-events: none;
+}
+
+.preview-search-marks > span {
+  position: absolute;
+  left: 1px;
+  width: 6px;
+  height: 6px;
+  background-color: #d186167e;
+}

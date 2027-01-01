@@ -4,6 +4,9 @@ import { getViewState, updateViewState, watchViewStates } from "./view-states.ts
 /** The room above an anchor in pixels, which is the same as above the text. */
 const MARGIN = 16;
 
+/** How much of a preview can be below the bar for the search, from the top, in pixels. */
+const COVERED = 40;
+
 /** Has a preview go to an anchor in its text, right away if it shows, or else once it does. */
 export function goToAnchor(name: TextName, anchor: string) {
   // It can be the one that it went to the last time.
@@ -72,10 +75,31 @@ function readScroll({ scrollLeft: left, scrollTop: top }: HTMLElement) {
 /** Finds how far to scroll for something in an element. That does not scroll what is around it, as the browser would. */
 function findPlace(element: HTMLElement, target: Element) {
   if (target === element) return { left: 0, top: 0 };
-  // It has no place while it is folded.
+  unfold(element, target);
+  const distance = target.getBoundingClientRect().top - element.getBoundingClientRect().top;
+  return { left: 0, top: element.scrollTop + distance - MARGIN };
+}
+
+/** Shows something that is folded in an element, as it has no place until then. */
+function unfold(element: HTMLElement, target: Node) {
   for (let parent = target.parentElement; parent && parent !== element; parent = parent.parentElement) {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
-  const distance = target.getBoundingClientRect().top - element.getBoundingClientRect().top;
-  return { left: 0, top: element.scrollTop + distance - MARGIN };
+}
+
+/** Scrolls a preview to a part of its text, which goes in the middle if it is not in view. */
+export function revealRange(element: HTMLElement, range: Range) {
+  unfold(element, range.startContainer);
+  // A block of code scrolls by itself. What cannot scroll stays as it is.
+  for (let parent = range.startContainer.parentElement; parent; parent = parent.parentElement) {
+    const [view, { left, right, width }] = [parent.getBoundingClientRect(), range.getBoundingClientRect()];
+    if (left < view.left || right > view.right) {
+      parent.scrollLeft += left + width / 2 - view.left - view.width / 2;
+    }
+    if (parent === element) break;
+  }
+  const [view, { top, bottom, height }] = [element.getBoundingClientRect(), range.getBoundingClientRect()];
+  if (top >= view.top + COVERED && bottom <= view.top + element.clientHeight) return;
+  const distance = top + height / 2 - view.top - element.clientHeight / 2;
+  element.scrollTo({ top: element.scrollTop + distance, behavior: "instant" });
 }
