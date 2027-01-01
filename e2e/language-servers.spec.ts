@@ -200,6 +200,34 @@ test("completions come with documentation and imports", async ({ page, repositor
   await expect(editor.lines.first()).toContainText('import { ownNumber } from "./more";');
 });
 
+test("a completion brings its import, also if it is picked before that is there", async ({
+  page,
+  repository,
+  workbench,
+}) => {
+  write(repository, { ...TYPESCRIPT, "main.ts": "const sum = 1;\n" });
+  write(repository, { "more.ts": "export const ownNumber = 1;\n" });
+  const { promise: picked, resolve: pick } = Promise.withResolvers<void>();
+  await page.route("**/api/language/completion", async (route) => {
+    await picked;
+    await route.continue();
+  });
+  await workbench.open();
+  const editor = findEditor(page, workbench);
+  await editor.open("main.ts");
+  await editor.input("main.ts").press("Control+End");
+  await expect.poll(() => editor.lines.count()).toBe(2);
+  await expect(async () => {
+    await page.keyboard.press("Shift+Home");
+    await page.keyboard.type("ownN");
+    await expect(editor.suggestions.filter({ hasText: "ownNumber" })).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await page.keyboard.press("Enter");
+  await expect(editor.lines.last()).toHaveText("ownNumber");
+  pick();
+  await expect(editor.lines.first()).toContainText('import { ownNumber } from "./more";');
+});
+
 test("a fix for an error can be picked", async ({ page, repository, workbench }) => {
   write(repository, { ...TYPESCRIPT, "main.ts": "export const sum = add(1, 2);\n" });
   write(repository, { "package.json": JSON.stringify({ devDependencies: { typescript: "^5.9.0" } }) });

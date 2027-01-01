@@ -35,12 +35,18 @@ export async function runQuery(name: QueryDocumentName, text: string) {
   };
   const fail = (error: string) => finish({ results: [], error, duration: 0 });
   running.signal.addEventListener("abort", () => fail("The query was stopped"));
-  const { data, error } = await api["data-sources"]({ id: sourceId }).query.post(
-    { session, text },
-    { fetch: { signal: running.signal } },
-  );
-  if (data) finish(data);
-  else fail(error?.status === 409 ? error.value.error : "The server could not run this query");
+  const problem = "The server could not run this query";
+  try {
+    const { data, error } = await api["data-sources"]({ id: sourceId }).query.post(
+      { session, text },
+      { fetch: { signal: running.signal } },
+    );
+    if (data) finish(data);
+    else fail(error?.status === 409 ? error.value.error : problem);
+  } catch {
+    // The answer ended halfway. If that is because it was stopped, this changes nothing anymore.
+    fail(problem);
+  }
 }
 
 export function stopQuery(name: QueryDocumentName) {

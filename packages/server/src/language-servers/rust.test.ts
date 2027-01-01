@@ -40,19 +40,18 @@ function createStart(path: string) {
 
 test("the toolchain is where the user says, or else in PATH", async () => {
   const { root, remove } = createPrograms();
-  const { PATH, HOME } = process.env;
+  const { PATH } = process.env;
   const { signal } = new AbortController();
   try {
     const system = "/usr/bin:/bin";
     const check = async (programs: string, picked: string) => {
       process.env.PATH = programs;
       const { start, directories } = createStart(programs);
-      const found = await findToolchain(start, root, picked, signal);
+      // A real one in the home directory of the user must not count.
+      const found = await findToolchain(start, root, picked, signal, root);
       expect(directories.every((directory) => directory === root)).toBe(true);
       return found;
     };
-    // A real one of the computer must not count.
-    process.env.HOME = root;
     const withProxies = `${join(root, "proxies")}:${system}`;
     expect(await check(withProxies, "")).toBeUndefined();
 
@@ -73,7 +72,7 @@ test("the toolchain is where the user says, or else in PATH", async () => {
     expect(await check(system, join(root, "single"))).toMatchObject({ hasSource: false });
     expect(await check(`${join(root, "single/bin")}:${system}`, "")).toMatchObject({ hasSource: false });
   } finally {
-    Object.assign(process.env, { PATH, HOME });
+    Object.assign(process.env, { PATH });
     remove();
   }
 });

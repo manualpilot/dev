@@ -67,13 +67,19 @@ export async function runSearch(session: SessionDocumentName, { id, ...search }:
     if (searches.getAll().get(session)?.running === running) searches.set(session, { id, ...state });
   };
   running.signal.addEventListener("abort", () => finish({ error: "The search was stopped" }));
-  const { data, error } = await api.search.post(
-    { session, ...EMPTY, ...search },
-    { fetch: { signal: running.signal } },
-  );
-  if (data) return finish({ result: data });
-  const isKnown = error?.status === 400 || error?.status === 409;
-  finish({ error: isKnown && "error" in error.value ? error.value.error : "The server could not search" });
+  const problem = "The server could not search";
+  try {
+    const { data, error } = await api.search.post(
+      { session, ...EMPTY, ...search },
+      { fetch: { signal: running.signal } },
+    );
+    if (data) return finish({ result: data });
+    const isKnown = error?.status === 400 || error?.status === 409;
+    finish({ error: isKnown && "error" in error.value ? error.value.error : problem });
+  } catch {
+    // The answer ended halfway. If that is because it was stopped, this changes nothing anymore.
+    finish({ error: problem });
+  }
 }
 
 export function stopSearch(session: SessionDocumentName) {

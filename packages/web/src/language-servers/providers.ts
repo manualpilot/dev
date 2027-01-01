@@ -44,17 +44,20 @@ interface Response<T> {
   error: { status: unknown; value: unknown } | null;
 }
 
-/** Asks the server something, until the editor does not wait for it anymore. */
-async function ask<T>(token: CancellationToken, task: (signal: AbortSignal) => Promise<Response<T>>) {
+/** Asks the server something, until the editor does not wait for it anymore. Without a token, it always waits. */
+async function ask<T>(
+  token: CancellationToken | undefined,
+  task: (signal: AbortSignal) => Promise<Response<T>>,
+) {
   const controller = new AbortController();
-  const listener = token.onCancellationRequested(() => controller.abort());
+  const listener = token?.onCancellationRequested(() => controller.abort());
   try {
     const { data, error } = await task(controller.signal);
     return { answer: data?.answer ?? null, problem: error ? describeError(error) : undefined };
   } catch {
     return { answer: null, problem: undefined };
   } finally {
-    listener.dispose();
+    listener?.dispose();
   }
 }
 
@@ -212,13 +215,12 @@ export function registerProviders(
           }),
         };
       },
-      resolveCompletionItem: async (item, token) => {
+      // The editor cancels this when the list closes, also if it still waits for the import of the item that was picked.
+      resolveCompletionItem: async (item) => {
         const known = details.get(item);
         if (!known) return item;
         const { list, index, source } = known;
-        const { answer } = await ask(token, (signal) =>
-          api.language.completion.post({ list, index }, { fetch: { signal } }),
-        );
+        const { answer } = await ask(undefined, () => api.language.completion.post({ list, index }));
         if (!answer) return item;
         return {
           ...item,

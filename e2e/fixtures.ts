@@ -574,6 +574,23 @@ export async function controlConnection(page: Page) {
   };
 }
 
+/** Lets the answers from a path start, but never end. Has to be there before the page opens. */
+export async function holdAnswers(page: Page, path: string) {
+  await page.addInitScript((path) => {
+    const { fetch } = window;
+    const fetchAndHold = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await fetch(input, init);
+      if (!response.url.endsWith(path)) return response;
+      const signal = init?.signal;
+      const body = new ReadableStream({
+        start: (controller) => signal?.addEventListener("abort", () => controller.error(signal.reason)),
+      });
+      return new Response(body, response);
+    };
+    Object.assign(window, { fetch: fetchAndHold });
+  }, path);
+}
+
 interface TestServer {
   url: string;
   /** That of a login. */

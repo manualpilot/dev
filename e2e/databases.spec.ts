@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { postgres } from "../packages/server/src/databases/postgres.ts";
 import { createPostgres, hasPostgres, hasPostgresPort } from "../packages/server/src/test-postgres.ts";
-import { expect, test, Workbench } from "./fixtures.ts";
+import { expect, holdAnswers, test, Workbench } from "./fixtures.ts";
 
 const MAIN = "Main section";
 const ENDLESS = "WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT max(i) FROM n";
@@ -222,6 +222,7 @@ test("a data source is added by the path of its file, which is suggested", async
 
   await page.keyboard.press("Enter");
   await expect(databases.kinds()).toHaveText(["SQLite", "Postgres"]);
+  await expect(page.getByRole("menu", { name: "Add data source" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(databases.kinds()).toHaveCount(0);
   await expect(databases.addButton()).toBeFocused();
@@ -562,6 +563,17 @@ test("a query that fails says why, and one that takes long can be stopped", asyn
   await databases.run("SELECT 2 AS a");
   await expect(databases.cells()).toHaveText(["2"]);
   await expect(results.getByRole("alert")).toHaveCount(0);
+});
+
+test("a query can be stopped while its answer arrives", async ({ page }) => {
+  await holdAnswers(page, "/query");
+  await page.reload();
+  await databases.open();
+  const answer = page.waitForResponse("**/query");
+  await databases.run("SELECT 1 AS a");
+  await answer;
+  await databases.results().getByRole("button", { name: "Stop" }).click();
+  await expect(databases.results().getByRole("alert")).toHaveText("The query was stopped");
 });
 
 test("the suggestions are what is in the database", async ({ page }) => {

@@ -53,6 +53,10 @@ export class ExternalFile implements EditorFile {
     this.#select();
   }
 
+  focus() {
+    this.#editor?.focus();
+  }
+
   save() {}
 
   async flush() {}

@@ -51,8 +51,9 @@ export async function findToolchain(
   directory: string,
   path: string,
   signal: AbortSignal,
+  home = homedir(),
 ): Promise<Toolchain | undefined> {
-  const programs = [process.env.PATH, join(homedir(), ".cargo/bin")].filter(Boolean).join(delimiter);
+  const programs = [process.env.PATH, join(home, ".cargo/bin")].filter(Boolean).join(delimiter);
   for (const variables of listCandidates(path, programs)) {
     const hasSource = await check(start, directory, variables, signal);
     if (hasSource !== undefined) return { variables, hasSource };

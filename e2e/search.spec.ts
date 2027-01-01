@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, test, Workbench } from "./fixtures.ts";
+import { expect, holdAnswers, test, Workbench } from "./fixtures.ts";
 
 const MAIN = "Main section";
 const TITLE = "Search Results";
@@ -444,4 +444,49 @@ test("a search that takes long can be stopped, or another one started", async ({
   await search.run("^a+b$");
   await expect(search.status()).toHaveText("200 results");
   await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
+});
+
+test("a search can be stopped while its answer arrives", async ({ page }) => {
+  await holdAnswers(page, "/api/search");
+  await page.reload();
+  await search.open();
+  const answer = page.waitForResponse("**/api/search");
+  await search.run("pear");
+  await answer;
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("The search was stopped");
+});
+
+test("the editor has the focus once what was found is selected, and not before that", async ({
+  page,
+  repository,
+  workbench,
+}) => {
+  let held = Promise.resolve();
+  await page.routeWebSocket(/\/api\/documents/, async (socket) => {
+    await held;
+    socket.connectToServer();
+  });
+  // Only connections from after a load go through the route.
+  await page.reload();
+  writeFileSync(join(repository, "long.txt"), LONG);
+  await search.open();
+  await search.run("needle");
+  const input = workbench.viewInput(MAIN, "long.txt");
+  const text = workbench.viewContent(MAIN, "long.txt").locator(".view-lines");
+  await search.line(200, "needle 200").click();
+  await expect(input).toBeFocused();
+  await workbench.tabs(MAIN).first().click();
+  await expect(search.line(200, "needle 200")).toBeFocused();
+
+  // The text from before shows right away, but the line can be in another place by now.
+  const { promise, resolve: release } = Promise.withResolvers<void>();
+  held = promise;
+  await search.line(201, "needle 201").click();
+  await expect(text).toContainText("needle 200");
+  await expect(input).not.toBeFocused();
+  release();
+  await expect(input).toBeFocused();
+  await page.keyboard.insertText("rope");
+  await expect(text).toContainText("rope 201");
 });

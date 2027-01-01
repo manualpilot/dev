@@ -20,6 +20,7 @@ import { bindText } from "./binding.ts";
 import { shareCursors } from "./collaborators.ts";
 import { ExternalFile } from "./external-files.ts";
 import type { ExternalName } from "./file-views.ts";
+import { hasViewFocus } from "./focus.ts";
 import { PLAIN_TEXT } from "./languages.ts";
 import { markLineChanges } from "./line-changes.ts";
 import type { Monaco } from "./monaco.ts";
@@ -47,6 +48,8 @@ export interface EditorFile {
   attach: (editor: editor.ICodeEditor) => () => void;
   /** Selects a part of the text, and scrolls to it. If it does not show yet, that waits for it. */
   select: (range: IRange) => void;
+  /** Puts the focus in the editor. If that is going to select something, it gets the focus after that. */
+  focus: () => void;
   /** Has the server save the text right away, if it can be saved. */
   save: () => void;
   /** Waits until the server has all changes. */
@@ -332,6 +335,11 @@ export class OpenFile implements EditorFile {
     this.#select();
   }
 
+  /** Until the selection is there, the user would type in another place. */
+  focus() {
+    if (!this.#selection) this.#editor?.focus();
+  }
+
   /** Has the server save the text right away. That does nothing for a buffer or a query. */
   save() {
     this.#provider?.sendStateless("save");
@@ -453,6 +461,7 @@ export class OpenFile implements EditorFile {
     this.#selection = undefined;
     editor.setSelection(range);
     editor.revealRangeInCenter(range);
+    if (hasViewFocus(editor.getContainerDomNode())) editor.focus();
   }
 
   /** Leaves the server once the file does not show, and the server has all changes. */

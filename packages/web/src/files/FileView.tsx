@@ -155,7 +155,7 @@ function Editor({ monaco, file, model, readOnly, title, font, onSave, options, o
     const created = createEditor(containerRef.current);
     editorRef.current = created;
     const detach = file.attach(created);
-    const stopFocus = passFocus(containerRef.current, () => created.focus());
+    const stopFocus = passFocus(containerRef.current, () => file.focus());
     return () => {
       stopFocus();
       detach();
