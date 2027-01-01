@@ -335,6 +335,8 @@ export class Workbench {
       searchInput: modal.getByRole("textbox", { name: "Search" }),
       /** The part of the list with the settings in a category. */
       section,
+      /** The names of the settings that the list has. */
+      labels: modal.locator(".preferences-label").filter({ visible: true }),
       categories: modal.getByRole("navigation", { name: "Categories" }).getByRole("button"),
       worktreeInput: modal.getByRole("combobox", { name: "Default Worktree Path" }),
       cursorStyleInput: modal.getByRole("combobox", { name: "Cursor Style", exact: true }),
@@ -346,7 +348,12 @@ export class Workbench {
       terminalFontInput: section("Terminal").getByRole("combobox", { name: "Font", exact: true }),
       /** The size and the weight of the font in a category. */
       fontSizeInput: (category: string) => section(category).getByRole("textbox", { name: "Font Size" }),
-      fontWeightInput: (category: string) => section(category).getByRole("combobox", { name: "Font Weight" }),
+      fontWeightInput: (category: string) =>
+        section(category).getByRole("radiogroup", { name: "Font Weight" }),
+      fontSizeSlider: (category: string) => section(category).getByRole("slider", { name: "Font Size" }),
+      /** What shows the settings in a category. */
+      preview: (category: string) => section(category).locator(".preferences-preview"),
+      resetButton: modal.getByRole("button", { name: /^Reset / }),
       whitespaceInput: modal.getByRole("combobox", { name: "Render Whitespace" }),
       wordWrapInput: modal.getByRole("combobox", { name: "Word Wrap", exact: true }),
       wordWrapLimitInput: modal.getByRole("textbox", { name: "Word Wrap Limit" }),

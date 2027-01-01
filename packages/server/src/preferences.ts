@@ -95,6 +95,7 @@ export function openPreferences(db: Database) {
   for (const [key, value] of Object.entries(defaults)) add.run({ key, value: String(value) });
 
   return {
+    defaults,
     get: (): Preferences => {
       const saved = Object.fromEntries(list.all().map(({ key, value }) => [key, value]));
       // The database only has text.
@@ -122,6 +123,7 @@ export function createPreferencesApi(
   return (
     new Elysia({ prefix: "/preferences" })
       .get("/", () => preferences.get())
+      .get("/defaults", () => preferences.defaults)
       // The directory does not have to exist, as Git makes it along with the first worktree.
       .put(
         "/git.defaultWorktreePath",

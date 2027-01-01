@@ -1,0 +1,19 @@
+.preferences-preview {
+  margin: 0;
+  line-height: 1.5;
+  white-space: pre;
+}
+
+.preferences-preview[data-wrapping] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.preferences-preview span {
+  color: light-dark(var(--shiki-light), var(--shiki-dark));
+}
+
+.preferences-preview .preferences-space {
+  color: var(--mantine-color-dimmed);
+  opacity: 0.5;
+}

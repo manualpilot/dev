@@ -1,0 +1,39 @@
+.cursor-shape {
+  flex: none;
+  display: inline-block;
+  width: 1ch;
+  height: 1lh;
+  vertical-align: bottom;
+  border: 0 solid var(--mantine-color-text);
+}
+
+.cursor-shape[data-icon] {
+  width: 0.5rem;
+  height: 1rem;
+}
+
+.cursor-shape[data-shape="block"] {
+  background-color: var(--mantine-color-text);
+}
+
+.cursor-shape[data-shape="bar"] {
+  border-left-width: 2px;
+}
+
+.cursor-shape[data-shape="underline"] {
+  border-bottom-width: 2px;
+}
+
+.cursor-shape[data-shape="outline"] {
+  border-width: 1px;
+}
+
+.cursor-shape[data-blinking] {
+  animation: cursor-shape 1200ms step-end infinite;
+}
+
+@keyframes cursor-shape {
+  50% {
+    opacity: 0;
+  }
+}

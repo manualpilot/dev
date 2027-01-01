@@ -51,35 +51,33 @@ test("a category jumps to its settings, and shows when the list is there", async
 });
 
 test("the search leaves the settings that have all of its words", async ({ workbench }) => {
-  const { modal, categories, searchInput, section, worktreeInput, terminalFontInput, wordWrapInput } =
+  const { categories, searchInput, section, labels, worktreeInput, terminalFontInput, wordWrapInput } =
     await workbench.openPreferences();
-  const list = modal.locator(".preferences-list");
-  const settings = list.locator("label").filter({ visible: true });
   await expect(searchInput).toBeFocused();
   await expect(wordWrapInput).toBeVisible();
-  const count = await settings.count();
+  const count = await labels.count();
   await worktreeInput.fill("/not/saved");
   await categories.filter({ hasText: "Terminal" }).click();
 
   await searchInput.fill("FONT");
   await expect(categories).toHaveText(["Editor", "Interface", "Terminal"]);
   const fontSettings = ["Font", "Font Size", "Font Weight"];
-  await expect(settings).toHaveText([...fontSettings, ...fontSettings, ...fontSettings]);
+  await expect(labels).toHaveText([...fontSettings, ...fontSettings, ...fontSettings]);
   await expect(section("Git")).toBeHidden();
   await searchInput.fill(" font  term");
   await expect(categories).toHaveText(["Terminal"]);
-  await expect(settings).toHaveText(fontSettings);
+  await expect(labels).toHaveText(fontSettings);
   await expect(terminalFontInput).toBeVisible();
   await searchInput.fill("git");
-  await expect(settings).toHaveText(["Default Worktree Path"]);
+  await expect(labels).toHaveText(["Default Worktree Path"]);
   await searchInput.fill("nothing");
   await expect(categories).toHaveCount(0);
-  await expect(settings).toHaveCount(0);
+  await expect(labels).toHaveCount(0);
 
   await searchInput.fill("");
   await expect(categories).toHaveText(["Editor", "Git", "Interface", "Rust", "Terminal"]);
   await expect(categories.first()).toHaveAttribute("aria-current", "true");
-  await expect(settings).toHaveCount(count);
+  await expect(labels).toHaveCount(count);
   await expect(worktreeInput).toHaveValue("/not/saved");
 });
 
@@ -378,7 +376,8 @@ test("the interface has the size and the weight from the preferences", async ({ 
   const { modal, fontSizeInput, fontWeightInput } = await workbench.openPreferences();
   const [sizeInput, weightInput] = [fontSizeInput("Interface"), fontWeightInput("Interface")];
   await expect(sizeInput).toHaveValue("14");
-  await expect(weightInput).toHaveValue("Regular");
+  await expect(weightInput.locator("label")).toHaveText(["Regular", "Medium", "Semi Bold", "Bold"]);
+  await expect(weightInput.getByRole("radio", { name: "Regular" })).toBeChecked();
   await sizeInput.fill("7");
   await sizeInput.press("Enter");
   await expect(sizeInput).toHaveValue("10");
@@ -390,9 +389,7 @@ test("the interface has the size and the weight from the preferences", async ({ 
   await sizeInput.press("End");
   await page.keyboard.type("0");
   await expect(sizeInput).toHaveValue("20");
-  await weightInput.click();
-  await expect(page.getByRole("option")).toHaveText(["Regular", "Medium", "Semi Bold", "Bold"]);
-  await page.getByRole("option", { name: "Medium" }).click();
+  await weightInput.getByText("Medium").click();
   await expect(tab).toHaveCSS("font-weight", "500");
   await page.keyboard.press("Escape");
   await expect(modal).toHaveCount(0);
@@ -420,8 +417,7 @@ test("the editor has the size and the weight from the preferences", async ({ pag
   await sizeInput.press("Enter");
   await expect(lines).toHaveCSS("font-size", "20px");
   const loaded = page.waitForResponse(/JetBrainsMono-SemiBold\b/);
-  await weightInput.click();
-  await page.getByRole("option", { name: "Semi Bold" }).click();
+  await weightInput.getByText("Semi Bold").click();
   expect((await loaded).ok()).toBe(true);
   await expect(lines).toHaveCSS("font-weight", "600");
 
@@ -453,8 +449,7 @@ test("the terminal has the size and the weight from the preferences", async ({ p
   await sizeInput.fill("28");
   await sizeInput.press("Enter");
   const loaded = page.waitForResponse(/JetBrainsMono-Medium\b/);
-  await weightInput.click();
-  await page.getByRole("option", { name: "Medium" }).click();
+  await weightInput.getByText("Medium").click();
   expect((await loaded).ok()).toBe(true);
   await page.keyboard.press("Escape");
   await expect(modal).toHaveCount(0);
@@ -464,7 +459,143 @@ test("the terminal has the size and the weight from the preferences", async ({ p
   await page.reload();
   await workbench.openPreferences();
   await expect(sizeInput).toHaveValue("28");
-  await expect(weightInput).toHaveValue("Medium");
+  await expect(weightInput.getByRole("radio", { name: "Medium" })).toBeChecked();
+});
+
+test("the size of a font also changes with its buttons and its slider", async ({ page, workbench }) => {
+  await workbench.addTab("Main section", 1);
+  const lines = workbench.view("Main section").locator(".view-lines");
+  const { section, fontSizeInput, fontSizeSlider } = await workbench.openPreferences();
+  const [input, slider] = [fontSizeInput("Editor"), fontSizeSlider("Editor")];
+  const increaseButton = section("Editor").getByRole("button", { name: "Increase Font Size" });
+  await increaseButton.click();
+  await increaseButton.click();
+  await expect(input).toHaveValue("16");
+  await expect(slider).toHaveAttribute("aria-valuenow", "16");
+  await expect(lines).toHaveCSS("font-size", "16px");
+  await section("Editor").getByRole("button", { name: "Decrease Font Size" }).click();
+  await expect(lines).toHaveCSS("font-size", "15px");
+
+  await slider.focus();
+  await page.keyboard.press("End");
+  await expect(input).toHaveValue("32");
+  await expect(lines).toHaveCSS("font-size", "32px");
+  await expect(increaseButton).toBeDisabled();
+  // What is typed is not saved yet, but counts.
+  await input.fill("20");
+  await increaseButton.click();
+  await expect(input).toHaveValue("21");
+  await expect(lines).toHaveCSS("font-size", "21px");
+});
+
+test("the previews look as in the preferences", async ({ page, workbench }) => {
+  const preferences = await workbench.openPreferences();
+  const { modal, section, preview, fontSizeInput, whitespaceInput, wordWrapInput } = preferences;
+  const pick = async (input: typeof wordWrapInput, name: string) => {
+    await input.click();
+    await page.getByRole("option", { name, exact: true }).click();
+  };
+  const editor = preview("Editor");
+  await expect(editor).toContainText('fn·main()·{····println!("Hello,·world!");}');
+  await pick(whitespaceInput, "Boundary");
+  await expect(editor).toContainText('fn main() {····println!("Hello, world!");}');
+  await pick(whitespaceInput, "None");
+  await expect(editor).not.toContainText("·");
+  await fontSizeInput("Editor").fill("32");
+  await fontSizeInput("Editor").press("Enter");
+  await expect(editor).toHaveCSS("font-size", "32px");
+  const height = async () => (await editor.boundingBox())?.height ?? 0;
+  const wrapped = await height();
+  // The list stays as wide as it is.
+  for (const name of ["Limit", "Off"]) {
+    await pick(wordWrapInput, name);
+    await expect.poll(height).toBeLessThan(wrapped);
+    const list = modal.locator(".preferences-list");
+    expect(await list.evaluate((list) => list.scrollWidth - list.clientWidth)).toBe(0);
+  }
+
+  const cursor = preview("Terminal").locator(".cursor-shape");
+  await expect(cursor).toHaveCSS("border-left-width", "2px");
+  await expect(cursor).not.toHaveCSS("animation-name", "none");
+  await pick(preferences.cursorStyleInput, "Underline");
+  await preferences.cursorBlinkSwitch.click();
+  await expect(cursor).toHaveCSS("border-bottom-width", "2px");
+  await expect(cursor).toHaveCSS("animation-name", "none");
+  await expect(section("Git").locator(".preferences-preview")).toHaveCount(0);
+});
+
+test("the styles of the cursor show their shape", async ({ page, workbench }) => {
+  const { section, cursorStyleInput, unfocusedCursorStyleInput } = await workbench.openPreferences();
+  const options = page.getByRole("option");
+  const readShapes = () =>
+    options
+      .locator(".cursor-shape")
+      .evaluateAll((shapes) => shapes.map((shape) => shape.getAttribute("data-shape")));
+  // The preview has one too.
+  const selected = section("Terminal").locator(".cursor-shape[data-icon]");
+  await expect(selected.first()).toHaveAttribute("data-shape", "bar");
+  await cursorStyleInput.click();
+  await expect(options).toHaveText(["Block", "Bar", "Underline"]);
+  expect(await readShapes()).toEqual(["block", "bar", "underline"]);
+  await options.filter({ hasText: "Underline" }).click();
+  await expect(selected.first()).toHaveAttribute("data-shape", "underline");
+  await expect(options).toHaveCount(0);
+
+  await unfocusedCursorStyleInput.click();
+  await expect(options).toHaveText(["Block", "Bar", "Underline", "Outline"]);
+  expect(await readShapes()).toEqual(["block", "bar", "underline", "outline"]);
+  await options.filter({ hasText: "Outline" }).click();
+  await expect(selected.last()).toHaveAttribute("data-shape", "outline");
+});
+
+test("a category can go back to its defaults", async ({ page, root, workbench }) => {
+  const { modal, categories, searchInput, resetButton, ...inputs } = await workbench.openPreferences();
+  const { fontSizeInput, fontWeightInput, wordWrapInput, worktreeInput } = inputs;
+  await expect(resetButton).toHaveText("Reset Editor to Default");
+  await expect(resetButton).toBeDisabled();
+  for (const category of ["Terminal", "Editor"]) {
+    await fontSizeInput(category).fill("20");
+    await fontSizeInput(category).press("Enter");
+    await fontWeightInput(category).getByText("Medium").click();
+  }
+  await wordWrapInput.click();
+  await page.getByRole("option", { name: "Off" }).click();
+  await worktreeInput.fill("/srv/trees");
+  await worktreeInput.press("Enter");
+  await categories.filter({ hasText: "Editor" }).click();
+
+  // The results of a search can be in more than one.
+  await searchInput.fill("font");
+  await expect(resetButton).toHaveCount(0);
+  await searchInput.fill("");
+
+  await page.route("**/api/preferences/**", (route) => route.abort());
+  await resetButton.click();
+  await expect(modal.getByRole("alert")).toHaveText("The server could not save this");
+  await categories.filter({ hasText: "Git" }).click();
+  await expect(modal.getByRole("alert")).toHaveCount(0);
+  await categories.filter({ hasText: "Editor" }).click();
+  await page.unroute("**/api/preferences/**");
+  await resetButton.click();
+  await expect(modal.getByRole("alert")).toHaveCount(0);
+  await expect(resetButton).toBeDisabled();
+  await expect(fontSizeInput("Editor")).toHaveValue("14");
+  await expect(fontWeightInput("Editor").getByRole("radio", { name: "Regular" })).toBeChecked();
+  await expect(wordWrapInput).toHaveValue("Editor Width");
+
+  // The others stay as they are.
+  await expect(fontSizeInput("Terminal")).toHaveValue("20");
+  await expect(worktreeInput).toHaveValue("/srv/trees");
+  await categories.filter({ hasText: "Git" }).click();
+  await expect(resetButton).toHaveText("Reset Git to Default");
+  await resetButton.click();
+  await expect(worktreeInput).toHaveValue(join(root, "config/mp-dev/worktrees"));
+
+  await page.reload();
+  await workbench.openPreferences();
+  await expect(fontSizeInput("Editor")).toHaveValue("14");
+  await expect(fontSizeInput("Terminal")).toHaveValue("20");
+  await expect(worktreeInput).toHaveValue(join(root, "config/mp-dev/worktrees"));
 });
 
 test("the modal says so when the server does not save a font", async ({ page, workbench }) => {

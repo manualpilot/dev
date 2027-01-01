@@ -1,42 +1,215 @@
 .preferences-header {
+  min-height: 2.75rem;
   padding: 0 8px 0 16px;
   border-bottom: 1px solid var(--mantine-color-default-border);
 }
 
 /* The size is fixed, so that the modal stays as it is whatever it shows. Each side scrolls on its own. */
 .preferences {
-  display: grid;
-  grid-template: auto minmax(0, 1fr) / 11.25rem minmax(0, 1fr);
-  height: min(33rem, 70dvh);
-}
+  --title-height: 3.75rem;
 
-.preferences-search {
-  grid-column: 1 / -1;
-  padding: 8px;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / 12.5rem minmax(0, 1fr);
+  /* The modal has room above and below it, and the header. */
+  height: min(46rem, calc(90dvh - 2.75rem));
 }
 
 .preferences-categories {
+  grid-row: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px;
   overflow-y: auto;
   border-right: 1px solid var(--mantine-color-default-border);
 }
 
-/* Inside the row, as the list cuts off what sticks out. */
-.preferences-categories > :focus-visible {
-  outline-offset: -2px;
+.preferences-categories > button {
+  flex: none;
+  border-radius: var(--mantine-radius-md);
+}
+
+.preferences-categories > [data-active] {
+  color: var(--mantine-color-text);
+  background-color: light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5));
 }
 
 /* The places of the sections are relative to this. */
 .preferences-list {
   position: relative;
   overflow-y: auto;
+  scrollbar-gutter: stable;
+  /* What gets the focus is not below the title. */
+  scroll-padding-block: calc(var(--title-height) + 16px) 16px;
 }
 
-.preferences-list > section {
-  padding: 16px;
+/* On top of the titles, which pass below it. It takes no room of its own. */
+.preferences-search {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  width: min(17.5rem, 50%);
+  height: var(--title-height);
+  margin: 0 20px calc(-1 * var(--title-height)) auto;
+}
+
+.preferences-search > * {
+  flex: 1;
+}
+
+.preferences-list > section:not(:last-child) {
+  border-bottom: 1px solid var(--mantine-color-default-border);
 }
 
 /* So that the list can also scroll until this one is at the top. */
-.preferences-list:not([data-searching]) > :last-child {
+.preferences-list:not([data-searching]) > section:last-child {
   min-height: 100%;
+}
+
+.preferences-failure {
+  padding: calc(var(--title-height) + 20px) 20px 20px;
+}
+
+.preferences-title {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  height: var(--title-height);
+  padding: 0 20px;
+  background-color: var(--mantine-color-body);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.preferences-content,
+.preferences-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.preferences-content {
+  padding: 20px;
+}
+
+.preferences-card {
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+}
+
+.preferences-card-title {
+  padding: 10px 16px;
+  border-radius: var(--mantine-radius-md) var(--mantine-radius-md) 0 0;
+  background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+}
+
+.preferences-setting {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.preferences-card-preview {
+  padding: 16px;
+  overflow-x: auto;
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.preferences-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  min-height: 3.25rem;
+  padding: 8px 16px;
+}
+
+/* Lighter than the titles of the cards. */
+.preferences-label,
+.preferences-segment-label {
+  font-weight: var(--mantine-font-weight-regular);
+}
+
+.preferences-error {
+  flex-basis: 100%;
+  text-align: right;
+}
+
+/* The row has the room between this and an error. */
+.preferences-input {
+  margin-block: 0;
+}
+
+.preferences-select {
+  width: 13rem;
+}
+
+/* As the other lists have it, but after the name, so that the icons are below each other. */
+.preferences-check {
+  width: 0.8em;
+  height: 0.8em;
+  margin-left: auto;
+  opacity: 0.4;
+}
+
+.preferences-number {
+  width: 6.5rem;
+}
+
+.preferences-number-input {
+  text-align: center;
+}
+
+.preferences-slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 15rem;
+}
+
+.preferences-switch {
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* So that the thumb, which is 14px wide, does not stick out at either end. */
+.preferences-track {
+  padding-inline: 7px;
+}
+
+.preferences-thumb {
+  background-color: currentColor;
+}
+
+/* As high as the other fields. */
+.preferences-segments {
+  align-items: center;
+  height: 2.25rem;
+  padding: 3px;
+  border: 1px solid var(--mantine-color-default-border);
+}
+
+.preferences-segment {
+  border-radius: 3px;
+}
+
+/* The same field is also in the notice for a language server, where it does not have a row. */
+.preferences-row > .preferences-path {
+  flex: 1 1 16rem;
+  max-width: 30rem;
+}
+
+.preferences-footer {
+  /* Like the list, so that both end at the same place. */
+  overflow-y: hidden;
+  scrollbar-gutter: stable;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  padding: 10px 20px;
+  border-top: 1px solid var(--mantine-color-default-border);
 }

@@ -53,6 +53,14 @@ test("the default is only for when there is no value yet", async () => {
   expect((await start("/third").get()).data).toMatchObject({ [KEY]: "/mine" });
 });
 
+test("the defaults stay the same, whatever the values are", async () => {
+  const preferences = start("/srv/config");
+  const { data } = await preferences.get();
+  await preferences[KEY].put({ value: "/mine" });
+  expect((await preferences.defaults.get()).data).toEqual(data);
+  expect(data).toMatchObject({ [KEY]: "/srv/config/mp-dev/worktrees" });
+});
+
 test.each([
   ["/srv/work trees/", "/srv/work trees"],
   ["~/trees", join(homedir(), "trees")],
