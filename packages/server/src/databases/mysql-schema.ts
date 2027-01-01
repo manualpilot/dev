@@ -112,5 +112,6 @@ export function toSchema(results: readonly Rows[], hasDatabase: boolean): Databa
       ...(functions ?? []).map(([name = ""]) => name),
     ].sort(),
     settings: (variables ?? []).map(([name = ""]) => name),
+    ...(isMariaDb && { isMariaDb }),
   };
 }

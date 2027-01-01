@@ -14,7 +14,7 @@ import type { SessionStatus } from "./documents.ts";
 import { FILE_TEXT, FILLED_IN } from "./file-text.ts";
 import { TABS } from "./tabs.ts";
 import { createOpenApp } from "./test-app.ts";
-import { createMysql, hasMysql } from "./test-mysql.ts";
+import { createMysql, hasMysql, MYSQL_SERVERS } from "./test-mysql.ts";
 import { createPostgres, hasPostgres } from "./test-postgres.ts";
 import { createTemporaryDirectory } from "./test-repository.ts";
 
@@ -532,6 +532,35 @@ describePostgres("a Postgres database", () => {
     await untilRunning(false);
   });
 });
+
+for (const [name, server] of MYSQL_SERVERS) {
+  test.skipIf(!server)(
+    `reading the schema shows that a server is ${name}, also after a restart`,
+    async () => {
+      const isMariaDb = name === "MariaDB";
+      const database = await createMysql(server);
+      try {
+        // It can have been the other one before.
+        db.run(
+          "INSERT INTO data_sources (workspace_id, kind, name, options, is_mariadb) VALUES (1, 'mysql', 'app', ?, ?)",
+          [JSON.stringify(database.options), isMariaDb ? 0 : 1],
+        );
+        const { sources } = await open("session-2");
+        const isFound = (found: boolean) => sources()?.[0]?.isMariaDb === (found || undefined);
+        expect(isFound(!isMariaDb)).toBe(true);
+        await readSchema(1);
+        await until(() => isFound(isMariaDb));
+        expect(sources()).toMatchObject([{ revision: 0 }]);
+        await stop();
+        start();
+        const again = await open("session-2");
+        expect(again.sources()?.[0]?.isMariaDb).toBe(isMariaDb || undefined);
+      } finally {
+        await database.drop();
+      }
+    },
+  );
+}
 
 describeMysql("a MySQL database", () => {
   let database: Awaited<ReturnType<typeof createMysql>>;

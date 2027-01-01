@@ -42,6 +42,8 @@ test.each([
   // Those that the editor does not know.
   ["main.h", "c"],
   ["icon.SVG", "xml"],
+  ["Justfile", "just"],
+  [".justfile", "just"],
   [".gitignore", "plaintext"],
   ["LICENSE", "plaintext"],
   ["file.unknown", "plaintext"],

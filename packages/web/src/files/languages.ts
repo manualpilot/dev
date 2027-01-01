@@ -5,7 +5,7 @@ import { getGrammarInfo, getLanguageIdFromPath, grammars } from "modern-monaco/s
 export const PLAIN_TEXT = "plaintext";
 export const MARKDOWN = "markdown";
 
-/** Languages by extension, for those that the editor does not know. */
+/** Languages by extension, or by the whole name of a file, for those that the editor does not know. */
 const MORE_EXTENSIONS = new Map([
   ["cc", "cpp"],
   ["conf", "ini"],
@@ -14,6 +14,7 @@ const MORE_EXTENSIONS = new Map([
   ["hh", "cpp"],
   ["hpp", "cpp"],
   ["htm", "html"],
+  ["justfile", "just"],
   ["patch", "diff"],
   ["pyi", "python"],
   ["svg", "xml"],
@@ -49,7 +50,7 @@ export function searchLanguages(search: string) {
 export function findLanguage(name: string) {
   const extension = /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? "";
   return (
-    getLanguageIdFromPath(name) ?? MORE_EXTENSIONS.get(extension) ?? getGrammarInfo(name)?.name ?? PLAIN_TEXT
+    getLanguageIdFromPath(name) ?? MORE_EXTENSIONS.get(extension) ?? findCodeLanguage(name) ?? PLAIN_TEXT
   );
 }
 

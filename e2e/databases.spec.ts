@@ -949,7 +949,15 @@ for (const [name, server] of MYSQL_SERVERS) {
       await expect(databases.editor()).toBeFocused();
       await expect(workbench.tabs(MAIN)).toHaveText([database.name]);
       await expect(databases.rows()).toHaveText(tree);
-      await databases.expectLogo(database.name, "file_type_mysql");
+      const logo = `file_type_${name.toLowerCase()}`;
+      await databases.expectLogo(database.name, logo);
+      // Nothing reads what is in it while it is closed.
+      await databases.row(database.name).locator(".data-source-chevron").click();
+      await expect(databases.rows()).toHaveText([database.name]);
+      await page.reload();
+      await databases.expectLogo(database.name, logo);
+      await databases.row(database.name).locator(".data-source-chevron").click();
+      await expect(databases.rows()).toHaveText(tree);
       await databases.row(database.name).getByText(database.name).hover();
       await expect(page.getByRole("tooltip")).toHaveText(mysql.describe(database.options));
 

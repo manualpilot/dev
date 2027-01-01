@@ -30,6 +30,7 @@ const LOGOS: Record<DatabaseKind, string> = {
   postgres: "/api/icons/file_type_pgsql",
   mysql: "/api/icons/file_type_mysql",
 };
+const MARIADB_LOGO = "/api/icons/file_type_mariadb";
 
 /** The icon and the name of something in a database, with what else there is to know about it. */
 export function ObjectLabel({ object: { type, name, detail, isKey } }: { object: DatabaseObject }) {
@@ -78,7 +79,7 @@ export function SourceLabel(props: SourceLabelProps) {
       ) : (
         <img
           className="data-source-icon"
-          src={LOGOS[source.kind]}
+          src={source.isMariaDb ? MARIADB_LOGO : LOGOS[source.kind]}
           alt=""
           width={16}
           height={16}

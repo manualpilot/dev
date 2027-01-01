@@ -1,0 +1,40 @@
+# The servers for trying out data sources by hand. The justfile starts them and fills them. Only this computer can connect.
+name: mp-dev-datasets
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD: test
+      POSTGRES_DB: shop
+    ports: ["127.0.0.1:15432:5432"]
+    healthcheck:
+      # Not through the socket, which is there before the database is.
+      test: pg_isready -h 127.0.0.1 -U postgres
+      interval: 1s
+      retries: 60
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: test
+      MYSQL_DATABASE: shop
+    ports: ["127.0.0.1:13306:3306"]
+    # In memory, as it takes much longer to start otherwise.
+    tmpfs: /var/lib/mysql
+    healthcheck:
+      test: mysqladmin ping -h 127.0.0.1 -ptest
+      interval: 1s
+      retries: 60
+
+  mariadb:
+    image: mariadb:11.8
+    environment:
+      MARIADB_ROOT_PASSWORD: test
+      MARIADB_DATABASE: shop
+    ports: ["127.0.0.1:13307:3306"]
+    tmpfs: /var/lib/mysql
+    healthcheck:
+      test: healthcheck.sh --connect --innodb_initialized
+      interval: 1s
+      retries: 60

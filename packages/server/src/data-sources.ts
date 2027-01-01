@@ -21,6 +21,8 @@ export interface DataSource {
   location: string;
   /** Another number each time that a query has changed the schema. */
   revision: number;
+  /** Whether it is MariaDB, if it is for MySQL. This is not known until something has read the schema. */
+  isMariaDb?: true;
 }
 
 interface DataSourceRow {
@@ -29,6 +31,7 @@ interface DataSourceRow {
   kind: DatabaseKind;
   name: string;
   options: string;
+  isMariaDb: number;
 }
 
 /** What it takes to open a data source for one of the sessions. */
@@ -51,7 +54,8 @@ const DRIVERS: Record<DatabaseKind, Driver<any>> = { sqlite, postgres, mysql };
 /** The kinds that are on a server, which a URL is for. */
 type ServerKind = Exclude<DatabaseKind, "sqlite">;
 
-const SELECT = "SELECT id, workspace_id AS workspaceId, kind, name, options FROM data_sources";
+const SELECT = `SELECT id, workspace_id AS workspaceId, kind, name, options, is_mariadb AS isMariaDb
+  FROM data_sources`;
 
 /**
  * Keeps the databases that were added to the workspaces, and asks them for what is in them. For a session with a sandbox,
@@ -89,6 +93,9 @@ export function openDataSources(db: Database, sandboxes: ReturnType<typeof openS
   const setOptions = db.query<null, [{ id: number; name: string; options: string }]>(
     "UPDATE OR IGNORE data_sources SET name = $name, options = $options WHERE id = $id",
   );
+  const setMariaDb = db.query<null, [{ id: number; isMariaDb: number }]>(
+    "UPDATE data_sources SET is_mariadb = $isMariaDb WHERE id = $id AND is_mariadb <> $isMariaDb",
+  );
   const remove = db.query<null, [{ id: number }]>("DELETE FROM data_sources WHERE id = $id");
 
   const watchers = new Set<Watcher>();
@@ -96,12 +103,13 @@ export function openDataSources(db: Database, sandboxes: ReturnType<typeof openS
   const revisions = new Map<number, number>();
   const stopping = new AbortController();
 
-  const toDataSource = ({ id, kind, name, options }: DataSourceRow): DataSource => ({
+  const toDataSource = ({ id, kind, name, options, isMariaDb }: DataSourceRow): DataSource => ({
     id,
     kind,
     name,
     location: DRIVERS[kind].describe(JSON.parse(options)),
     revision: revisions.get(id) ?? 0,
+    ...(isMariaDb === 1 && { isMariaDb: true }),
   });
   const getPlace = (sessionId: number, worktree: string) => ({
     worktree,
@@ -215,12 +223,15 @@ export function openDataSources(db: Database, sandboxes: ReturnType<typeof openS
     readSchema: async (id: number, sessionId: number, signal: AbortSignal) => {
       const found = findConnection.get({ id, sessionId });
       if (!found) return;
-      const { kind, options, worktree } = found;
-      return DRIVERS[kind].readSchema(
+      const { workspaceId, kind, options, worktree } = found;
+      const schema = await DRIVERS[kind].readSchema(
         JSON.parse(options),
         getPlace(sessionId, worktree),
         AbortSignal.any([signal, stopping.signal]),
       );
+      const { changes } = setMariaDb.run({ id, isMariaDb: schema.isMariaDb ? 1 : 0 });
+      if (changes > 0) tellSessions(workspaceId);
+      return schema;
     },
     /** Does the same for a query. */
     query: async (id: number, sessionId: number, text: string, signal: AbortSignal) => {

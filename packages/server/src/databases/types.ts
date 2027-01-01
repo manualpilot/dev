@@ -24,6 +24,8 @@ export interface DatabaseSchema {
   functions: readonly string[];
   /** The names of the settings that it can change. In SQLite, these are the pragmas. */
   settings: readonly string[];
+  /** Whether the server is MariaDB, if this is for MySQL. */
+  isMariaDb?: true;
 }
 
 /** A value in a row. Numbers that JSON cannot have as they are come as text, and binary data as hexadecimal digits. */

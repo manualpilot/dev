@@ -106,7 +106,8 @@ describe.each(MYSQL_SERVERS.map(([name, url]) => ({ name, url })))("a $name data
 
   test("the schema has what is in the database", async () => {
     await prepareSchema();
-    const { objects, functions, settings } = await readSchema();
+    const { objects, functions, settings, isMariaDb: isFoundMariaDb = false } = await readSchema();
+    expect(isFoundMariaDb).toBe(isMariaDb);
     expect(toNames(objects)).toEqual(TREE);
     expect(functions).toEqual(expect.arrayContaining(["add_one", "count", "date_format", "json_extract"]));
     expect(functions).not.toContain("nothing");
