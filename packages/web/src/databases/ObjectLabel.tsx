@@ -1,11 +1,10 @@
 import { Loader, Text, Tooltip } from "@mantine/core";
 import type { DataSource } from "@manualpilot/mp-dev-server/data-sources";
-import type { DatabaseObject } from "@manualpilot/mp-dev-server/databases";
+import type { DatabaseKind, DatabaseObject } from "@manualpilot/mp-dev-server/databases";
 import {
   type Icon,
   IconBolt,
   IconColumns3,
-  IconDatabase,
   IconDatabaseOff,
   IconEye,
   IconKey,
@@ -23,6 +22,12 @@ const ICONS: Record<Exclude<DatabaseObject["type"], "group">, Icon> = {
   index: IconListSearch,
   trigger: IconBolt,
   column: IconColumns3,
+};
+
+/** The logos are among the icons for files. */
+const LOGOS: Record<DatabaseKind, string> = {
+  sqlite: "/api/icons/file_type_sqlite",
+  postgres: "/api/icons/file_type_pgsql",
 };
 
 /** The icon and the name of something in a database, with what else there is to know about it. */
@@ -55,19 +60,29 @@ interface SourceLabelProps {
   onStopRenaming: () => void;
 }
 
-/** The icon and the name of a data source. Where the database is shows while the pointer is on the name. */
+/**
+ * The name of a data source, with the logo of its kind of database. Where the database is shows while the pointer is on
+ * the name.
+ */
 export function SourceLabel(props: SourceLabelProps) {
   const { source, isLoading, problem, renaming, onRename, onStopRenaming } = props;
   return (
     <>
       {isLoading ? (
-        <Loader className="data-source-loading" size={14} />
+        <Loader className="data-source-loading" size={16} />
       ) : problem !== undefined ? (
         <Tooltip label={problem} position="top-start">
-          <IconDatabaseOff className="data-source-icon" size={14} role="img" aria-label={problem} />
+          <IconDatabaseOff className="data-source-icon" size={16} role="img" aria-label={problem} />
         </Tooltip>
       ) : (
-        <IconDatabase className="data-source-icon" size={14} aria-hidden />
+        <img
+          className="data-source-icon"
+          src={LOGOS[source.kind]}
+          alt=""
+          width={16}
+          height={16}
+          draggable={false}
+        />
       )}
       {renaming ? (
         // What happens in the field is not for the tree, which has keys of its own and opens what is clicked.

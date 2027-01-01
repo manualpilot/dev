@@ -46,6 +46,15 @@ class Databases {
     return this.rows().filter({ has: this.page.getByText(name, { exact: true }) });
   }
 
+  /** Expects a data source to have this logo, and that to be there. */
+  async expectLogo(source: string, name: string) {
+    const logo = this.row(source).locator("img");
+    await expect(logo).toHaveAttribute("src", `/api/icons/${name}`);
+    await expect
+      .poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth))
+      .toBeGreaterThan(0);
+  }
+
   /** The text of the query that shows. */
   text(area: "Main section" | "Bottom panel" = MAIN) {
     return this.workbench.view(area).locator(".view-line");
@@ -207,6 +216,7 @@ test("a data source is added by the path of its file, which is suggested", async
   await expect(modal).toHaveCount(0);
   await expect(databases.editor()).toBeFocused();
   await expect(databases.rows()).toHaveText(TABLES);
+  await databases.expectLogo("app.db", "file_type_sqlite");
 
   change(join(root, "other.db"), "CREATE TABLE elsewhere (a)");
   const { pathInput: other } = await databases.add();
@@ -805,6 +815,7 @@ test.describe("a Postgres database", () => {
     await expect(modal).toHaveCount(0);
     await expect(workbench.tabs(MAIN)).toHaveText([database.name]);
     await expect(databases.rows()).toHaveText(tree);
+    await databases.expectLogo(database.name, "file_type_pgsql");
 
     await databases.row("users").click();
     const columns = ["idinteger", "fullNamevarchar(80)", "joinedtimestamptz"];
