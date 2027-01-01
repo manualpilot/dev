@@ -55,6 +55,12 @@ export function followLink(link: string, directory: string) {
   return names.includes(".git") ? undefined : names.join("/");
 }
 
+/** The name of the part that a link leads to, in its own file or in another one. "" is for the start of that. */
+export function toAnchor(link: string) {
+  const index = link.indexOf("#");
+  return index === -1 ? undefined : decode(link.slice(index + 1));
+}
+
 /** A link can also have a % that is only that. */
 function decode(link: string) {
   try {

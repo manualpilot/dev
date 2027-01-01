@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test, Workbench } from "./fixtures.ts";
 
 const MAIN = "Main section";
@@ -12,6 +12,15 @@ function openFile(page: Page, name: string) {
 function preview(workbench: Workbench, title: string) {
   return workbench.view(MAIN).getByRole("document", { name: title, exact: true });
 }
+
+/** How far something is below the top of a preview, in pixels. */
+async function distanceFromTop(shown: Locator, target: Locator) {
+  const [view, box] = [await shown.boundingBox(), await target.boundingBox()];
+  return Math.round((box?.y ?? 0) - (view?.y ?? 0));
+}
+
+/** Text that is higher than the view. */
+const FILLER = Array.from({ length: 60 }, (_, index) => `Line ${index + 1}\n`).join("\n");
 
 test("a Markdown file switches between its text and a preview", async ({
   context,
@@ -213,4 +222,109 @@ test("a preview opens linked files in tabs, and has the images and the colors of
   await shown.getByRole("link", { name: "other" }).click({ button: "middle" });
   await expect(workbench.tabs(MAIN)).toHaveText(["notes.md", "app.ts", "other.md"]);
   expect(page.context().pages()).toHaveLength(1);
+});
+
+test("a link to a part of the same text scrolls to it", async ({ page, repository, workbench }) => {
+  const links = [
+    "[second](#usage-1)",
+    "[own](notes.md#Whats-New)",
+    "[id](#links)",
+    "[name](#by%20name)",
+    "[folded](#folded)",
+    "[missing](#missing)",
+  ];
+  const text = [
+    links.join(" "),
+    ...[
+      "## Usage",
+      "## Usage",
+      "## What's `New`?",
+      '<p id="links">by id</p>',
+      '<a name="by name"></a>by name',
+    ],
+    "<details><summary>More</summary>\n\n## Folded\n\n</details>",
+    "[start](#top)",
+  ];
+  writeFileSync(join(repository, "notes.md"), text.join(`\n\n${FILLER}\n\n`));
+  await workbench.open();
+  await openFile(page, "notes.md");
+  await workbench.textBar(MAIN).previewButton.click();
+  const shown = preview(workbench, "notes.md");
+  const readTop = () => shown.evaluate(({ scrollTop }) => scrollTop);
+  const follow = (name: string) => shown.getByRole("link", { name, exact: true }).click();
+
+  const usage = shown.getByRole("heading", { name: "Usage" }).last();
+  await follow("second");
+  await expect.poll(() => distanceFromTop(shown, usage)).toBe(16);
+  const top = await readTop();
+  await page.reload();
+  await expect.poll(readTop).toBe(top);
+  await follow("start");
+  await expect.poll(readTop).toBe(0);
+  // It is the same link as before.
+  await follow("second");
+  await expect.poll(readTop).toBe(top);
+
+  for (const [link, target] of [
+    ["own", shown.getByRole("heading", { name: "What's New?" })],
+    ["id", shown.getByText("by id")],
+    ["name", shown.getByText("by name")],
+    ["folded", shown.getByRole("heading", { name: "Folded" })],
+  ] as const) {
+    await follow(link);
+    await expect.poll(() => distanceFromTop(shown, target)).toBeLessThan(40);
+    await expect(target).toBeInViewport();
+  }
+  await follow("start");
+  await expect.poll(readTop).toBe(0);
+  await follow("missing");
+  expect(await readTop()).toBe(0);
+  await expect(workbench.tabs(MAIN)).toHaveText(["notes.md"]);
+  await expect(shown.locator("[id], [name]")).toHaveCount(0);
+});
+
+test("a link to a part of another file shows that in its tab, as a preview too", async ({
+  page,
+  repository,
+  workbench,
+}) => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="2000"/>';
+  const code = Array.from({ length: 200 }, (_, index) => `const line${index + 1} = 1;`);
+  writeFileSync(join(repository, "tall.svg"), svg);
+  writeFileSync(join(repository, "app.ts"), code.join("\n"));
+  writeFileSync(
+    join(repository, "notes.md"),
+    "[part](other.md#part) [all](other.md) [lines](app.ts#L150-L151)",
+  );
+  // The part is further down once the image is there.
+  writeFileSync(join(repository, "other.md"), `![tall](tall.svg)\n\n${FILLER}\n## Part\n\n${FILLER}`);
+  await workbench.open();
+  await openFile(page, "notes.md");
+  const { previewButton } = workbench.textBar(MAIN);
+  await previewButton.click();
+  const [notes, other] = [preview(workbench, "notes.md"), preview(workbench, "other.md")];
+  const part = other.getByRole("heading", { name: "Part" });
+
+  await notes.getByRole("link", { name: "part" }).click();
+  await expect(workbench.tabs(MAIN)).toHaveText(["notes.md", "other.md"]);
+  await expect(previewButton).toHaveAttribute("aria-pressed", "true");
+  await expect(other).toBeFocused();
+  await expect.poll(() => other.evaluate(({ scrollTop }) => scrollTop)).toBeGreaterThan(2000);
+  await expect.poll(() => distanceFromTop(other, part)).toBe(16);
+
+  // The tab is there already, and shows the text.
+  await previewButton.click();
+  await expect(workbench.viewInput(MAIN, "other.md")).toBeAttached();
+  await workbench.tabs(MAIN).first().click();
+  await notes.getByRole("link", { name: "all" }).click();
+  await expect(other).toBeFocused();
+  await expect(workbench.tabs(MAIN)).toHaveText(["notes.md", "other.md"]);
+
+  await workbench.tabs(MAIN).first().click();
+  await notes.getByRole("link", { name: "lines" }).click();
+  await expect(workbench.viewInput(MAIN, "app.ts")).toBeFocused();
+  await expect(workbench.view(MAIN).locator(".view-lines")).toContainText("line150");
+  await page.keyboard.press("Delete");
+  await expect(workbench.view(MAIN).locator(".view-lines")).not.toContainText(/line15[01]/);
+  await expect(workbench.view(MAIN).locator(".view-lines")).toContainText("line152");
 });

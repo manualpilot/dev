@@ -16,6 +16,8 @@ export interface ViewState {
   isPreview?: boolean;
   /** How far the preview or the image is scrolled, in pixels. */
   scroll?: { left: number; top: number };
+  /** The part of the preview that a link led to, until the user scrolls from there. */
+  anchor?: string;
   /** Only an image has one, once it has shown. */
   zoom?: Zoom;
 }
@@ -43,6 +45,11 @@ export function getViewState(name: TextDocumentName): ViewState {
 /** Reads one part, again when that changes. */
 export function useViewState<Part extends keyof ViewState>(name: TextDocumentName, part: Part) {
   return useSyncExternalStore(states.subscribe, () => getViewState(name)[part]);
+}
+
+/** Calls back after every change, also of others. Returns a function that stops it. */
+export function watchViewStates(onChange: () => void) {
+  return states.subscribe(onChange);
 }
 
 /** Changes some parts, and leaves the others as they are. */

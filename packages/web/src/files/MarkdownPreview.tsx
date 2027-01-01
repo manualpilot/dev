@@ -5,11 +5,15 @@ import { flushSync } from "react-dom";
 import { focusView } from "../layout/focus.ts";
 import { useTabAreas } from "../layout/useTabAreas.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
+import { toLines } from "./anchors.ts";
 import { passFocus } from "./focus.ts";
+import { isImage } from "./images.ts";
 import { renderMarkdown } from "./markdown.ts";
-import { readImage, type TextDocumentName } from "./open-files.ts";
+import { loadMonaco } from "./monaco.ts";
+import { findFile, readImage, type TextDocumentName } from "./open-files.ts";
 import { toParent } from "./paths.ts";
-import { rememberScroll } from "./scroll.ts";
+import { setPreview } from "./previews.ts";
+import { goToAnchor, rememberScroll } from "./scroll.ts";
 import "./MarkdownPreview.css";
 
 interface MarkdownPreviewProps {
@@ -21,10 +25,18 @@ interface MarkdownPreviewProps {
 /** Shows what a Markdown text looks like, also while it changes in another window. */
 export function MarkdownPreview({ name, model, title }: MarkdownPreviewProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const anchorsRef = useRef<ReadonlyMap<string, Element>>(new Map());
   const { name: session } = useCurrentSession();
   const tabs = useTabAreas();
 
-  const openFile = useEffectEvent((path: string) => {
+  const openLink = useEffectEvent((path: string | undefined, anchor: string | undefined) => {
+    const target = path === undefined ? name : (`${session}/${path}` as const);
+    if (path === undefined || target === name) return goToAnchor(name, anchor ?? "");
+    // One that has no preview shows its text.
+    setPreview(target, true);
+    if (anchor !== undefined) goToAnchor(target, anchor);
+    const lines = toLines(anchor ?? "");
+    if (lines && !isImage(path)) selectLines(target, lines);
     flushSync(() => tabs.openFile(path));
     // The link that had it is gone.
     focusView("main");
@@ -41,7 +53,9 @@ export function MarkdownPreview({ name, model, title }: MarkdownPreviewProps) {
       return image;
     };
     const render = () => {
-      const content = renderMarkdown(model.getValue(), { directory, onOpen: openFile, readImage: findImage });
+      const options = { directory, onOpen: openLink, readImage: findImage };
+      const { content, anchors } = renderMarkdown(model.getValue(), options);
+      anchorsRef.current = anchors;
       ref.current?.replaceChildren(content);
     };
     render();
@@ -51,7 +65,13 @@ export function MarkdownPreview({ name, model, title }: MarkdownPreviewProps) {
 
   // After there is something to scroll.
   useEffect(() => {
-    if (ref.current) return rememberScroll(ref.current, name);
+    const element = ref.current;
+    if (!element) return;
+    return rememberScroll(element, name, (anchor) => {
+      const found = anchorsRef.current.get(anchor) ?? anchorsRef.current.get(anchor.toLowerCase());
+      // As in any page, these lead to the start without an anchor of that name.
+      return found ?? (anchor === "" || anchor === "top" ? element : undefined);
+    });
   }, [name]);
 
   useEffect(() => {
@@ -62,5 +82,20 @@ export function MarkdownPreview({ name, model, title }: MarkdownPreviewProps) {
 
   return (
     <Typography ref={ref} className="markdown-preview" role="document" aria-label={title} tabIndex={0} />
+  );
+}
+
+/** Selects whole lines in the editor with a file, once that shows. */
+function selectLines(name: TextDocumentName, { start, end }: { start: number; end: number }) {
+  const range = {
+    startLineNumber: start,
+    startColumn: 1,
+    endLineNumber: end,
+    endColumn: Number.MAX_SAFE_INTEGER,
+  };
+  loadMonaco().then(
+    (monaco) => findFile(monaco, name).select(range),
+    // This shows in place of the text.
+    () => {},
   );
 }

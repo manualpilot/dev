@@ -5,6 +5,7 @@ import {
   isInPlace,
   movePath,
   putInto,
+  toAnchor,
   toDirectory,
   toName,
   toParent,
@@ -76,4 +77,14 @@ test.each([
   ["mailto:a@example.com", undefined],
 ])("the link %j in docs/ leads to %j", (link, path) => {
   expect(followLink(link, "docs/")).toBe(path);
+});
+
+test.each([
+  ["#part", "part"],
+  ["../b.md?raw=true#%C3%BCber-a", "über-a"],
+  ["#100%", "100%"],
+  ["b.md#", ""],
+  ["b.md", undefined],
+])("the link %j leads to the part %j", (link, anchor) => {
+  expect(toAnchor(link)).toBe(anchor);
 });
