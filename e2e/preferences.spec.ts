@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "./fixtures.ts";
 
@@ -34,7 +35,10 @@ test("a category jumps to its settings, and shows when the list is there", async
   ]);
   /** How far down in the list the settings start. */
   const top = async (name: string) =>
-    Math.round(((await section(name).boundingBox())?.y ?? 0) - ((await list.boundingBox())?.y ?? 0));
+    // Without the sign, as there also is a -0.
+    Math.abs(
+      Math.round(((await section(name).boundingBox())?.y ?? 0) - ((await list.boundingBox())?.y ?? 0)),
+    );
   for (const name of ["Terminal", "Git", "Interface", "Editor"]) {
     await categories.filter({ hasText: name }).click();
     await expect.poll(() => top(name)).toBe(0);
@@ -59,11 +63,12 @@ test("the search leaves the settings that have all of its words", async ({ workb
 
   await searchInput.fill("FONT");
   await expect(categories).toHaveText(["Editor", "Interface", "Terminal"]);
-  await expect(settings).toHaveText(["Font", "Font", "Font"]);
+  const fontSettings = ["Font", "Font Size", "Font Weight"];
+  await expect(settings).toHaveText([...fontSettings, ...fontSettings, ...fontSettings]);
   await expect(section("Git")).toBeHidden();
   await searchInput.fill(" font  term");
   await expect(categories).toHaveText(["Terminal"]);
-  await expect(settings).toHaveText(["Font"]);
+  await expect(settings).toHaveText(fontSettings);
   await expect(terminalFontInput).toBeVisible();
   await searchInput.fill("git");
   await expect(settings).toHaveText(["Default Worktree Path"]);
@@ -359,6 +364,107 @@ test("the fonts are those of the preferences, and come from the server", async (
   await expect(terminalFontInput).toHaveValue("Fira Code");
   const { origin } = new URL(page.url());
   expect(requests.filter((url) => /^http/.test(url) && new URL(url).origin !== origin)).toEqual([]);
+});
+
+test("the interface has the size and the weight from the preferences", async ({ page, workbench }) => {
+  const tab = workbench.tabs("Main section").first();
+  const bar = workbench.bar("top");
+  const height = async () => (await bar.boundingBox())?.height;
+  await workbench.addTab("Main section", 1);
+  await expect(tab).toHaveCSS("font-size", "14px");
+  await expect(tab).toHaveCSS("font-weight", "400");
+  expect(await height()).toBe(36);
+
+  const { modal, fontSizeInput, fontWeightInput } = await workbench.openPreferences();
+  const [sizeInput, weightInput] = [fontSizeInput("Interface"), fontWeightInput("Interface")];
+  await expect(sizeInput).toHaveValue("14");
+  await expect(weightInput).toHaveValue("Regular");
+  await sizeInput.fill("7");
+  await sizeInput.press("Enter");
+  await expect(sizeInput).toHaveValue("10");
+  await expect(tab).toHaveCSS("font-size", "10px");
+  await sizeInput.fill("20");
+  await sizeInput.blur();
+  await expect(tab).toHaveCSS("font-size", "20px");
+  // It is too large, and not there at all.
+  await sizeInput.press("End");
+  await page.keyboard.type("0");
+  await expect(sizeInput).toHaveValue("20");
+  await weightInput.click();
+  await expect(page.getByRole("option")).toHaveText(["Regular", "Medium", "Semi Bold", "Bold"]);
+  await page.getByRole("option", { name: "Medium" }).click();
+  await expect(tab).toHaveCSS("font-weight", "500");
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+  // What is around the text grows along with it.
+  expect(await height()).toBeCloseTo((36 * 20) / 14, 0);
+
+  await page.reload();
+  await expect(tab).toHaveCSS("font-size", "20px");
+  await expect(tab).toHaveCSS("font-weight", "500");
+  // The editor has its own.
+  const lines = workbench.view("Main section").locator(".view-lines");
+  await expect(lines).toHaveCSS("font-size", "14px");
+  await expect(lines).toHaveCSS("font-weight", "400");
+});
+
+test("the editor has the size and the weight from the preferences", async ({ page, workbench }) => {
+  await workbench.addTab("Main section", 1);
+  const lines = workbench.view("Main section").locator(".view-lines");
+  await expect(lines).toHaveCSS("font-size", "14px");
+  await expect(lines).toHaveCSS("font-weight", "400");
+
+  const { fontSizeInput, fontWeightInput } = await workbench.openPreferences();
+  const [sizeInput, weightInput] = [fontSizeInput("Editor"), fontWeightInput("Editor")];
+  await sizeInput.fill("20");
+  await sizeInput.press("Enter");
+  await expect(lines).toHaveCSS("font-size", "20px");
+  const loaded = page.waitForResponse(/JetBrainsMono-SemiBold\b/);
+  await weightInput.click();
+  await page.getByRole("option", { name: "Semi Bold" }).click();
+  expect((await loaded).ok()).toBe(true);
+  await expect(lines).toHaveCSS("font-weight", "600");
+
+  await page.reload();
+  await expect(lines).toHaveCSS("font-size", "20px");
+  await expect(lines).toHaveCSS("font-weight", "600");
+  await expect(page.locator("body")).toHaveCSS("font-weight", "400");
+});
+
+test("the terminal has the size and the weight from the preferences", async ({ page, root, workbench }) => {
+  await workbench.addTab("Bottom panel", 1);
+  const terminal = workbench.viewInput("Bottom panel", "Terminal 1");
+  const canvas = workbench.view("Bottom panel").locator("canvas").filter({ visible: true });
+  await expect(canvas).toBeVisible();
+  let count = 0;
+  /** How many characters fit in a line, as the shell knows it. */
+  const readColumns = async () => {
+    const file = join(root, `columns-${count++}`);
+    await terminal.focus();
+    await page.keyboard.type(`tput cols > ${file}`);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => existsSync(file) && readFileSync(file, "utf8")).toMatch(/^\d+\n$/);
+    return Number(readFileSync(file, "utf8"));
+  };
+  const before = await readColumns();
+
+  const { modal, fontSizeInput, fontWeightInput } = await workbench.openPreferences();
+  const [sizeInput, weightInput] = [fontSizeInput("Terminal"), fontWeightInput("Terminal")];
+  await sizeInput.fill("28");
+  await sizeInput.press("Enter");
+  const loaded = page.waitForResponse(/JetBrainsMono-Medium\b/);
+  await weightInput.click();
+  await page.getByRole("option", { name: "Medium" }).click();
+  expect((await loaded).ok()).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+  await expect(canvas).toBeVisible();
+  await expect.poll(readColumns).toBeLessThan(before * 0.6);
+
+  await page.reload();
+  await workbench.openPreferences();
+  await expect(sizeInput).toHaveValue("28");
+  await expect(weightInput).toHaveValue("Medium");
 });
 
 test("the modal says so when the server does not save a font", async ({ page, workbench }) => {

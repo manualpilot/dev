@@ -24,10 +24,10 @@
 }
 
 .session-button {
-  min-width: 26px;
-  max-width: 160px;
+  min-width: 1.625rem;
+  max-width: 10rem;
   /* The same as the menus. */
-  font-weight: 400;
+  font-weight: var(--mantine-font-weight-regular);
   /* Inside the button, as the list clips what is around it. */
   outline-offset: -2px;
 }
@@ -45,16 +45,16 @@
 /* As large as the button that it takes the place of. */
 .session-name-input {
   field-sizing: content;
-  height: 26px;
-  min-height: 26px;
-  min-width: 48px;
-  max-width: 160px;
+  height: 1.625rem;
+  min-height: 1.625rem;
+  min-width: 3rem;
+  max-width: 10rem;
   padding: 0 8px;
 }
 
 .session-indicator {
   padding-inline: 3px;
-  font-size: 10px;
+  font-size: 0.625rem;
   /* A click on it is for the button. */
   pointer-events: none;
   user-select: none;

@@ -6,6 +6,10 @@
     "files": [
       "CascadiaCode-Regular.ttf",
       "CascadiaCode-Italic.ttf",
+      "CascadiaCode-Medium.ttf",
+      "CascadiaCode-MediumItalic.ttf",
+      "CascadiaCode-SemiBold.ttf",
+      "CascadiaCode-SemiBoldItalic.ttf",
       "CascadiaCode-Bold.ttf",
       "CascadiaCode-BoldItalic.ttf"
     ]
@@ -25,7 +29,7 @@
     "name": "Fira Code",
     "version": "27",
     "license": "OFL-1.1",
-    "files": ["FiraCode-Regular.ttf", "FiraCode-Bold.ttf"]
+    "files": ["FiraCode-Regular.ttf", "FiraCode-Medium.ttf", "FiraCode-SemiBold.ttf", "FiraCode-Bold.ttf"]
   },
   "fira-sans": {
     "name": "Fira Sans",
@@ -40,6 +44,10 @@
     "files": [
       "IBMPlexMono-Regular.ttf",
       "IBMPlexMono-Italic.ttf",
+      "IBMPlexMono-Medium.ttf",
+      "IBMPlexMono-MediumItalic.ttf",
+      "IBMPlexMono-SemiBold.ttf",
+      "IBMPlexMono-SemiBoldItalic.ttf",
       "IBMPlexMono-Bold.ttf",
       "IBMPlexMono-BoldItalic.ttf"
     ]
@@ -62,6 +70,10 @@
     "files": [
       "JetBrainsMono-Regular.ttf",
       "JetBrainsMono-Italic.ttf",
+      "JetBrainsMono-Medium.ttf",
+      "JetBrainsMono-MediumItalic.ttf",
+      "JetBrainsMono-SemiBold.ttf",
+      "JetBrainsMono-SemiBoldItalic.ttf",
       "JetBrainsMono-Bold.ttf",
       "JetBrainsMono-BoldItalic.ttf"
     ]
@@ -82,7 +94,12 @@
     "name": "Noto Sans Mono",
     "version": "37",
     "license": "OFL-1.1",
-    "files": ["NotoSansMono-Regular.ttf", "NotoSansMono-Bold.ttf"]
+    "files": [
+      "NotoSansMono-Regular.ttf",
+      "NotoSansMono-Medium.ttf",
+      "NotoSansMono-SemiBold.ttf",
+      "NotoSansMono-Bold.ttf"
+    ]
   },
   "noto-sans-symbols": {
     "name": "Noto Sans Symbols",
@@ -109,6 +126,10 @@
     "files": [
       "RobotoMono-Regular.ttf",
       "RobotoMono-Italic.ttf",
+      "RobotoMono-Medium.ttf",
+      "RobotoMono-MediumItalic.ttf",
+      "RobotoMono-SemiBold.ttf",
+      "RobotoMono-SemiBoldItalic.ttf",
       "RobotoMono-Bold.ttf",
       "RobotoMono-BoldItalic.ttf"
     ]

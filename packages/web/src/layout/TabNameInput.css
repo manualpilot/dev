@@ -1,9 +1,9 @@
 .tab-name-input {
   field-sizing: content;
-  height: 24px;
-  min-height: 24px;
-  min-width: 24px;
-  max-width: 240px;
+  height: 1.5rem;
+  min-height: 1.5rem;
+  min-width: 1.5rem;
+  max-width: 15rem;
   padding: 0 3px;
   font-size: var(--mantine-font-size-sm);
 }

@@ -7,6 +7,7 @@ import { TextView } from "../files/FileView.tsx";
 import { PLAIN_TEXT } from "../files/languages.ts";
 import type { Monaco } from "../files/monaco.ts";
 import { splitterProps } from "../layout/splitter.ts";
+import { usePreferences } from "../preferences/PreferencesProvider.tsx";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { useDelay } from "../useDelay.ts";
 import { setUpDialects } from "./language.ts";
@@ -16,7 +17,7 @@ import { toDataSourceId } from "./query-views.ts";
 import { markRecent } from "./recent-queries.ts";
 import { describeQuery } from "./results.ts";
 import { useSchemas } from "./schemas.ts";
-import { LINE_HEIGHT, MIN_HEIGHT, PADDING, useQueryHeight } from "./useQueryHeight.ts";
+import { findLineHeight, PADDING, useQueryHeight } from "./useQueryHeight.ts";
 import "./QueryView.css";
 
 const EDITOR_OPTIONS: editor.IEditorOptions = {
@@ -26,7 +27,6 @@ const EDITOR_OPTIONS: editor.IEditorOptions = {
   hideCursorInOverviewRuler: true,
   overviewRulerBorder: false,
   overviewRulerLanes: 0,
-  lineHeight: LINE_HEIGHT,
   padding: { top: PADDING, bottom: PADDING },
   scrollBeyondLastLine: false,
   // It goes in the space below the text, which would not fit in one line otherwise.
@@ -48,7 +48,9 @@ export function QueryView({ id, title }: { id: QueryId; title: string }) {
   const name = `${session}:${id}` as const;
   const { result, running } = useQuery(name);
   const canStop = useDelay(running, STOP_DELAY);
-  const { height, setHeight, reset } = useQueryHeight(doc, id);
+  const lineHeight = findLineHeight(usePreferences().fonts.editor.size);
+  const { height, minHeight, setHeight, reset } = useQueryHeight(doc, id, lineHeight);
+  const options = useMemo(() => ({ ...EDITOR_OPTIONS, lineHeight }), [lineHeight]);
   const editorRef = useRef<editor.IStandaloneCodeEditor>(null);
 
   useSchemas(
@@ -88,12 +90,12 @@ export function QueryView({ id, title }: { id: QueryId; title: string }) {
       // Most of the results do not take the focus.
       onPointerDownCapture={handleFocus}
     >
-      <Splitter.Pane defaultSize={`${height}px`} min={`${MIN_HEIGHT}px`}>
+      <Splitter.Pane defaultSize={`${height}px`} min={`${minHeight}px`}>
         <TextView
           name={name}
           title={title}
           language={source?.kind ?? PLAIN_TEXT}
-          options={EDITOR_OPTIONS}
+          options={options}
           onCreate={setUpEditor}
         />
       </Splitter.Pane>

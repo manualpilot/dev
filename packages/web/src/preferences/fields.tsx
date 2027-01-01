@@ -59,17 +59,23 @@ export function SwitchField({ preference, label, preferences, onSaved }: SwitchF
   );
 }
 
-/** The column to wrap lines at. It is saved with Enter, or once the focus is somewhere else. */
-export function WordWrapColumnField({ label, preferences, onSaved }: FieldProps) {
-  const saved = preferences["editor.wordWrapColumn"];
+interface NumberFieldProps extends FieldProps {
+  preference: KeyOf<number>;
+  min: number;
+  max: number;
+}
+
+/** For a preference that is a whole number. It is saved with Enter, or once the focus is somewhere else. */
+export function NumberField({ preference, min, max, label, preferences, onSaved }: NumberFieldProps) {
+  const saved = preferences[preference];
   // While it is empty, this is "".
   const [value, setValue] = useState<number | string>(saved);
-  const { save, error } = useSave("editor.wordWrapColumn", onSaved);
+  const { save, error } = useSave(preference, onSaved);
 
   const commit = () => {
-    const column = Number(value) || saved;
-    setValue(column);
-    if (column !== saved) save(column);
+    const number = value === "" ? saved : Math.max(Number(value), min);
+    setValue(number);
+    if (number !== saved) save(number);
   };
 
   return (
@@ -79,10 +85,11 @@ export function WordWrapColumnField({ label, preferences, onSaved }: FieldProps)
       hideControls
       allowDecimal={false}
       allowNegative={false}
-      min={1}
-      max={1000}
-      // Nothing else can be typed, so that there is nothing to correct afterwards.
-      clampBehavior="strict"
+      min={min}
+      max={max}
+      // One that is too small can be the start of another, and is only corrected afterwards.
+      clampBehavior="none"
+      isAllowed={({ floatValue }) => floatValue === undefined || floatValue <= max}
       value={value}
       onChange={setValue}
       onBlur={commit}

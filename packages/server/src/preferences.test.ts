@@ -146,3 +146,25 @@ test("the fonts can be changed", async () => {
   expect((await preferences["font.ui"].put({ value: "jetbrains-mono" })).status).toBe(422);
   expect((await preferences.get()).data).toMatchObject(fonts("fira", "cascadia-code", "ibm-plex"));
 });
+
+test.each(["ui", "editor", "terminal"] as const)(
+  "the size and the weight of the font for the %s can be changed",
+  async (place) => {
+    const [SIZE, WEIGHT] = [`fontSize.${place}`, `fontWeight.${place}`] as const;
+    const preferences = start();
+    expect((await preferences.get()).data).toMatchObject({ [SIZE]: 14, [WEIGHT]: "400" });
+    expect((await preferences[SIZE].put({ value: 18 })).data).toMatchObject({ [SIZE]: 18 });
+    expect((await preferences[WEIGHT].put({ value: "500" })).data).toMatchObject({ [WEIGHT]: "500" });
+    expect((await start().get()).data).toMatchObject({ [SIZE]: 18, [WEIGHT]: "500" });
+    const [min, max] = place === "ui" ? [10, 20] : [8, 32];
+    for (const value of [min - 1, max + 1, 14.5]) {
+      expect((await preferences[SIZE].put({ value })).status).toBe(422);
+    }
+    // @ts-expect-error There is no file for this one.
+    expect((await preferences[WEIGHT].put({ value: "300" })).status).toBe(422);
+    expect((await preferences.get()).data).toMatchObject({ [SIZE]: 18, [WEIGHT]: "500" });
+    for (const value of [min, max]) {
+      expect((await preferences[SIZE].put({ value })).data).toMatchObject({ [SIZE]: value });
+    }
+  },
+);

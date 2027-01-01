@@ -28,13 +28,13 @@
 }
 
 .search-results .search-results-file {
-  height: 24px;
+  height: 1.5rem;
   font-size: var(--mantine-font-size-sm);
 }
 
 .search-results .search-results-line {
   gap: 12px;
-  height: 20px;
+  height: 1.25rem;
   font-family: var(--mantine-font-family-monospace);
   font-size: var(--mantine-font-size-xs);
 }

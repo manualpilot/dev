@@ -24,6 +24,14 @@ export interface Preferences {
   "font.ui": Static<typeof UI_FONT>;
   "font.editor": Static<typeof MONOSPACE_FONT>;
   "font.terminal": Static<typeof MONOSPACE_FONT>;
+  /** In pixels. That of the interface is for most of its text, and all else there grows along with it. */
+  "fontSize.ui": Static<typeof UI_FONT_SIZE>;
+  "fontSize.editor": Static<typeof MONOSPACE_FONT_SIZE>;
+  "fontSize.terminal": Static<typeof MONOSPACE_FONT_SIZE>;
+  /** For text that is not bold. */
+  "fontWeight.ui": Static<typeof FONT_WEIGHT>;
+  "fontWeight.editor": Static<typeof FONT_WEIGHT>;
+  "fontWeight.terminal": Static<typeof FONT_WEIGHT>;
   /** Where Rust is, as an absolute path: the directory of rustup, or that of a toolchain. "" is for the usual places. */
   "rust.toolchain": string;
 }
@@ -48,6 +56,11 @@ const WORD_WRAP_COLUMN = t.Integer({ minimum: 1, maximum: 1000 });
 /** These have a variant for the interface and a monospace one. */
 const UI_FONT = t.Union([t.Literal("roboto"), t.Literal("ibm-plex"), t.Literal("fira"), t.Literal("noto")]);
 const MONOSPACE_FONT = t.Union([UI_FONT, t.Literal("jetbrains-mono"), t.Literal("cascadia-code")]);
+/** With a larger one, the interface does not fit in a small window anymore. */
+const UI_FONT_SIZE = t.Integer({ minimum: 10, maximum: 20 });
+const MONOSPACE_FONT_SIZE = t.Integer({ minimum: 8, maximum: 32 });
+/** As in CSS. All fonts have a file for each of these. */
+const FONT_WEIGHT = t.Union([t.Literal("400"), t.Literal("500"), t.Literal("600"), t.Literal("700")]);
 
 /** Keeps the preferences in the database. One that is not there yet gets its default value now. */
 export function openPreferences(db: Database) {
@@ -71,6 +84,12 @@ export function openPreferences(db: Database) {
     "font.ui": "roboto",
     "font.editor": "jetbrains-mono",
     "font.terminal": "jetbrains-mono",
+    "fontSize.ui": 14,
+    "fontSize.editor": 14,
+    "fontSize.terminal": 14,
+    "fontWeight.ui": "400",
+    "fontWeight.editor": "400",
+    "fontWeight.terminal": "400",
     "rust.toolchain": "",
   };
   for (const [key, value] of Object.entries(defaults)) add.run({ key, value: String(value) });
@@ -85,6 +104,9 @@ export function openPreferences(db: Database) {
         "terminal.cursorBlink": saved["terminal.cursorBlink"] === "true",
         "terminal.copyOnSelect": saved["terminal.copyOnSelect"] === "true",
         "editor.wordWrapColumn": Number(saved["editor.wordWrapColumn"]),
+        "fontSize.ui": Number(saved["fontSize.ui"]),
+        "fontSize.editor": Number(saved["fontSize.editor"]),
+        "fontSize.terminal": Number(saved["fontSize.terminal"]),
       };
     },
     set: <Key extends keyof Preferences>(key: Key, value: Preferences[Key]) =>
@@ -191,6 +213,54 @@ export function createPreferencesApi(
           return preferences.get();
         },
         { body: t.Object({ value: MONOSPACE_FONT }) },
+      )
+      .put(
+        "/fontSize.ui",
+        ({ body }) => {
+          preferences.set("fontSize.ui", body.value);
+          return preferences.get();
+        },
+        { body: t.Object({ value: UI_FONT_SIZE }) },
+      )
+      .put(
+        "/fontSize.editor",
+        ({ body }) => {
+          preferences.set("fontSize.editor", body.value);
+          return preferences.get();
+        },
+        { body: t.Object({ value: MONOSPACE_FONT_SIZE }) },
+      )
+      .put(
+        "/fontSize.terminal",
+        ({ body }) => {
+          preferences.set("fontSize.terminal", body.value);
+          return preferences.get();
+        },
+        { body: t.Object({ value: MONOSPACE_FONT_SIZE }) },
+      )
+      .put(
+        "/fontWeight.ui",
+        ({ body }) => {
+          preferences.set("fontWeight.ui", body.value);
+          return preferences.get();
+        },
+        { body: t.Object({ value: FONT_WEIGHT }) },
+      )
+      .put(
+        "/fontWeight.editor",
+        ({ body }) => {
+          preferences.set("fontWeight.editor", body.value);
+          return preferences.get();
+        },
+        { body: t.Object({ value: FONT_WEIGHT }) },
+      )
+      .put(
+        "/fontWeight.terminal",
+        ({ body }) => {
+          preferences.set("fontWeight.terminal", body.value);
+          return preferences.get();
+        },
+        { body: t.Object({ value: FONT_WEIGHT }) },
       )
       .put(
         "/rust.toolchain",

@@ -10,7 +10,7 @@
   /* In a narrow panel, the controls go below the ports. */
   flex-wrap: wrap;
   gap: 0 8px;
-  min-height: 32px;
+  min-height: 2rem;
 }
 
 .forward-status {

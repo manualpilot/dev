@@ -4,19 +4,21 @@ import symbols from "@manualpilot/mp-dev-fonts/noto-sans-symbols/NotoSansSymbols
 import moreSymbols from "@manualpilot/mp-dev-fonts/noto-sans-symbols-2/NotoSansSymbols2-Regular.ttf";
 import icons from "@manualpilot/mp-dev-fonts/symbols-nerd-font/SymbolsNerdFont-Regular.ttf";
 import type { ResttyFontInput } from "restty";
-import { MONOSPACE_FONTS, type MonospaceFont } from "../fonts.ts";
+import { BOLD, type FontWeight, MONOSPACE_FONTS, type MonospaceFont } from "../fonts.ts";
 
 /**
  * The fonts of a terminal, which would come from a CDN otherwise. Each one is for the characters that those before it
- * do not have. Restty goes by the names, which tell it what is bold or italic.
+ * do not have. Restty goes by the names, which tell it what is bold or italic. So what is not bold is always "Regular",
+ * whatever its weight is.
  */
-export function createFonts(font: MonospaceFont): ResttyFontInput[] {
+export function createFonts(font: MonospaceFont, weight: FontWeight): ResttyFontInput[] {
   const { name, files } = MONOSPACE_FONTS[font];
+  const [regular, bold] = [files[weight], files[BOLD]];
   return [
-    { url: files.regular, name: `${name} Regular` },
-    { url: files.bold, name: `${name} Bold` },
-    ...(files.italic ? [{ url: files.italic, name: `${name} Italic` }] : []),
-    ...(files.boldItalic ? [{ url: files.boldItalic, name: `${name} Bold Italic` }] : []),
+    { url: regular.normal, name: `${name} Regular` },
+    { url: bold.normal, name: `${name} Bold` },
+    ...(regular.italic ? [{ url: regular.italic, name: `${name} Italic` }] : []),
+    ...(bold.italic ? [{ url: bold.italic, name: `${name} Bold Italic` }] : []),
     { url: moreCharacters, name: "DejaVu Sans Mono" },
     { url: symbols, name: "Noto Sans Symbols" },
     { url: moreSymbols, name: "Noto Sans Symbols 2" },

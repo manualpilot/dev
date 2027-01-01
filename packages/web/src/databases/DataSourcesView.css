@@ -2,7 +2,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 24px;
+  min-height: 1.5rem;
   /* Inside the row, as the panel cuts off what sticks out. */
   outline-offset: -2px;
 }
@@ -66,8 +66,8 @@
 }
 
 .data-source-name-input {
-  height: 22px;
-  min-height: 22px;
+  height: 1.375rem;
+  min-height: 1.375rem;
   padding: 0 3px;
   font-size: var(--mantine-font-size-sm);
 }

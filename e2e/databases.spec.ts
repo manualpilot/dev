@@ -645,6 +645,14 @@ test("the text of the query can be resized, also for other windows and after a r
   await expect.poll(() => readHeight(workbench)).toBe(100);
   await page.getByRole("separator", { name: "Resize query" }).dblclick();
   await expect.poll(() => readHeight(workbench)).toBe(32);
+
+  // With larger text, there still is one line.
+  const { modal, fontSizeInput } = await workbench.openPreferences();
+  await fontSizeInput("Editor").fill("28");
+  await fontSizeInput("Editor").press("Enter");
+  await expect.poll(() => readHeight(workbench)).toBe(52);
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
 });
 
 test("the results have room in the bottom panel too, where the text makes way", async ({

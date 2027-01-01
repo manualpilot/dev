@@ -6,8 +6,8 @@
 /* The size is fixed, so that the modal stays as it is whatever it shows. Each side scrolls on its own. */
 .workspace-manager {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  height: min(480px, 70dvh);
+  grid-template-columns: 15rem minmax(0, 1fr);
+  height: min(30rem, 70dvh);
 }
 
 .workspace-manager-list {

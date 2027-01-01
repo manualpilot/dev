@@ -8,7 +8,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 32px;
+  min-height: 2rem;
 }
 
 /* The controls stay in view, whatever the name is. */

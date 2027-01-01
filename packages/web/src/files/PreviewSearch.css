@@ -15,9 +15,9 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  width: 380px;
+  width: 23.75rem;
   max-width: calc(100% - 32px);
-  height: 36px;
+  height: 2.25rem;
   padding: 0 6px 0 3px;
   border: 1px solid var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-sm);
@@ -33,7 +33,7 @@
 /* The buttons next to it stay where they are. */
 .preview-search-count {
   flex: none;
-  width: 72px;
+  width: 4.5rem;
   padding-left: 4px;
   font-variant-numeric: tabular-nums;
 }
@@ -42,7 +42,7 @@
 .preview-search ~ .markdown-preview::before {
   content: "";
   display: block;
-  height: 32px;
+  height: 2rem;
 }
 
 /* On top of the scroll bar, which still gets the mouse. */

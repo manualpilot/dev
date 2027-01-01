@@ -34,7 +34,8 @@ export interface TextViewProps {
 export function TextView(props: TextViewProps) {
   const [monaco, setMonaco] = useState<Monaco | "failed">();
   // The editor measures the characters when it gets the font, so that has to be there by then.
-  const font = useLoadedFont(MONOSPACE_FONTS[usePreferences().fonts.editor].name);
+  const { family, weight } = usePreferences().fonts.editor;
+  const font = useLoadedFont(MONOSPACE_FONTS[family].name, weight);
 
   useEffect(() => {
     loadMonaco().then(setMonaco, () => setMonaco("failed"));
@@ -54,8 +55,8 @@ export function TextView(props: TextViewProps) {
 interface TextContentProps extends TextViewProps {
   /** Undefined while it loads. */
   monaco: Monaco | undefined;
-  /** The name of a font that has loaded, if it has. */
-  font: string | undefined;
+  /** One that has loaded, if it has. */
+  font: ReturnType<typeof useLoadedFont>;
 }
 
 function TextContent({ monaco, name, language, font, preview, ...props }: TextContentProps) {
@@ -109,15 +110,17 @@ interface EditorProps extends Pick<TextViewProps, "title" | "onSave" | "options"
   file: EditorFile;
   model: Extract<FileState, { model: unknown }>["model"];
   readOnly: boolean;
-  font: string;
+  font: NonNullable<TextContentProps["font"]>;
 }
 
 function Editor({ monaco, file, model, readOnly, title, font, onSave, options, onCreate }: EditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<ReturnType<Monaco["editor"]["create"]>>(null);
 
-  const fontFamily = `"${font}", monospace`;
-  const { preferences } = usePreferences();
+  const { preferences, fonts } = usePreferences();
+  const fontFamily = `"${font.name}", monospace`;
+  const fontWeight = font.weight;
+  const fontSize = fonts.editor.size;
   const renderWhitespace = preferences?.["editor.renderWhitespace"] ?? "all";
   const wordWrap = preferences?.["editor.wordWrap"] ?? "on";
   const wordWrapColumn = preferences?.["editor.wordWrapColumn"] ?? 80;
@@ -133,6 +136,8 @@ function Editor({ monaco, file, model, readOnly, title, font, onSave, options, o
       readOnly,
       ariaLabel: title,
       fontFamily,
+      fontSize,
+      fontWeight,
       renderWhitespace,
       wordWrap,
       wordWrapColumn,
@@ -165,7 +170,14 @@ function Editor({ monaco, file, model, readOnly, title, font, onSave, options, o
 
   useEffect(() => editorRef.current?.updateOptions({ readOnly }), [readOnly]);
 
-  useEffect(() => editorRef.current?.updateOptions({ fontFamily }), [fontFamily]);
+  useEffect(
+    () => editorRef.current?.updateOptions({ fontFamily, fontSize, fontWeight }),
+    [fontFamily, fontSize, fontWeight],
+  );
+
+  useEffect(() => {
+    if (options) editorRef.current?.updateOptions(options);
+  }, [options]);
 
   useEffect(
     () => editorRef.current?.updateOptions({ renderWhitespace, wordWrap, wordWrapColumn }),

@@ -2,7 +2,7 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  width: 36px;
+  width: 2.25rem;
   border: 0 solid var(--mantine-color-default-border);
 }
 
@@ -72,7 +72,7 @@
 .edge-bar-icons[data-drop]::after {
   content: "";
   flex: none;
-  width: 28px;
+  width: 1.75rem;
   height: calc(var(--dragged-size) - 4px);
   margin: 2px 0;
   border-radius: var(--mantine-radius-default);

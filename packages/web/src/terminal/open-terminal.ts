@@ -1,7 +1,8 @@
 import type { TerminalEvent, TerminalName, TerminalRequest } from "@manualpilot/mp-dev-server/terminals";
 import type { GhosttyTheme, PtyCallbacks, PtyTransport, Restty } from "restty";
 import { api } from "../api.ts";
-import { MONOSPACE_FONTS, type MonospaceFont } from "../fonts.ts";
+import { MONOSPACE_FONTS } from "../fonts.ts";
+import type { MonospaceStyle } from "../preferences/PreferencesProvider.tsx";
 import { type Cursor, CursorDefault, DRAWN_STYLES, type UnfocusedCursorStyle } from "./cursor.ts";
 import { findFontSize } from "./font-size.ts";
 import { createFonts } from "./fonts.ts";
@@ -41,7 +42,7 @@ interface TerminalOptions {
   /** Names the field that takes the input. */
   label: string;
   theme: GhosttyTheme;
-  font: MonospaceFont;
+  font: MonospaceStyle;
   /** Undefined while it is not known yet. */
   cursor: Cursor | undefined;
   unfocusedCursorStyle: UnfocusedCursorStyle;
@@ -94,6 +95,7 @@ export class OpenTerminal {
   #copySelection: (() => void) | undefined;
 
   constructor({ Restty }: ResttyModule, container: HTMLElement, options: TerminalOptions) {
+    const { family, size, weight } = options.font;
     this.#container = container;
     this.#options = { ...options };
     this.#cursor = new CursorDefault(options.cursor);
@@ -110,8 +112,8 @@ export class OpenTerminal {
         paneStyles: { paneBackground: "transparent", splitBackground: "transparent" },
       },
       terminal: {
-        fonts: createFonts(options.font),
-        fontSize: findFontSize(MONOSPACE_FONTS[options.font].characterWidth, window.devicePixelRatio),
+        fonts: createFonts(family, weight),
+        fontSize: findFontSize(size, MONOSPACE_FONTS[family].characterWidth, window.devicePixelRatio),
         fontSizeMode: "em",
         ligatures: false,
         theme: options.theme,

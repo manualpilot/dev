@@ -7,7 +7,7 @@
 .view-tabs-header {
   flex: none;
   display: flex;
-  height: 36px;
+  height: 2.25rem;
 }
 
 /*
@@ -78,7 +78,7 @@
   border: 0;
   border-radius: 0;
   /* Room for the close button. */
-  padding-right: 32px;
+  padding-right: 2rem;
   /* Inside the tab, as the list clips what is around it. */
   outline-offset: -2px;
 }
@@ -120,7 +120,7 @@
 .view-tabs-name {
   display: flex;
   align-items: center;
-  padding: 0 28px 0 12px;
+  padding: 0 1.75rem 0 12px;
 }
 
 .view-tabs-status ~ .view-tabs-name {
@@ -130,7 +130,7 @@
 .view-tabs-close {
   position: absolute;
   z-index: 1;
-  top: calc(50% - 9px);
+  top: calc(50% - 0.5625rem);
   right: 8px;
 }
 

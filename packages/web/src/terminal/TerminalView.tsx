@@ -5,13 +5,15 @@ import { flushSync } from "react-dom";
 import { focusView } from "../layout/focus.ts";
 import { useTabAreas } from "../layout/useTabAreas.ts";
 import type { Area } from "../layout/views.tsx";
-import { usePreferences } from "../preferences/PreferencesProvider.tsx";
+import { type MonospaceStyle, usePreferences } from "../preferences/PreferencesProvider.tsx";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { FileProblemModal } from "../worktree/FileProblemModal.tsx";
 import type { Cursor } from "./cursor.ts";
 import { loadRestty, OpenTerminal } from "./open-terminal.ts";
 import { createTheme } from "./themes.ts";
 import "./TerminalView.css";
+
+type ResttyModule = Awaited<ReturnType<typeof loadRestty>>;
 
 /**
  * A terminal in the worktree of the session. The server has the shell, so it goes on while no window shows it, and all
@@ -38,12 +40,12 @@ export function TerminalView({ id, title }: { id: TerminalId; title: string }) {
     flushSync(() => tabs.close(id));
     if (isFocused && area) focusView(area);
   });
-  const open = useEffectEvent((module: Awaited<ReturnType<typeof loadRestty>>, container: HTMLElement) => {
+  const open = useEffectEvent((module: ResttyModule, container: HTMLElement, font: MonospaceStyle) => {
     return new OpenTerminal(module, container, {
       name,
       label: title,
       theme: createTheme(scheme, container),
-      font: fonts.terminal,
+      font,
       cursor: createCursor(cursorStyle, isBlinking),
       unfocusedCursorStyle,
       copyOnSelect,
@@ -61,12 +63,13 @@ export function TerminalView({ id, title }: { id: TerminalId; title: string }) {
   });
 
   // With another font it opens again, as Restty would change the size of the terminal for a moment otherwise.
-  // biome-ignore lint/correctness/useExhaustiveDependencies(fonts.terminal): It is in what this calls.
+  const { family, size, weight } = fonts.terminal;
   useEffect(() => {
     let isGone = false;
     loadRestty().then(
       (module) => {
-        if (!isGone && containerRef.current) terminalRef.current = open(module, containerRef.current);
+        if (isGone || !containerRef.current) return;
+        terminalRef.current = open(module, containerRef.current, { family, size, weight });
       },
       () => setError("The server did not send the terminal"),
     );
@@ -75,7 +78,7 @@ export function TerminalView({ id, title }: { id: TerminalId; title: string }) {
       terminalRef.current?.close();
       terminalRef.current = null;
     };
-  }, [fonts.terminal]);
+  }, [family, size, weight]);
 
   useEffect(() => {
     if (containerRef.current) terminalRef.current?.setTheme(createTheme(scheme, containerRef.current));

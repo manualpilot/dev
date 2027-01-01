@@ -6,8 +6,8 @@
 /* The size is fixed, so that the modal stays as it is whatever it shows. Each side scrolls on its own. */
 .preferences {
   display: grid;
-  grid-template: auto minmax(0, 1fr) / 180px minmax(0, 1fr);
-  height: min(528px, 70dvh);
+  grid-template: auto minmax(0, 1fr) / 11.25rem minmax(0, 1fr);
+  height: min(33rem, 70dvh);
 }
 
 .preferences-search {

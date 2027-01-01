@@ -1,7 +1,7 @@
 import type { Preferences } from "@manualpilot/mp-dev-server/preferences";
 import type { ReactNode } from "react";
-import { MONOSPACE_FONT_OPTIONS, UI_FONT_OPTIONS } from "../fonts.ts";
-import { type FieldProps, SelectField, SwitchField, WordWrapColumnField } from "./fields.tsx";
+import { FONT_WEIGHT_OPTIONS, MONOSPACE_FONT_OPTIONS, UI_FONT_OPTIONS } from "../fonts.ts";
+import { type FieldProps, NumberField, SelectField, SwitchField } from "./fields.tsx";
 import { ToolchainPathField, WorktreePathField } from "./PathField.tsx";
 
 const WHITESPACE_OPTIONS: { value: Preferences["editor.renderWhitespace"]; label: string }[] = [
@@ -52,6 +52,16 @@ export const CATEGORIES: Category[] = [
         ),
       },
       {
+        label: "Font Size",
+        render: (props) => <NumberField {...props} preference="fontSize.editor" min={8} max={32} />,
+      },
+      {
+        label: "Font Weight",
+        render: (props) => (
+          <SelectField {...props} preference="fontWeight.editor" options={FONT_WEIGHT_OPTIONS} />
+        ),
+      },
+      {
         label: "Render Whitespace",
         render: (props) => (
           <SelectField {...props} preference="editor.renderWhitespace" options={WHITESPACE_OPTIONS} />
@@ -65,7 +75,7 @@ export const CATEGORIES: Category[] = [
       },
       {
         label: "Word Wrap Limit",
-        render: (props) => <WordWrapColumnField {...props} />,
+        render: (props) => <NumberField {...props} preference="editor.wordWrapColumn" min={1} max={1000} />,
         isUsed: ({ "editor.wordWrap": wordWrap }) => wordWrap === "wordWrapColumn" || wordWrap === "bounded",
       },
     ],
@@ -81,6 +91,16 @@ export const CATEGORIES: Category[] = [
         label: "Font",
         render: (props) => <SelectField {...props} preference="font.ui" options={UI_FONT_OPTIONS} />,
       },
+      {
+        label: "Font Size",
+        render: (props) => <NumberField {...props} preference="fontSize.ui" min={10} max={20} />,
+      },
+      {
+        label: "Font Weight",
+        render: (props) => (
+          <SelectField {...props} preference="fontWeight.ui" options={FONT_WEIGHT_OPTIONS} />
+        ),
+      },
     ],
   },
   {
@@ -94,6 +114,16 @@ export const CATEGORIES: Category[] = [
         label: "Font",
         render: (props) => (
           <SelectField {...props} preference="font.terminal" options={MONOSPACE_FONT_OPTIONS} />
+        ),
+      },
+      {
+        label: "Font Size",
+        render: (props) => <NumberField {...props} preference="fontSize.terminal" min={8} max={32} />,
+      },
+      {
+        label: "Font Weight",
+        render: (props) => (
+          <SelectField {...props} preference="fontWeight.terminal" options={FONT_WEIGHT_OPTIONS} />
         ),
       },
       {

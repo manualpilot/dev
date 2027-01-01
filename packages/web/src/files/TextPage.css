@@ -10,7 +10,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  height: 25px;
+  height: calc(1.5rem + 1px);
   padding: 0 4px 0 12px;
   border-bottom: 1px solid var(--mantine-color-default-border);
 }
@@ -25,12 +25,12 @@
 .text-page-language,
 .text-page-zoom {
   color: var(--mantine-color-dimmed);
-  font-weight: 400;
+  font-weight: var(--mantine-font-weight-regular);
 }
 
 /* The buttons next to it stay where they are. */
 .text-page-zoom {
-  min-width: 48px;
+  min-width: 3rem;
   font-variant-numeric: tabular-nums;
 }
 
