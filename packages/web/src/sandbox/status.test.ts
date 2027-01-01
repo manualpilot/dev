@@ -10,6 +10,7 @@ const QUIET: SandboxStatus = {
   variables: [],
   missing: ["TOKEN"],
   isOutdated: false,
+  needsSetup: false,
   paths: ["~/.local/bin"],
   hasDefaultPaths: true,
 };

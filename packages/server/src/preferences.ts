@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { Elysia, type Static, t } from "elysia";
 import { expandHome, findPathError } from "./directories.ts";
+import { findToolchainError } from "./language-servers/rust.ts";
 
 /** All preferences, with their values. */
 export interface Preferences {
@@ -23,6 +24,8 @@ export interface Preferences {
   "font.ui": Static<typeof UI_FONT>;
   "font.editor": Static<typeof MONOSPACE_FONT>;
   "font.terminal": Static<typeof MONOSPACE_FONT>;
+  /** Where Rust is, as an absolute path: the directory of rustup, or that of a toolchain. "" is for the usual places. */
+  "rust.toolchain": string;
 }
 
 const CURSOR_STYLE = t.Union([t.Literal("block"), t.Literal("bar"), t.Literal("underline")]);
@@ -68,6 +71,7 @@ export function openPreferences(db: Database) {
     "font.ui": "roboto",
     "font.editor": "jetbrains-mono",
     "font.terminal": "jetbrains-mono",
+    "rust.toolchain": "",
   };
   for (const [key, value] of Object.entries(defaults)) add.run({ key, value: String(value) });
 
@@ -88,8 +92,11 @@ export function openPreferences(db: Database) {
   };
 }
 
-/** The API for the preferences, under /preferences. */
-export function createPreferencesApi(preferences: ReturnType<typeof openPreferences>) {
+/** The API for the preferences, under /preferences. The function is for when there is another toolchain for Rust. */
+export function createPreferencesApi(
+  preferences: ReturnType<typeof openPreferences>,
+  onToolchain: () => Promise<void>,
+) {
   return (
     new Elysia({ prefix: "/preferences" })
       .get("/", () => preferences.get())
@@ -184,6 +191,18 @@ export function createPreferencesApi(preferences: ReturnType<typeof openPreferen
           return preferences.get();
         },
         { body: t.Object({ value: MONOSPACE_FONT }) },
+      )
+      .put(
+        "/rust.toolchain",
+        async ({ body, status }) => {
+          const path = body.value && resolve(expandHome(body.value));
+          const error = body.value && findToolchainError(expandHome(body.value), getConfigDirectory());
+          if (error) return status(400, { error });
+          preferences.set("rust.toolchain", path);
+          await onToolchain();
+          return preferences.get();
+        },
+        { body: t.Object({ value: t.String() }) },
       )
   );
 }

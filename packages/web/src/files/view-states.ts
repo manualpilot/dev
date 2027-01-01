@@ -3,7 +3,7 @@ import type { SessionDocumentName } from "@manualpilot/mp-dev-server/documents";
 import type { editor } from "modern-monaco/editor-core";
 import { useSyncExternalStore } from "react";
 import { SharedStates } from "../databases/shared-states.ts";
-import type { TextDocumentName } from "./open-files.ts";
+import type { TextName } from "./open-files.ts";
 import type { Zoom } from "./zooms.ts";
 
 const KEY = "mp-dev:views";
@@ -23,13 +23,13 @@ export interface ViewState {
 }
 
 /** Those of everything that has shown in this window and has a tab, also before a reload. */
-const states = new SharedStates<TextDocumentName, ViewState>(
+const states = new SharedStates<TextName, ViewState>(
   Object.entries(
     readSessionStorageValue<Record<string, ViewState>>({ key: KEY, defaultValue: {} }),
-  ) as Iterable<[TextDocumentName, ViewState]>,
+  ) as Iterable<[TextName, ViewState]>,
 );
 
-function setViewState(name: TextDocumentName, state: ViewState | undefined) {
+function setViewState(name: TextName, state: ViewState | undefined) {
   states.set(name, state);
   try {
     sessionStorage.setItem(KEY, JSON.stringify(Object.fromEntries(states.getAll())));
@@ -38,12 +38,12 @@ function setViewState(name: TextDocumentName, state: ViewState | undefined) {
   }
 }
 
-export function getViewState(name: TextDocumentName): ViewState {
+export function getViewState(name: TextName): ViewState {
   return states.getAll().get(name) ?? {};
 }
 
 /** Reads one part, again when that changes. */
-export function useViewState<Part extends keyof ViewState>(name: TextDocumentName, part: Part) {
+export function useViewState<Part extends keyof ViewState>(name: TextName, part: Part) {
   return useSyncExternalStore(states.subscribe, () => getViewState(name)[part]);
 }
 
@@ -53,17 +53,17 @@ export function watchViewStates(onChange: () => void) {
 }
 
 /** Changes some parts, and leaves the others as they are. */
-export function updateViewState(name: TextDocumentName, parts: ViewState) {
+export function updateViewState(name: TextName, parts: ViewState) {
   setViewState(name, { ...getViewState(name), ...parts });
 }
 
 /** For a file that has another path now. The old one stays until its tab is gone, which shows it until then. */
-export function moveViewState(name: TextDocumentName, to: TextDocumentName) {
+export function moveViewState(name: TextName, to: TextName) {
   setViewState(to, states.getAll().get(name));
 }
 
 /** Forgets everything in a session other than these, as their tabs are closed. */
-export function keepViewStates(session: SessionDocumentName, names: readonly TextDocumentName[]) {
+export function keepViewStates(session: SessionDocumentName, names: readonly TextName[]) {
   for (const name of states.getAll().keys()) {
     const isInSession = name.startsWith(`${session}/`) || name.startsWith(`${session}:`);
     if (isInSession && !names.includes(name)) setViewState(name, undefined);

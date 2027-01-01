@@ -34,9 +34,11 @@ const LICENSE_FILE = /^(licen[sc]e|copying|(third.party.)?notice)/i;
 const SERVER = join(import.meta.dir, "..");
 const PROJECT = join(SERVER, "../..");
 const FONTS = join(PROJECT, "packages/fonts");
+const LANGUAGE_SERVERS = join(PROJECT, "packages/language-servers");
 
 /**
- * The licenses of all that is in the executable: first the project itself, then Bun, the packages and the fonts by name.
+ * The licenses of all that is in the executable: first the project itself, then Bun, the packages, the fonts and the
+ * language servers by name.
  * This is for use as a macro, which runs when the server is built, as the executable has no node_modules.
  */
 export function collectLicenses(): License[] {
@@ -59,7 +61,12 @@ export function collectLicenses(): License[] {
   visit(SERVER);
 
   const project = { ...readLicense(PROJECT), name: "mp-dev" };
-  const others = [readBunLicense(), ...packages, ...readFontLicenses()];
+  const others = [
+    readBunLicense(),
+    ...packages,
+    ...readLicenseList(join(FONTS, "fonts.json"), FONTS),
+    ...readLicenseList(join(LANGUAGE_SERVERS, "servers.json"), join(LANGUAGE_SERVERS, "licenses")),
+  ];
   return [project, ...others.sort((a, b) => a.name.localeCompare(b.name))];
 }
 
@@ -80,16 +87,14 @@ function readLicenseText(directory: string) {
     .join("\n\n\n");
 }
 
-/** The fonts are not packages. They are in a list, and each has a directory. */
-function readFontLicenses(): License[] {
-  const fonts: Record<string, Omit<License, "text">> = JSON.parse(
-    readFileSync(join(FONTS, "fonts.json"), "utf8"),
-  );
-  return Object.entries(fonts).map(([directory, { name, version, license }]) => ({
+/** The fonts and the language servers are not packages. They are in a list, and each has a directory. */
+function readLicenseList(list: string, parent: string): License[] {
+  const items: Record<string, Omit<License, "text">> = JSON.parse(readFileSync(list, "utf8"));
+  return Object.entries(items).map(([directory, { name, version, license }]) => ({
     name,
     version,
     license,
-    text: readLicenseText(join(FONTS, directory)),
+    text: readLicenseText(join(parent, directory)),
   }));
 }
 

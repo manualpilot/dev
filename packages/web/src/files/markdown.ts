@@ -1,7 +1,8 @@
 import DOMPurify, { type Config } from "dompurify";
 import { marked } from "marked";
 import { nameHeadings } from "./anchors.ts";
-import { findCodeLanguage, tokenizeCode } from "./monaco.ts";
+import { findCodeLanguage } from "./languages.ts";
+import { tokenizeCode } from "./monaco.ts";
 import { followLink, toAnchor } from "./paths.ts";
 
 /** A file can have any HTML, from anyone. It must not run anything, or change what is around the preview. */

@@ -87,6 +87,7 @@ jobs:
           RELEASE_VERSION: ${{ needs.tested.outputs.tag }}
         run: |
           for arch in x64 arm64; do
+            bun run language-servers "$arch"
             bun run build --target=bun-linux-$arch --outfile=dist/mp-dev
             tar -czf "mp-dev-linux-$arch.tar.gz" -C dist mp-dev
           done

@@ -62,6 +62,20 @@ test("the terminal is there with Ghostty, which is in it, and its fonts", () => 
   }
 });
 
+test("the language servers are there, each version of TypeScript with its own notices", () => {
+  for (const [name, version, text] of [
+    ["TypeScript", "7.1.2", "NOTICES AND INFORMATION"],
+    ["TypeScript", "6.0.3", "Apache License"],
+    ["TypeScript", "5.9.3", "Apache License"],
+    ["typescript-language-server", "6.1.0", "Apache License"],
+    ["ty", "1.5.0", "Astral Software"],
+    ["rust-analyzer", "2026-12-28", "Permission is hereby granted"],
+  ] as const) {
+    const license = licenses.find((license) => license.name === name && license.version === version);
+    expect(license?.text).toContain(text);
+  }
+});
+
 test("the fonts of the preferences are there", () => {
   for (const name of [
     ...["Roboto", "Roboto Mono", "IBM Plex Sans", "IBM Plex Mono", "Fira Sans", "Fira Code"],
@@ -78,6 +92,8 @@ test("each is there once, with its license and the text of it", () => {
 });
 
 test("the API sends them as they are, after they went through the macro", async () => {
-  const { data } = await treaty(createApi(openDatabase(":memory:"))).api.licenses.get();
+  // As in the web app, as a version can look like a date.
+  const { api } = treaty(createApi(openDatabase(":memory:")), { parseDate: false });
+  const { data } = await api.licenses.get();
   expect(data).toEqual(licenses);
 });

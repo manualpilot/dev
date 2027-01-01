@@ -3,6 +3,7 @@ import type { SessionDocumentName, SessionStatus } from "@manualpilot/mp-dev-ser
 import type { FileLanguage } from "@manualpilot/mp-dev-server/file-languages";
 import type { Files } from "@manualpilot/mp-dev-server/files";
 import type { Forward } from "@manualpilot/mp-dev-server/forwards";
+import type { LanguageServerStatus } from "@manualpilot/mp-dev-server/language-servers";
 import type { SandboxStatus } from "@manualpilot/mp-dev-server/sandboxes";
 import type { TerminalStates } from "@manualpilot/mp-dev-server/terminals";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
@@ -32,6 +33,8 @@ interface CurrentSession {
   languages: readonly FileLanguage[] | undefined;
   /** What there is to know about its sandbox. It is null if it has none, and undefined until the server has sent it. */
   sandbox: SandboxStatus | null | undefined;
+  /** The language servers that it has now. They are undefined until the server has sent them. */
+  languageServers: readonly LanguageServerStatus[] | undefined;
 }
 
 const NONE: readonly string[] = [];
@@ -55,7 +58,8 @@ interface CurrentSessionProviderProps {
 
 export function CurrentSessionProvider(props: CurrentSessionProviderProps) {
   const { name, worktree, doc, status, children } = props;
-  const { files, unsaved = NONE, forwards, terminals, shell, dataSources, languages, sandbox } = status;
+  const { files, unsaved = NONE, forwards, terminals, shell } = status;
+  const { dataSources, languages, sandbox, languageServers } = status;
   const session = useMemo(
     () => ({
       name,
@@ -69,8 +73,22 @@ export function CurrentSessionProvider(props: CurrentSessionProviderProps) {
       dataSources,
       languages,
       sandbox,
+      languageServers,
     }),
-    [name, worktree, doc, files, unsaved, forwards, terminals, shell, dataSources, languages, sandbox],
+    [
+      name,
+      worktree,
+      doc,
+      files,
+      unsaved,
+      forwards,
+      terminals,
+      shell,
+      dataSources,
+      languages,
+      sandbox,
+      languageServers,
+    ],
   );
   return <CurrentSessionContext value={session}>{children}</CurrentSessionContext>;
 }

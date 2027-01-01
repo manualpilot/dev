@@ -10,7 +10,7 @@ test.beforeEach(async ({ workbench }) => {
 
 test("the File menu opens the preferences, which can be closed", async ({ page, root, workbench }) => {
   const { modal, categories, worktreeInput, saveButton, closeButton } = await workbench.openPreferences();
-  await expect(categories).toHaveText(["Editor", "Git", "Interface", "Terminal"]);
+  await expect(categories).toHaveText(["Editor", "Git", "Interface", "Rust", "Terminal"]);
   await expect(categories.first()).toHaveAttribute("aria-current", "true");
   await expect(worktreeInput).toHaveValue(join(root, "config/mp-dev/worktrees"));
   await expect(saveButton).toBeDisabled();
@@ -29,6 +29,7 @@ test("a category jumps to its settings, and shows when the list is there", async
     "Editor",
     "Git",
     "Interface",
+    "Rust",
     "Terminal",
   ]);
   /** How far down in the list the settings start. */
@@ -71,7 +72,7 @@ test("the search leaves the settings that have all of its words", async ({ workb
   await expect(settings).toHaveCount(0);
 
   await searchInput.fill("");
-  await expect(categories).toHaveText(["Editor", "Git", "Interface", "Terminal"]);
+  await expect(categories).toHaveText(["Editor", "Git", "Interface", "Rust", "Terminal"]);
   await expect(categories.first()).toHaveAttribute("aria-current", "true");
   await expect(settings).toHaveCount(count);
   await expect(worktreeInput).toHaveValue("/not/saved");

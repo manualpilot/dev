@@ -9,12 +9,15 @@ import {
   createBufferId,
   isBufferId,
   nameBuffer,
+  toExternalPath,
+  toExternalViewId,
   toFilePath,
   toFileViewId,
   toTextName,
 } from "../files/file-views.ts";
 import { keepFiles } from "../files/open-files.ts";
 import { isInPlace, movePath } from "../files/paths.ts";
+import { CodeNavigation } from "../language-servers/CodeNavigation.tsx";
 import { needsUser, SANDBOX_VIEW } from "../sandbox/status.ts";
 import { forgetSearch, SEARCH_RESULTS_VIEW } from "../search/searches.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
@@ -100,7 +103,8 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
     const source = dataSources?.find((source) => source.id === sourceId);
     // Another window can have removed it, or it is not known yet.
     if (sourceId !== undefined && !source) return [];
-    const terminalName = id === SEARCH_RESULTS_VIEW ? undefined : (terminals?.[id]?.program ?? shell);
+    const hasOwnName = id === SEARCH_RESULTS_VIEW || toExternalPath(id) !== undefined;
+    const terminalName = hasOwnName ? undefined : (terminals?.[id]?.program ?? shell);
     const defaultName = source ? toQueryTitle(source.name, number) : terminalName;
     const view = findTabView(id, name ?? defaultName, language);
     const path = toFilePath(id);
@@ -252,6 +256,7 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
     addTerminal: (area) => add(nextTerminalId(Object.keys(places)), area),
     addBuffer: () => add(createBufferId(), "main", { name: nameBuffer(new Date()) }),
     openFile: (path) => show(toFileViewId(path)),
+    openExternal: (path) => show(toExternalViewId(path)),
     addQuery,
     openQuery,
     showSearchResults: () => {
@@ -299,5 +304,10 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
     },
   };
 
-  return <TabAreasContext value={value}>{children}</TabAreasContext>;
+  return (
+    <TabAreasContext value={value}>
+      <CodeNavigation />
+      {children}
+    </TabAreasContext>
+  );
 }

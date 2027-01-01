@@ -2,17 +2,18 @@ import { useComputedColorScheme } from "@mantine/core";
 import type { editor } from "modern-monaco/editor-core";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { MONOSPACE_FONTS, useLoadedFont } from "../fonts.ts";
+import { addNavigationKeys } from "../language-servers/navigation.ts";
 import { usePreferences } from "../preferences/PreferencesProvider.tsx";
 import { passFocus } from "./focus.ts";
 import { SvgPreview } from "./ImageView.tsx";
 import { MarkdownPreview } from "./MarkdownPreview.tsx";
 import { loadMonaco, type Monaco, setColorScheme } from "./monaco.ts";
-import { type FileState, findFile, type OpenFile, type TextDocumentName } from "./open-files.ts";
+import { type EditorFile, type FileState, findFile, findFileByModel, type TextName } from "./open-files.ts";
 import { Failure, Loading } from "./placeholders.tsx";
 import "./FileView.css";
 
 export interface TextViewProps {
-  name: TextDocumentName;
+  name: TextName;
   title: string;
   /** For when the user saves it, instead of having the server do that. */
   onSave?: () => void;
@@ -58,7 +59,7 @@ interface TextContentProps extends TextViewProps {
 }
 
 function TextContent({ monaco, name, language, font, preview, ...props }: TextContentProps) {
-  const [shown, setShown] = useState<{ file: OpenFile; state: FileState }>();
+  const [shown, setShown] = useState<{ file: EditorFile; state: FileState }>();
   const scheme = useComputedColorScheme("light", { getInitialValueInEffect: false });
 
   useEffect(() => {
@@ -105,7 +106,7 @@ function TextContent({ monaco, name, language, font, preview, ...props }: TextCo
 
 interface EditorProps extends Pick<TextViewProps, "title" | "onSave" | "options" | "onCreate"> {
   monaco: Monaco;
-  file: OpenFile;
+  file: EditorFile;
   model: Extract<FileState, { model: unknown }>["model"];
   readOnly: boolean;
   font: string;
@@ -125,6 +126,8 @@ function Editor({ monaco, file, model, readOnly, title, font, onSave, options, o
   const createEditor = useEffectEvent((container: HTMLElement) => {
     // It would ask what to do with characters that only few take for the end of a line.
     const created = monaco.editor.create(container, {
+      // What shows next to the cursor can be higher than the editor.
+      fixedOverflowWidgets: true,
       ...options,
       model,
       readOnly,
@@ -142,6 +145,7 @@ function Editor({ monaco, file, model, readOnly, title, font, onSave, options, o
       keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
       run: () => save(),
     });
+    addNavigationKeys(monaco, created, (model) => findFileByModel(model)?.toPlace());
     onCreate?.(created, monaco);
     return created;
   });

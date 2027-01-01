@@ -10,6 +10,7 @@
     "./databases": "./src/databases/types.ts",
     "./documents": "./src/documents.ts",
     "./editor-files": "./src/editor-files.ts",
+    "./file-extensions": "./src/language-servers/languages.ts",
     "./file-languages": "./src/file-languages.ts",
     "./file-order": "./src/file-order.ts",
     "./file-text": "./src/file-text.ts",
@@ -17,6 +18,7 @@
     "./forwards": "./src/forwards.ts",
     "./git": "./src/git.ts",
     "./icons": "./src/icons.ts",
+    "./language-servers": "./src/language-servers/types.ts",
     "./licenses": "./src/licenses.ts",
     "./open-directories": "./src/open-directories.ts",
     "./preferences": "./src/preferences.ts",
@@ -35,6 +37,7 @@
   },
   "dependencies": {
     "@hocuspocus/server": "4.11.0",
+    "@manualpilot/mp-dev-language-servers": "workspace:*",
     "@manualpilot/mp-dev-web": "workspace:*",
     "elysia": "catalog:",
     "modern-monaco": "catalog:",

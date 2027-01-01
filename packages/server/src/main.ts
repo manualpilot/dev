@@ -3,6 +3,7 @@ import { createApp } from "./app.ts";
 import { getDatabasePath, openDatabase } from "./database.ts";
 import { getExpectedOrigin } from "./documents.ts";
 import { openForwards } from "./forwards.ts";
+import { cleanBundle, getBundleDirectory } from "./language-servers/bundle.ts";
 import { getConfigDirectory } from "./preferences.ts";
 import { listPublicAddresses } from "./proxy.ts";
 import { openSandboxes } from "./sandbox/sandboxes.ts";
@@ -38,6 +39,7 @@ async function serve() {
   });
   // These are from terminals that ended with the last server. If that still runs, this one could not listen.
   rmSync(getImageDirectory(), { recursive: true, force: true });
+  cleanBundle(getBundleDirectory(getConfigDirectory())).catch((error) => console.error(error));
   const url = new URL(app.server?.url ?? "");
   // Browsers only keep the login over plain HTTP if the address is this one.
   url.hostname = "localhost";

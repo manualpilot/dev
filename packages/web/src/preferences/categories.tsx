@@ -2,7 +2,7 @@ import type { Preferences } from "@manualpilot/mp-dev-server/preferences";
 import type { ReactNode } from "react";
 import { MONOSPACE_FONT_OPTIONS, UI_FONT_OPTIONS } from "../fonts.ts";
 import { type FieldProps, SelectField, SwitchField, WordWrapColumnField } from "./fields.tsx";
-import { WorktreePathField } from "./WorktreePathField.tsx";
+import { ToolchainPathField, WorktreePathField } from "./PathField.tsx";
 
 const WHITESPACE_OPTIONS: { value: Preferences["editor.renderWhitespace"]; label: string }[] = [
   { value: "none", label: "None" },
@@ -82,6 +82,10 @@ export const CATEGORIES: Category[] = [
         render: (props) => <SelectField {...props} preference="font.ui" options={UI_FONT_OPTIONS} />,
       },
     ],
+  },
+  {
+    name: "Rust",
+    settings: [{ label: "Toolchain Path", render: (props) => <ToolchainPathField {...props} /> }],
   },
   {
     name: "Terminal",

@@ -1,13 +1,13 @@
 import type { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { getSandboxEnvironment, getSystemdEnvironment } from "../environment.ts";
+import { getSandboxEnvironment, getSystemdEnvironment, getUserEnvironment } from "../environment.ts";
 import { filesIn } from "../file-access.ts";
 import { getConfigDirectory } from "../preferences.ts";
 import { createQueue } from "../queue.ts";
-import { type Run, runDirectly, spawnCommand } from "../run.ts";
+import { type Run, runDirectly, type StartService, spawnCommand, spawnService } from "../run.ts";
 import {
   createRuntimeDirectory,
   createServerName,
@@ -69,6 +69,8 @@ export interface SandboxStatus {
   missing: readonly string[];
   /** Whether something only counts once the sandbox starts again. */
   isOutdated: boolean;
+  /** Whether the project has a setup command that has not ended yet, or that waits for the user. */
+  needsSetup: boolean;
   /** What of the user's own it can read, as all sandboxes of the workspace. */
   paths: readonly string[];
   /** Whether those are the ones that the server found. */
@@ -93,8 +95,11 @@ export interface TerminalPlace {
   env: Record<string, string>;
   /** Where it finds the images that are pasted in it. */
   imageDirectory: string;
-  /** Returns the command that runs a shell in the sandbox, and how to end all that it leaves behind. */
-  enter: (command: readonly string[]) => { command: string[]; stop: () => void };
+  /**
+   * Returns the command that runs a shell in the sandbox, and how to end all that it leaves behind. If the setup command
+   * of the project runs before the shell, there is something to call once that has ended.
+   */
+  enter: (command: readonly string[]) => { command: string[]; stop: () => void; finishSetup?: () => void };
 }
 
 interface SessionRow {
@@ -148,6 +153,9 @@ const RETRY_DELAY = 10_000;
 const MAX_CONFIG_SIZE = 256 * 1024;
 /** A program can make up as many as it likes. */
 const MAX_REQUESTS = 50;
+
+/** Those of the user that also count for what is not a terminal, as they tell where the tools for a language are. */
+const TOOL_VARIABLES = /^(RUSTUP_HOME|RUSTUP_TOOLCHAIN|CARGO_HOME)$/;
 
 /** These lead out of the sandbox, or are what it is about. The first kind would count for bwrap itself. */
 const RESERVED_VARIABLES = /^(LD_.*|HOME|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS)$/;
@@ -211,6 +219,9 @@ export function openSandboxes(
   const removeVariable = db.query<null, [{ workspaceId: number; sessionId: number | null; name: string }]>(
     "DELETE FROM variables WHERE workspace_id = $workspaceId AND session_id IS $sessionId AND name = $name",
   );
+  const findToolchain = db.query<{ path: string }, []>(
+    "SELECT value AS path FROM preferences WHERE key = 'rust.toolchain' AND value != ''",
+  );
   const addVariable = db.query<
     null,
     [{ workspaceId: number; sessionId: number | null; name: string; value: string }]
@@ -223,6 +234,8 @@ export function openSandboxes(
   const serverName = createServerName();
   let isClean = false;
   const running = new Map<number, Running>();
+  /** The ids of the sessions with a setup command that runs now. */
+  const settingUp = new Set<number>();
   const watchers = new Set<Watcher>();
   /** The last ones that were read, by the ids of the sessions. An error is that of the file. */
   const configs = new Map<number, SandboxConfig | ConfigError>();
@@ -257,11 +270,16 @@ export function openSandboxes(
     const places = { workspace: session.directory, clone: session.worktree, configDirectory: directory };
     const paths = parsePaths(session.paths);
     const linked = listLinkedPaths(paths, process.env.PATH, directory);
-    const own = listUserMounts([...paths, ...linked], directory);
+    const own = listUserMounts([...new Set([...paths, ...linked, ...listToolchains()])], directory);
     return [...own, ...listProjectMounts(config, places, own)];
   };
+  /** The one that the user picked, if it is there. Without that, a sandbox still has all of the others. */
+  const listToolchains = () => {
+    const path = findToolchain.get()?.path;
+    return path !== undefined && existsSync(path) ? [path] : [];
+  };
   const getVersion = (session: SessionRow, { read, write, devices, memory, processes }: SandboxConfig) =>
-    JSON.stringify([session.paths, read, write, devices, memory, processes]);
+    JSON.stringify([session.paths, listToolchains(), read, write, devices, memory, processes]);
 
   const listAllowed = (session: Pick<SessionRow, "id" | "workspaceId">): Target[] => {
     const rules = listRules.all({ id: session.workspaceId }).filter(({ isAllowed }) => isAllowed);
@@ -439,7 +457,7 @@ export function openSandboxes(
   const getImagePath = (id: number) => join(directory, "pasted-images", `session-${id}`);
   /** What of the server's own a sandbox can read. */
   const prepareOwnMounts = (id: number) =>
-    [join(directory, "shell-hooks"), getImagePath(id)].map((path) => {
+    [join(directory, "shell-hooks"), join(directory, "language-servers"), getImagePath(id)].map((path) => {
       mkdirSync(path, { recursive: true, mode: 0o700 });
       return { source: path, target: path, access: "read" as const };
     });
@@ -449,6 +467,14 @@ export function openSandboxes(
     const config = configs.get(session.id);
     if (session.isSetUp || !config || config instanceof ConfigError) return;
     return findAsks(config, parseApproved(session)).length === 0 ? config.setup : undefined;
+  };
+
+  /** Also true while the server has not read yet what the project declares. */
+  const needsSetup = (session: SessionRow) => {
+    if (settingUp.has(session.id)) return true;
+    if (session.isSetUp) return false;
+    const config = configs.get(session.id);
+    return config === undefined || (!(config instanceof ConfigError) && config.setup !== undefined);
   };
 
   const getStatus = (id: number): SandboxStatus | null => {
@@ -470,6 +496,7 @@ export function openSandboxes(
       requests: requests.slice(0, MAX_REQUESTS),
       rules,
       hasApproved: approved !== undefined,
+      needsSetup: needsSetup(session),
       paths: parsePaths(session.paths).map(shorten),
       hasDefaultPaths: session.paths === null,
       variables: variables.filter(({ sessionId }) => sessionId !== null).map(({ name }) => name),
@@ -479,12 +506,12 @@ export function openSandboxes(
     const items = findAsks(config, approved).map(toPendingAsk);
     const version = getVersion(session, restrictConfig(config, approved));
     const isOld = entry?.version !== undefined && entry.version !== version;
-    const needsSetup = entry?.hasHadTerminal === true && findSetup(session) !== undefined;
+    const missedSetup = entry?.hasHadTerminal === true && findSetup(session) !== undefined;
     return {
       ...common,
       asks: { version: Bun.hash(JSON.stringify(items)).toString(36), items },
       missing: config.pass.filter((name) => !variables.some((variable) => variable.name === name)),
-      isOutdated: entry?.failedAt === undefined && (isOld || needsSetup),
+      isOutdated: entry?.failedAt === undefined && (isOld || missedSetup),
     };
   };
   /** Tells the watchers of a session, or all of them, how things are now, if they do not know that yet. */
@@ -536,6 +563,11 @@ export function openSandboxes(
   return {
     /** Whether a session has a sandbox. One that does not exist has none either. */
     has: (id: number) => findSession.get({ id })?.sandbox === 1,
+    /** Whether the setup command of the project has still to run or to end. Without a sandbox, there is none. */
+    needsSetup: (id: number) => {
+      const session = findSession.get({ id });
+      return session?.sandbox === 1 && needsSetup(session);
+    },
     /** Returns how to start commands for a session. */
     getRun: (id: number): Run => {
       return async (command, options) => {
@@ -546,6 +578,31 @@ export function openSandboxes(
         // The variables of the user are only for terminals.
         const env = { ...getSandboxEnvironment(), HOME: SANDBOX_HOME };
         return spawnCommand(join(command, options.cwd), { ...options, cwd: "/" }, env);
+      };
+    },
+    /** Returns how to start services for a session, which the limits of its sandbox count for. */
+    getServiceStart: (id: number): StartService => {
+      return async (command, { cwd, variables = {} }) => {
+        const session = findSession.get({ id });
+        if (!session) throw new Error(`There is no session ${id}`);
+        if (!session.sandbox) return spawnService(command, cwd, { ...getUserEnvironment(), ...variables });
+        const sandbox = await enter(session);
+        const { set } = running.get(id)?.config ?? EMPTY_CONFIG;
+        const own = listVariables
+          .all({ workspaceId: session.workspaceId, sessionId: id })
+          .map(({ name, value }) => [name, value] as const);
+        const tools = [...Object.entries(set), ...own].filter(([name]) => TOOL_VARIABLES.test(name));
+        const scope = sandbox.enterService(command, cwd, { ...Object.fromEntries(tools), ...variables });
+        const env = { ...getSandboxEnvironment(), ...getSystemdEnvironment(), HOME: SANDBOX_HOME };
+        const service = spawnService(scope.command, "/", env);
+        // What is in the sandbox does not end with the command that brought it there.
+        const ended = service.exited.then(scope.stop);
+        const stop = async () => {
+          await scope.stop();
+          await service.stop();
+          await ended;
+        };
+        return { ...service, stop };
       };
     },
     /**
@@ -574,16 +631,24 @@ export function openSandboxes(
         enter: (command) => {
           const setup = findSetup(session);
           const terminal = sandbox.enterTerminal(command, session.worktree, declared, setup);
-          if (setup !== undefined) setSetUp.run({ worktree: session.worktree });
-          const entry = running.get(id);
-          if (!entry) return terminal;
-          entry.terminals++;
-          entry.hasHadTerminal = true;
-          const stop = () => {
-            entry.terminals--;
-            terminal.stop();
+          const finishSetup = () => {
+            if (settingUp.delete(id)) tell(id);
           };
-          return { ...terminal, stop };
+          if (setup !== undefined) {
+            setSetUp.run({ worktree: session.worktree });
+            settingUp.add(id);
+          }
+          const entry = running.get(id);
+          if (entry) {
+            entry.terminals++;
+            entry.hasHadTerminal = true;
+          }
+          const stop = () => {
+            if (entry) entry.terminals--;
+            if (setup !== undefined) finishSetup();
+            void terminal.stop();
+          };
+          return { command: terminal.command, stop, ...(setup !== undefined && { finishSetup }) };
         },
       };
     },
@@ -635,6 +700,11 @@ export function openSandboxes(
       if (!session) return;
       setApproved.run({ id: session.workspaceId, approved: null });
       await refreshConfigs(session.workspaceId);
+    },
+    /** For when the user has picked another toolchain. The sandboxes that run have it after this, if that is possible. */
+    updateToolchain: async () => {
+      await Promise.all([...running.keys()].map(updateMounts));
+      tell();
     },
     /** Whether the sandbox of a session is not as it would be if it started now. */
     isOutdated: (id: number) => getStatus(id)?.isOutdated ?? false,

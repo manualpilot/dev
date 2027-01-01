@@ -1,11 +1,11 @@
-import type { TextDocumentName } from "./open-files.ts";
+import type { TextName } from "./open-files.ts";
 import { getViewState, updateViewState, watchViewStates } from "./view-states.ts";
 
 /** The room above an anchor in pixels, which is the same as above the text. */
 const MARGIN = 16;
 
 /** Has a preview go to an anchor in its text, right away if it shows, or else once it does. */
-export function goToAnchor(name: TextDocumentName, anchor: string) {
+export function goToAnchor(name: TextName, anchor: string) {
   // It can be the one that it went to the last time.
   updateViewState(name, { anchor: undefined });
   updateViewState(name, { anchor });
@@ -19,7 +19,7 @@ export function goToAnchor(name: TextDocumentName, anchor: string) {
  */
 export function rememberScroll(
   element: HTMLElement,
-  name: TextDocumentName,
+  name: TextName,
   findAnchor: (anchor: string) => Element | undefined,
 ) {
   let { anchor, scroll: place } = getViewState(name);

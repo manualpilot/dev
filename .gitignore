@@ -1,6 +1,7 @@
 node_modules/
 dist/
 data/
+packages/language-servers/archives/
 playwright-report/
 test-results/
 .env

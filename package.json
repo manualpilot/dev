@@ -7,6 +7,7 @@
   "workspaces": {
     "packages": [
       "packages/fonts",
+      "packages/language-servers",
       "packages/server",
       "packages/web"
     ],
@@ -26,6 +27,7 @@
     "start": "NODE_ENV=production ./dist/mp-dev",
     "set-password": "bun packages/server/src/index.ts set-password",
     "update-fonts": "bun packages/fonts/update.ts",
+    "language-servers": "bun packages/language-servers/pack.ts",
     "typecheck": "tsc --noEmit -p packages/server && tsc --noEmit -p packages/web && tsc --noEmit",
     "lint": "biome check .",
     "format": "biome check --write .",

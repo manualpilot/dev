@@ -166,7 +166,7 @@ export async function startSandbox({
     throw error;
   }
 
-  let terminals = 0;
+  let scopes = 0;
   let isStopped = false;
   // Another process could get its id after this, and a command would then run there.
   child.exited.then(() => {
@@ -189,28 +189,42 @@ export async function startSandbox({
       ...command,
     ];
   };
+  /**
+   * The same for what goes on for longer. It has to be stopped too, as it does not end with the command here. It counts
+   * for the limits of the sandbox, unlike a command that only enters it.
+   */
+  const enterScope = (
+    kind: "terminal" | "service",
+    command: readonly string[],
+    cwd: string,
+    variables: Readonly<Record<string, string>>,
+  ) => {
+    const unit = `${name}-${kind}${++scopes}.scope`;
+    return {
+      command: [
+        ...[...RUN_SCOPE, `--unit=${unit}`, `--slice=${slice}`],
+        // By default, all of it would end when one program needs more memory than there is.
+        ...["--property=OOMPolicy=continue", "--property=TimeoutStopSec=2s", "--"],
+        ...enter(command, cwd, variables),
+      ],
+      /** Ends all that is left of it. */
+      stop: async () => void (await runSystemctl("stop", unit).catch(() => {})),
+    };
+  };
   return {
     enter,
-    /** The same for a terminal, which can start with the setup command of the project. It has to be stopped too. */
+    /** For a terminal, which can start with the setup command of the project. */
     enterTerminal: (
       command: readonly string[],
       cwd: string,
       variables: Readonly<Record<string, string>>,
       setup?: string,
     ) => {
-      const unit = `${name}-terminal${++terminals}.scope`;
       const full = setup === undefined ? command : ["/bin/sh", "-c", SETUP, "sh", setup, ...command];
-      return {
-        command: [
-          ...[...RUN_SCOPE, `--unit=${unit}`, `--slice=${slice}`],
-          // By default, all of it would end when one program needs more memory than there is.
-          ...["--property=OOMPolicy=continue", "--property=TimeoutStopSec=2s", "--"],
-          ...enter(full, cwd, variables),
-        ],
-        /** Ends what goes on without the terminal. */
-        stop: () => void runSystemctl("stop", unit).catch(() => {}),
-      };
+      return enterScope("terminal", full, cwd, variables);
     },
+    enterService: (command: readonly string[], cwd: string, variables: Readonly<Record<string, string>>) =>
+      enterScope("service", command, cwd, variables),
     /** Makes the links in the home directory for other mounts than those that it started with. */
     link: async (mounts: readonly Mount[]) => {
       const command = enter(["/bin/sh", "-c", LINK, ...toLinks(mounts)], "/");

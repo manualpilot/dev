@@ -292,6 +292,13 @@
               <td>The home directories of the sandboxes, with the logins of agents. Each goes with its workspace.</td>
             </tr>
             <tr>
+              <td><code>language-servers/</code></td>
+              <td>
+                What finds errors and definitions in code. Each comes with mp-dev, and is unpacked here when it is first
+                used.
+              </td>
+            </tr>
+            <tr>
               <td><code>cert.pem</code>, <code>key.pem</code></td>
               <td>The certificate and its key, for <a href="#https">HTTPS</a>. You add these yourself.</td>
             </tr>
@@ -336,6 +343,7 @@
       <pre><code>git clone https://github.com/manualpilot/dev.git
 cd dev
 bun install
+bun run language-servers
 bun run set-password
 bun run dev</code></pre>
       <p>
@@ -354,6 +362,13 @@ bun run dev</code></pre>
             <tr>
               <td><code>bun run dev</code></td>
               <td>Starts the server, and reloads it after each change.</td>
+            </tr>
+            <tr>
+              <td><code>bun run language-servers</code></td>
+              <td>
+                Downloads the language servers that are not there yet, for this computer. For another one, add
+                <code>x64</code> or <code>arm64</code>. The build and the tests need them.
+              </td>
             </tr>
             <tr>
               <td><code>bun run set-password</code></td>

@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { applyUpdate, Doc, encodeStateAsUpdate, encodeStateVector, mergeUpdates } from "yjs";
 import type { FileAccess } from "./file-access.ts";
 import { FILE_TEXT } from "./file-text.ts";
+import type { FileProblems } from "./language-servers/types.ts";
 import { createQueue } from "./queue.ts";
 import { findEdits } from "./text-edits.ts";
 import { decode, encode, type Format, isText, MAX_SIZE } from "./text-format.ts";
@@ -26,9 +27,10 @@ export type FileStatus = {
     }
 );
 
-/** What those that have a file open get to know about it. Each message has one of the two. */
+/** What those that have a file open get to know about it. Each message has one of these. */
 export type FileMessage =
   | FileStatus
+  | FileProblems
   | {
       /** Its text in the last commit, or null if that does not have it. */
       committed: string | null;
@@ -53,6 +55,8 @@ interface SharedFileOptions {
   onStatus: (status: FileStatus) => void;
   /** Called at first, and each time that this changes: whether there is text that is not in the file yet. */
   onUnsaved: (isUnsaved: boolean) => void;
+  /** Called each time that another text is in the file, and all of it is in the document too. */
+  onSaved?: () => void;
 }
 
 /** In milliseconds. This is how long it can take until a change to the file shows. */
@@ -78,7 +82,7 @@ export function isWorktreePath(path: string) {
  */
 export async function openFile(
   file: string,
-  { access, shared, stored, store, onStatus, onUnsaved }: SharedFileOptions,
+  { access, shared, stored, store, onStatus, onUnsaved, onSaved }: SharedFileOptions,
 ) {
   const id = stored?.id ?? crypto.randomUUID();
   const disk = new Doc();
@@ -155,8 +159,10 @@ export async function openFile(
     } else {
       format = now.format;
       state = now.readOnly ? { readOnly: true } : {};
+      const isNew = now.text !== toText(disk);
       receive(now.text);
       setUnsaved(!isSaved());
+      if (isNew && isSaved()) onSaved?.();
       if (isUnsaved) saveSoon();
     }
     updateStatus();
@@ -172,6 +178,7 @@ export async function openFile(
       saveError = "The server could not save this file";
     } else {
       saveError = undefined;
+      onSaved?.();
       await read();
     }
     setUnsaved(!isSaved());

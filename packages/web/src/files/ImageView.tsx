@@ -2,14 +2,14 @@ import { useDrag } from "@mantine/hooks";
 import type { editor } from "modern-monaco/editor-core";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { passFocus } from "./focus.ts";
-import type { TextDocumentName } from "./open-files.ts";
+import type { TextName } from "./open-files.ts";
 import { Failure } from "./placeholders.tsx";
 import { getViewState, updateViewState } from "./view-states.ts";
 import { findFit, keepInPlace, setZoom, useZoom, zoomByWheel } from "./zooms.ts";
 import "./ImageView.css";
 
 interface ImageViewProps {
-  name: TextDocumentName;
+  name: TextName;
   /** A data URI. */
   src: string;
   title: string;

@@ -16,8 +16,9 @@ import { DataSourcesView } from "../databases/DataSourcesView.tsx";
 import { QueryView } from "../databases/QueryView.tsx";
 import { isQueryId } from "../databases/query-views.ts";
 import { BufferView } from "../files/BufferView.tsx";
+import { ExternalFilePage } from "../files/ExternalFilePage.tsx";
 import { FilePage } from "../files/FilePage.tsx";
-import { isBufferId, toFilePath } from "../files/file-views.ts";
+import { isBufferId, toExternalPath, toFilePath } from "../files/file-views.ts";
 import { ForwardsView } from "../forwards/ForwardsView.tsx";
 import { SandboxView } from "../sandbox/SandboxView.tsx";
 import { SANDBOX_VIEW } from "../sandbox/status.ts";
@@ -35,8 +36,11 @@ export interface View {
   title: string;
   /** Stands for it in the bar of a side panel. */
   icon: Icon;
-  /** What a tab is for. Undefined for the views that the side panels have at first, which are never a tab. */
-  kind?: "File" | "Buffer" | "Terminal" | "Query" | "Search";
+  /**
+   * What a tab is for, where "External" is a file outside of the worktree. Undefined for the views that the side panels
+   * have at first, which are never a tab.
+   */
+  kind?: "File" | "External" | "Buffer" | "Terminal" | "Query" | "Search";
   content: ReactNode;
   /** Goes next to the title in a side panel. */
   action?: ReactNode;
@@ -64,6 +68,17 @@ export function findTabView(id: string, name?: string, language?: string): View 
   if (path !== undefined) {
     const title = path.replace(/.*\//s, "");
     return { id, title, icon: IconFile, kind: "File", content: <FilePage path={path} /> };
+  }
+  const externalPath = toExternalPath(id);
+  if (externalPath !== undefined) {
+    const title = name ?? externalPath.replace(/.*\//s, "");
+    return {
+      id,
+      title,
+      icon: IconFile,
+      kind: "External",
+      content: <ExternalFilePage path={externalPath} title={title} />,
+    };
   }
   if (isBufferId(id)) {
     const title = name ?? "Buffer";

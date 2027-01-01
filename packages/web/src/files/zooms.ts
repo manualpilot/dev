@@ -1,4 +1,4 @@
-import type { TextDocumentName } from "./open-files.ts";
+import type { TextName } from "./open-files.ts";
 import { updateViewState, useViewState } from "./view-states.ts";
 
 /** How large an image shows. */
@@ -17,11 +17,11 @@ const [MIN_SCALE, MAX_SCALE] = [0.05, 32];
 const MARGIN = 16;
 
 /** It is undefined until the image shows. */
-export function useZoom(name: TextDocumentName) {
+export function useZoom(name: TextName) {
   return useViewState(name, "zoom");
 }
 
-export function setZoom(name: TextDocumentName, zoom: Zoom) {
+export function setZoom(name: TextName, zoom: Zoom) {
   updateViewState(name, { zoom });
 }
 

@@ -259,6 +259,8 @@ interface Shell {
   imageDirectory: string;
   /** Ends what goes on without the terminal. */
   stop: () => void;
+  /** To call once the first command has ended, if that is the setup command of the project. */
+  finishSetup?: () => void;
 }
 
 interface ShellOptions {
@@ -464,6 +466,7 @@ class Terminal {
     const answer = this.#tracker.read(output);
     if (answer) this.#shell?.process.terminal?.write(answer);
     if (this.status !== status) this.#onStatus();
+    if (this.#tracker.hasEnded) this.#shell?.finishSetup?.();
     for (const [window, viewer] of this.#windows) {
       if (viewer.isBehind) continue;
       window.sendBinary(output);
@@ -552,9 +555,9 @@ function spawnShell(
     return { process, isWrapped: false, imageDirectory: getImageDirectory(directory), stop: () => {} };
   }
   // The other commands around it would not pass on such a name.
-  const { command: full, stop } = place.enter([...command, "-l"]);
+  const { command: full, stop, finishSetup } = place.enter([...command, "-l"]);
   const process = Bun.spawn(full, { ...options, cwd: "/" });
-  return { process, isWrapped: true, imageDirectory: place.imageDirectory, stop };
+  return { process, isWrapped: true, imageDirectory: place.imageDirectory, stop, finishSetup };
 }
 
 /** The system tells the shell, which ends with all that runs in it. */

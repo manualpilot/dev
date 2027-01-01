@@ -15,10 +15,14 @@
     "packages/fonts": {
       "name": "@manualpilot/mp-dev-fonts",
     },
+    "packages/language-servers": {
+      "name": "@manualpilot/mp-dev-language-servers",
+    },
     "packages/server": {
       "name": "@manualpilot/mp-dev-server",
       "dependencies": {
         "@hocuspocus/server": "4.11.0",
+        "@manualpilot/mp-dev-language-servers": "workspace:*",
         "@manualpilot/mp-dev-web": "workspace:*",
         "elysia": "catalog:",
         "modern-monaco": "catalog:",
@@ -134,6 +138,8 @@
     "@mantine/hooks": ["@mantine/hooks@9.9.2", "", { "peerDependencies": { "react": "^19.2.0", "react-dom": "^19.2.0" } }, "sha512-1CC1enLKlQ8n9x5lAV/ejhL+Wq8ie6Jtu8oSRiHuVJ0wjKRo+5I5y5ApRbuFVDImCkZBRsmKAMmcHw1d2Itg2w=="],
 
     "@manualpilot/mp-dev-fonts": ["@manualpilot/mp-dev-fonts@workspace:packages/fonts"],
+
+    "@manualpilot/mp-dev-language-servers": ["@manualpilot/mp-dev-language-servers@workspace:packages/language-servers"],
 
     "@manualpilot/mp-dev-server": ["@manualpilot/mp-dev-server@workspace:packages/server"],
 

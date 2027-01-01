@@ -54,9 +54,15 @@ export class StatusTracker {
   #isDoubtful = false;
   /** The end of the output, where a mark can have started. */
   #rest = "";
+  #hasEnded = false;
 
   get status() {
     return this.#command === "running" ? (this.#findReported() ?? "running") : this.#command;
+  }
+
+  /** Whether there was a mark for the end of a command, or for the first prompt. */
+  get hasEnded() {
+    return this.#hasEnded;
   }
 
   /** Returns what the terminal has to answer to the program. */
@@ -72,6 +78,7 @@ export class StatusTracker {
       if (hook === undefined) continue;
       this.#command = exitCode === undefined ? "running" : this.#findResult(Number(exitCode));
       this.#hasHooks = true;
+      this.#hasEnded ||= exitCode !== undefined;
     }
     this.#rest = text.slice(Math.max(end, text.length - MAX_MARK_LENGTH + 1));
     return answer;

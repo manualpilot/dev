@@ -1,5 +1,6 @@
 import { ActionIcon } from "@mantine/core";
 import { IconEye } from "@tabler/icons-react";
+import type { ReactNode } from "react";
 import { TextView, type TextViewProps } from "./FileView.tsx";
 import { LanguagePicker } from "./LanguagePicker.tsx";
 import { MARKDOWN } from "./languages.ts";
@@ -12,11 +13,14 @@ interface TextPageProps extends Omit<TextViewProps, "preview"> {
   label: string;
   /** Whether the text is that of an SVG, which shows as an image at first. */
   isSvg?: boolean;
+  /** Goes next to the type, and below the bar. */
+  mark?: ReactNode;
+  notice?: ReactNode;
   onPickLanguage: (language: string) => void;
 }
 
 /** The editor with a file or a buffer, below a bar that tells which one it is and what type it has. */
-export function TextPage({ label, isSvg = false, onPickLanguage, ...props }: TextPageProps) {
+export function TextPage({ label, isSvg = false, mark, notice, onPickLanguage, ...props }: TextPageProps) {
   const { name, language } = props;
   const kind = isSvg ? "svg" : language === MARKDOWN ? "markdown" : undefined;
   const isPreview = usePreview(name, isSvg) && kind !== undefined;
@@ -35,11 +39,13 @@ export function TextPage({ label, isSvg = false, onPickLanguage, ...props }: Tex
           <IconEye size={14} />
         </ActionIcon>
       )}
+      {mark}
       <LanguagePicker language={language} onPick={onPickLanguage} />
     </>
   );
   return (
     <PageWithBar label={label} actions={actions}>
+      {notice}
       <TextView {...props} preview={isPreview ? kind : undefined} />
     </PageWithBar>
   );

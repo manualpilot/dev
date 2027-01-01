@@ -6,13 +6,20 @@ import type {
   SessionDocumentName,
 } from "@manualpilot/mp-dev-server/documents";
 import { FILE_TEXT, FILLED_IN } from "@manualpilot/mp-dev-server/file-text";
+import type { FileProblem } from "@manualpilot/mp-dev-server/language-servers";
 import type { FileMessage, FileStatus } from "@manualpilot/mp-dev-server/shared-file";
 import type { editor, IRange } from "modern-monaco/editor-core";
 import { Doc } from "yjs";
 import { api } from "../api.ts";
+import { markProblems } from "../language-servers/problems.ts";
+import type { QuestionSource } from "../language-servers/providers.ts";
+import { setFileServer } from "../language-servers/servers.ts";
+import { encodeState, findRange, toSharedPosition } from "../language-servers/shared-places.ts";
 import { connect } from "../useSharedDocument.ts";
 import { bindText } from "./binding.ts";
 import { shareCursors } from "./collaborators.ts";
+import { ExternalFile } from "./external-files.ts";
+import type { ExternalName } from "./file-views.ts";
 import { PLAIN_TEXT } from "./languages.ts";
 import { markLineChanges } from "./line-changes.ts";
 import type { Monaco } from "./monaco.ts";
@@ -25,22 +32,63 @@ export type FileState =
 /** The document of something that the editor can show. */
 export type TextDocumentName = FileDocumentName | BufferDocumentName | QueryDocumentName;
 
+/** The same, and a file outside of the worktree, which has no document. */
+export type TextName = TextDocumentName | ExternalName;
+
+/** What a tab with an editor needs. */
+export interface EditorFile {
+  setLanguage: (language: string) => void;
+  /** Calls back with what shows now, if that is known, and each time that it is something else. */
+  show: (onChange: (state: FileState) => void) => void;
+  hide: () => void;
+  /** For after it is hidden, when it is not going to show again. */
+  forget: () => void;
+  /** Makes an editor the one that shows this file. Returns a function to call before that one is gone. */
+  attach: (editor: editor.ICodeEditor) => () => void;
+  /** Selects a part of the text, and scrolls to it. If it does not show yet, that waits for it. */
+  select: (range: IRange) => void;
+  /** Has the server save the text right away, if it can be saved. */
+  save: () => void;
+  /** Waits until the server has all changes. */
+  flush: () => Promise<void>;
+}
+
 /** The files, buffers and queries that have a tab, once they have shown in this window. */
-const files = new Map<TextDocumentName, OpenFile>();
+const files = new Map<TextName, OpenFile | ExternalFile>();
 let modelCount = 0;
 
 /**
  * Finds a file, buffer or query that has shown before, with what can be undone. A new one is plain text until it gets
  * another language.
  */
-export function findFile(monaco: Monaco, name: TextDocumentName) {
-  const file = files.get(name) ?? new OpenFile(monaco, name);
+export function findFile(monaco: Monaco, name: TextDocumentName): OpenFile;
+export function findFile(monaco: Monaco, name: TextName): EditorFile;
+export function findFile(monaco: Monaco, name: TextName) {
+  const file =
+    files.get(name) ?? (isExternal(name) ? new ExternalFile(monaco, name) : new OpenFile(monaco, name));
   files.set(name, file);
   return file;
 }
 
+function isExternal(name: TextName): name is ExternalName {
+  return /^session-\d+:external:/.test(name);
+}
+
+/** Finds the model of a file that is open. Its address can be one from before the file moved. */
+export function findOpenModel(name: FileDocumentName) {
+  const file = files.get(name);
+  return file instanceof OpenFile ? file.model : undefined;
+}
+
+/** Finds the file, buffer or query that is open with a model of the editor. */
+export function findFileByModel(model: editor.ITextModel) {
+  return [...files.values()].find(
+    (file): file is OpenFile => file instanceof OpenFile && file.model === model,
+  );
+}
+
 /** Forgets the files, buffers and queries of a session other than these, as their tabs are closed. */
-export function keepFiles(session: SessionDocumentName, names: readonly TextDocumentName[]) {
+export function keepFiles(session: SessionDocumentName, names: readonly TextName[]) {
   keepViewStates(session, names);
   for (const [name, file] of files) {
     const isInSession = name.startsWith(`${session}/`) || name.startsWith(`${session}:`);
@@ -66,7 +114,7 @@ export async function saveBuffer(name: BufferDocumentName, to: FileDocumentName)
   await file?.flush();
   const { error } = await api.buffers.save.post({ name, to });
   if (error) return error.status === 409 ? error.value.error : "The server could not save this buffer";
-  if (file) relocate(file, name, to);
+  if (file instanceof OpenFile) relocate(file, name, to);
 }
 
 /** Finds out whether a buffer has no text, also from other windows. It does not count as empty if that is not known. */
@@ -94,7 +142,11 @@ function relocate(file: OpenFile, name: TextDocumentName, to: FileDocumentName) 
 
 /** The files that have shown in this window, from a place that is that of a file or a directory. */
 function findFiles(place: FileDocumentName) {
-  return [...files].filter(([name]) => name === place || name.startsWith(`${place}/`));
+  return [...files].flatMap(([name, file]) =>
+    file instanceof OpenFile && (name === place || name.startsWith(`${place}/`))
+      ? [[file.name, file] as const]
+      : [],
+  );
 }
 
 function flushFiles(place: FileDocumentName) {
@@ -187,7 +239,7 @@ export async function saveFileLanguage(name: FileDocumentName, language: string 
  * A file, buffer or query that this window has open, with the document that all windows share. It is only connected while
  * it shows, but the document stays, and gets what is new when the file shows again.
  */
-export class OpenFile {
+export class OpenFile implements EditorFile {
   readonly #monaco: Monaco;
   #name: TextDocumentName;
   #language = PLAIN_TEXT;
@@ -196,6 +248,8 @@ export class OpenFile {
   #status: FileStatus | undefined;
   /** The text in the last commit, or null if that does not have the file. */
   #committed: string | null = null;
+  /** What its language server has found. */
+  #problems: readonly FileProblem[] = [];
   /** This is there once the document is. */
   #model: editor.ITextModel | undefined;
   #lineMarks: ReturnType<typeof markLineChanges> | undefined;
@@ -210,6 +264,34 @@ export class OpenFile {
   constructor(monaco: Monaco, name: TextDocumentName) {
     this.#monaco = monaco;
     this.#name = name;
+  }
+
+  get name() {
+    return this.#name;
+  }
+
+  /** What the editor shows, once it is there. */
+  get model() {
+    return this.#model;
+  }
+
+  /** What it takes to ask its language server something. Only a file in the worktree has one. */
+  toSource(): QuestionSource | undefined {
+    const [model, text] = [this.#model, this.#doc.getText(FILE_TEXT)];
+    if (!model || !isFile(this.#name)) return;
+    return {
+      describe: () => ({ name: this.#name, state: encodeState(text) }),
+      toShared: (position) => toSharedPosition(text, model.getOffsetAt(position)),
+      find: (edit) => (model.isDisposed() ? undefined : findRange(model, text, edit)),
+    };
+  }
+
+  /** The session and the path that it has now, if it is a file in the worktree. */
+  toPlace() {
+    if (!isFile(this.#name)) return;
+    const index = this.#name.indexOf("/");
+    const session = this.#name.slice(0, index) as SessionDocumentName;
+    return { session, file: { path: this.#name.slice(index + 1) } };
   }
 
   setLanguage(language: string) {
@@ -316,11 +398,18 @@ export class OpenFile {
           this.#lineMarks?.compareWith(this.#committed);
           return;
         }
+        if ("problems" in message) {
+          this.#problems = message.problems;
+          this.#markProblems();
+          if (isFile(this.#name)) setFileServer(this.#name, message.languageServer);
+          return;
+        }
         this.#status = message;
         this.#update();
       },
       onSynced: () => {
         this.#model ??= this.#createModel();
+        this.#markProblems();
         this.#replace();
         this.#select();
         this.#update();
@@ -338,6 +427,13 @@ export class OpenFile {
       const { readOnly = false, saveError } = this.#status;
       this.#onChange({ model: this.#model, readOnly, saveError });
     }
+  }
+
+  /** They are for the text that the server has, and can come before that. */
+  #markProblems() {
+    const session = this.toPlace()?.session;
+    if (!this.#model || !session || !this.#provider?.isSynced) return;
+    markProblems(this.#monaco, this.#model, this.#doc.getText(FILE_TEXT), session, this.#problems);
   }
 
   /** Until the text is the one that the server has, there can be more in it from other windows. */
@@ -366,6 +462,7 @@ export class OpenFile {
     if (!this.#isForgotten) return;
     this.#model?.dispose();
     this.#doc.destroy();
+    if (isFile(this.#name)) setFileServer(this.#name, null);
   }
 
   /** For when the server has another document now, which cannot be put together with this one. */
@@ -380,6 +477,7 @@ export class OpenFile {
     this.#doc.destroy();
     this.#doc = new Doc();
     this.#status = undefined;
+    this.#problems = [];
     // Without a document of its own, there is another reason, such as that the session is closed.
     if (this.#onChange && isKnown) this.#provider = this.#connect();
   }
@@ -401,4 +499,9 @@ export class OpenFile {
     this.#lineMarks.compareWith(this.#committed);
     return model;
   }
+}
+
+/** Whether a text is that of a file, and not that of a buffer or a query. */
+function isFile(name: TextDocumentName): name is FileDocumentName {
+  return /^session-\d+\//.test(name);
 }

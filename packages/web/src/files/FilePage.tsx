@@ -1,7 +1,9 @@
+import { ServerMark } from "../language-servers/ServerMark.tsx";
+import { ServerNotice } from "../language-servers/ServerNotice.tsx";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { ImagePage } from "./ImagePage.tsx";
 import { isImage, isSvg } from "./images.ts";
-import { findLanguage } from "./monaco.ts";
+import { findLanguage } from "./languages.ts";
 import { saveFileLanguage } from "./open-files.ts";
 import { toName } from "./paths.ts";
 import { TextPage } from "./TextPage.tsx";
@@ -20,6 +22,8 @@ export function FilePage({ path }: { path: string }) {
       title={title}
       label={path}
       isSvg={isSvg(path)}
+      mark={<ServerMark name={name} />}
+      notice={<ServerNotice name={name} />}
       language={languages?.find((file) => file.path === path)?.language ?? ownLanguage}
       onPickLanguage={(picked) => saveFileLanguage(name, picked === ownLanguage ? null : picked)}
     />

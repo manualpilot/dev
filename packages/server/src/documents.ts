@@ -14,6 +14,10 @@ import type { FileLanguage, openFileLanguages } from "./file-languages.ts";
 import { FILE_TEXT, FILLED_IN } from "./file-text.ts";
 import { type Files, watchFiles } from "./files.ts";
 import type { Forward, openForwards } from "./forwards.ts";
+import { toOffsetEdits } from "./language-servers/answers.ts";
+import type { openLanguageServers } from "./language-servers/language-servers.ts";
+import type { TextEdit } from "./language-servers/protocol.ts";
+import type { LanguageServerStatus } from "./language-servers/types.ts";
 import { OPEN_DIRECTORIES } from "./open-directories.ts";
 import { createQueue } from "./queue.ts";
 import { SandboxError } from "./sandbox/bubblewrap.ts";
@@ -21,6 +25,7 @@ import type { openSandboxes, SandboxStatus } from "./sandbox/sandboxes.ts";
 import { type FileMessage, isWorktreePath, openFile, type StoredFile } from "./shared-file.ts";
 import { BUFFER_VIEW_PREFIX, QUERY_VIEW_PREFIX, TABS, type TabName, toQueryTitle } from "./tabs.ts";
 import type { openTerminals, TerminalStates } from "./terminals.ts";
+import { decode, isText, MAX_SIZE } from "./text-format.ts";
 
 /** In bytes. What shows an image has all of it in the page. */
 const MAX_IMAGE_SIZE = 20 * 1024 * 1024;
@@ -59,6 +64,8 @@ export interface SessionStatus {
   languages: readonly FileLanguage[];
   /** What there is to know about its sandbox, or null if it has none. */
   sandbox: SandboxStatus | null;
+  /** Those that it has now. */
+  languageServers: readonly LanguageServerStatus[];
 }
 
 /** What would be lost if a session closes. */
@@ -92,6 +99,7 @@ export function openDocuments(
   dataSources: ReturnType<typeof openDataSources>,
   languages: ReturnType<typeof openFileLanguages>,
   sandboxes: ReturnType<typeof openSandboxes>,
+  languageServers: ReturnType<typeof openLanguageServers>,
 ) {
   const load = db.query<{ state: Uint8Array }, [{ name: string }]>(
     "SELECT state FROM documents WHERE name = $name",
@@ -205,9 +213,12 @@ export function openDocuments(
   const dataSourceWatchers = new WeakMap<Doc, ReturnType<typeof dataSources.watch>>();
   const languageWatchers = new WeakMap<Doc, ReturnType<typeof languages.watch>>();
   const sandboxWatchers = new WeakMap<Doc, ReturnType<typeof sandboxes.watch>>();
+  const serverWatchers = new WeakMap<Doc, ReturnType<typeof languageServers.watch>>();
   /** For the documents of the files that are open. */
   const openFiles = new WeakMap<Doc, Awaited<ReturnType<typeof openFile>>>();
   const committedWatchers = new WeakMap<Doc, ReturnType<typeof watchCommitted>>();
+  /** What the language servers know about them. Only those that a window has open are there. */
+  const checkedFiles = new WeakMap<Doc, ReturnType<typeof languageServers.openFile>>();
   const toMessage = (content: Partial<SessionStatus> | FileMessage) => JSON.stringify(content);
 
   /** The files with text that is not on the disk yet. One that could not be saved stays here when it closes. */
@@ -284,6 +295,7 @@ export function openDocuments(
         store: ({ id: documentId, ...stored }) => saveFile.run({ id, path, documentId, ...stored }),
         onStatus: (status) => document.broadcastStateless(toMessage(status)),
         onUnsaved: (isUnsaved) => setUnsaved(documentName, isUnsaved),
+        onSaved: () => checkedFiles.get(document)?.save(),
       });
       openFiles.set(document, file);
       document.on("destroy", file.stop);
@@ -324,6 +336,10 @@ export function openDocuments(
         document.broadcastStateless(toMessage({ sandbox })),
       );
       sandboxWatchers.set(document, sandboxWatcher);
+      const serverWatcher = languageServers.watch(id, (languageServers) =>
+        document.broadcastStateless(toMessage({ languageServers })),
+      );
+      serverWatchers.set(document, serverWatcher);
       document.getMap(TABS).observe(({ changes }) => {
         for (const [viewId, { action }] of changes.keys) {
           if (action !== "delete") continue;
@@ -339,6 +355,7 @@ export function openDocuments(
       document.on("destroy", dataSourceWatcher.stop);
       document.on("destroy", languageWatcher.stop);
       document.on("destroy", sandboxWatcher.stop);
+      document.on("destroy", serverWatcher.stop);
     },
     onStateless: async ({ document, payload }) => {
       if (payload === "save") await openFiles.get(document)?.save();
@@ -359,9 +376,17 @@ export function openDocuments(
     connected: async ({ connection, documentName }) => {
       const text = findText(documentName);
       if (text) return connection.sendStateless(toMessage({ id: text.id }));
-      const isFile = parseSessionName(documentName)?.path !== undefined;
+      const { id, path } = parseSessionName(documentName) ?? {};
+      const isFile = path !== undefined;
       if (!isFile) announceChange(documents);
       const { document } = connection;
+      if (id !== undefined && isFile && !checkedFiles.has(document)) {
+        const checked = languageServers.openFile(id, path, document, (problems) =>
+          document.broadcastStateless(toMessage(problems)),
+        );
+        checkedFiles.set(document, checked);
+        if (checked) document.on("destroy", checked.stop);
+      }
       const content = isFile
         ? openFiles.get(document)?.status()
         : {
@@ -373,11 +398,14 @@ export function openDocuments(
             dataSources: dataSourceWatchers.get(document)?.current(),
             languages: languageWatchers.get(document)?.current(),
             sandbox: sandboxWatchers.get(document)?.current(),
+            languageServers: serverWatchers.get(document)?.current(),
           };
       // What is not there yet, it gets with the others.
       if (content !== undefined) connection.sendStateless(toMessage(content));
       const committed = committedWatchers.get(document)?.current();
       if (committed !== undefined) connection.sendStateless(toMessage({ committed }));
+      const problems = checkedFiles.get(document)?.current();
+      if (problems) connection.sendStateless(toMessage(problems));
     },
     onDisconnect: async ({ documentName }) => {
       if (findText(documentName) || parseSessionName(documentName)?.path !== undefined) return;
@@ -472,6 +500,56 @@ export function openDocuments(
         await (await documents.openDirectConnection(name)).disconnect();
       }
       return !unsaved.has(name);
+    },
+    /** Reads the text of a file, with what is not saved yet. Returns undefined if it has none that can show. */
+    readText: async (name: string) => {
+      const document = documents.documents.get(name);
+      const status = document && openFiles.get(document)?.status();
+      if (document && status && !("error" in status)) return document.getText(FILE_TEXT).toString();
+      const { file, access } = locate(name) ?? {};
+      if (file === undefined || !access) return;
+      try {
+        const stats = await access.stat(file);
+        if (!stats.isFile() || stats.size > MAX_SIZE) return;
+        const bytes = await access.read(file);
+        return isText(bytes) ? decode(bytes).text : undefined;
+      } catch {}
+    },
+    /**
+     * Changes the texts of some files that no window has open, and saves them. The edits of each file are all for the text
+     * that it has before them. Returns what went wrong, if anything.
+     */
+    edit: async (changes: ReadonlyMap<string, readonly TextEdit[]>): Promise<string | undefined> => {
+      const describe = (name: string) =>
+        `The server could not change '${parseSessionName(name)?.path ?? ""}'`;
+      // Before any of them changes, as this can go wrong for only one.
+      for (const name of changes.keys()) {
+        const { file, access } = locate(name) ?? {};
+        const isPossible =
+          file !== undefined && !unsaved.has(name) && (await access?.isWritable(file).catch(() => false));
+        if (!isPossible) return describe(name);
+      }
+      for (const [name, edits] of changes) {
+        const connection = await documents.openDirectConnection(name);
+        try {
+          const status = connection.document && openFiles.get(connection.document)?.status();
+          if (!status || "error" in status || status.readOnly) return describe(name);
+          await connection.transact((document) => {
+            const text = document.getText(FILE_TEXT);
+            for (const { start, end, text: insert } of toOffsetEdits(edits, text.toString())) {
+              text.delete(start, end - start);
+              text.insert(start, insert);
+            }
+          });
+          if (connection.document) await openFiles.get(connection.document)?.save();
+        } catch {
+          // Two of the edits are for the same part.
+          return describe(name);
+        } finally {
+          await connection.disconnect();
+        }
+        if (unsaved.has(name)) return describe(name);
+      }
     },
     /** Reads an image as a data URI. Returns undefined if the file is not one that can show. */
     readImage: async (name: string) => {

@@ -14,6 +14,8 @@ import {
 import { createFileLanguagesApi, openFileLanguages } from "./file-languages.ts";
 import { createForwardsApi, openForwards } from "./forwards.ts";
 import { collectIcons } from "./icons.ts" with { type: "macro" };
+import { createLanguageApi } from "./language-servers/api.ts";
+import { openLanguageServers } from "./language-servers/language-servers.ts";
 import { collectLicenses } from "./licenses.ts" with { type: "macro" };
 import { createPreferencesApi, openPreferences } from "./preferences.ts";
 import { createSandboxesApi, createSandboxSettingsApi } from "./sandbox/api.ts";
@@ -33,6 +35,10 @@ export interface ApiParts {
   /** These have to be for the same sandboxes. */
   forwards?: ReturnType<typeof openForwards>;
   terminals?: ReturnType<typeof openTerminals>;
+  languageServers?: (
+    sandboxes: ReturnType<typeof openSandboxes>,
+    languages: ReturnType<typeof openFileLanguages>,
+  ) => ReturnType<typeof openLanguageServers>;
   updates?: ReturnType<typeof openUpdates>;
 }
 
@@ -42,11 +48,13 @@ export function createApi(
     sandboxes = openSandboxes(db),
     forwards = openForwards(db, sandboxes),
     terminals = openTerminals(db, sandboxes),
+    languageServers: openServers = (sandboxes, languages) => openLanguageServers(db, sandboxes, languages),
     updates = openUpdates(db),
   }: ApiParts = {},
 ) {
   const dataSources = openDataSources(db, sandboxes);
   const languages = openFileLanguages(db);
+  const languageServers = openServers(sandboxes, languages);
   const search = openSearch(db, sandboxes);
   const { documents, files, buffers, queries, findLosses } = openDocuments(
     db,
@@ -55,12 +63,14 @@ export function createApi(
     dataSources,
     languages,
     sandboxes,
+    languageServers,
   );
   const preferences = openPreferences(db);
   const clones = openClones(db);
   const sessions = querySessions(db, documents, preferences, clones);
   /** For each time that there can be other sessions. */
   const followSessions = async () => {
+    await languageServers.prune();
     await clones.update();
     for (const id of sessions.takeAdded()) await forwards.addDeclared(id, await sandboxes.listForwards(id));
   };
@@ -74,6 +84,7 @@ export function createApi(
     new Elysia({ prefix: "/api" })
       .onStop(terminals.closeAll)
       .onStop(async () => void (await forwards.stop()))
+      .onStop(languageServers.stop)
       .onStop(dataSources.stop)
       .onStop(search.stop)
       .onStop(clones.stop)
@@ -95,12 +106,18 @@ export function createApi(
       .use(createFilesApi(files))
       .use(createSearchApi(search))
       .use(createFileLanguagesApi(languages))
+      .use(createLanguageApi(languageServers, files, sandboxes))
       .use(createBuffersApi(buffers))
       .use(createQueriesApi(queries))
       .use(createTerminalsApi(terminals))
       .use(createForwardsApi(forwards))
       .use(createDataSourcesApi(dataSources))
-      .use(createPreferencesApi(preferences))
+      .use(
+        createPreferencesApi(preferences, async () => {
+          await sandboxes.updateToolchain();
+          languageServers.restartRust();
+        }),
+      )
       .use(createAboutApi(db, documents, terminals))
       .use(createUpdatesApi(updates))
       // For the field where a directory is typed, or a file.

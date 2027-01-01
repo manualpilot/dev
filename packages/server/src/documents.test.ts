@@ -196,6 +196,7 @@ test("every browser with a session open gets the files in its worktree, now and 
     shell: expect.any(String),
     dataSources: [],
     languages: [],
+    languageServers: [],
     sandbox: null,
   });
 
@@ -245,7 +246,7 @@ describe("a file in the worktree of a session", () => {
       onStateless: ({ payload }) => {
         const message: FileMessage = JSON.parse(payload);
         if ("committed" in message) committed.push(message.committed);
-        else statuses.push(message);
+        else if (!("problems" in message)) statuses.push(message);
       },
       onAuthenticationFailed: () => {
         isRefused = true;

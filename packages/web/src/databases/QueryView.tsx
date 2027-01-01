@@ -31,8 +31,6 @@ const EDITOR_OPTIONS: editor.IEditorOptions = {
   scrollBeyondLastLine: false,
   // It goes in the space below the text, which would not fit in one line otherwise.
   scrollbar: { horizontalScrollbarSize: PADDING, ignoreHorizontalScrollbarInContentHeight: true },
-  // The suggestions can be higher than the editor.
-  fixedOverflowWidgets: true,
   // Those are any words in the text. The ones of the database are enough.
   suggest: { showWords: false },
 };

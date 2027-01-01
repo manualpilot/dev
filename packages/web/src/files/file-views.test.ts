@@ -3,6 +3,8 @@ import {
   createBufferId,
   isBufferId,
   nameBuffer,
+  toExternalPath,
+  toExternalViewId,
   toFilePath,
   toFileViewId,
   toTextName,
@@ -33,4 +35,13 @@ test("the views with a text have a document for it", () => {
   expect(toTextName("session-1", toFileViewId("src/a b"))).toBe("session-1/src/a b");
   expect(toTextName("session-1", "buffer-a1")).toBe("session-1:buffer-a1");
   expect(toTextName("session-1", "terminal-1")).toBeUndefined();
+});
+
+test("a file outside of the worktree has a view too, which is not that of one in there", () => {
+  const id = toExternalViewId("/usr/lib/a b.d.ts");
+  expect(id).not.toMatch(/\s/);
+  expect(toExternalPath(id)).toBe("/usr/lib/a b.d.ts");
+  expect(toFilePath(id)).toBeUndefined();
+  expect(toExternalPath(toFileViewId("external:a"))).toBeUndefined();
+  expect(toTextName("session-1", id)).toBe("session-1:external:/usr/lib/a b.d.ts");
 });

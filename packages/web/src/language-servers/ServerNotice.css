@@ -1,0 +1,28 @@
+.server-notice {
+  flex: none;
+  position: relative;
+  padding: 12px 40px 12px 12px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.server-notice-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+.server-notice ol {
+  margin: 0;
+  padding-left: 20px;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.server-notice-command {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.server-notice-path {
+  max-width: 480px;
+}

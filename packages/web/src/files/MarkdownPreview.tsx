@@ -10,14 +10,14 @@ import { passFocus } from "./focus.ts";
 import { isImage } from "./images.ts";
 import { renderMarkdown } from "./markdown.ts";
 import { loadMonaco } from "./monaco.ts";
-import { findFile, readImage, type TextDocumentName } from "./open-files.ts";
+import { findFile, readImage, type TextName } from "./open-files.ts";
 import { toParent } from "./paths.ts";
 import { setPreview } from "./previews.ts";
 import { goToAnchor, rememberScroll } from "./scroll.ts";
 import "./MarkdownPreview.css";
 
 interface MarkdownPreviewProps {
-  name: TextDocumentName;
+  name: TextName;
   model: editor.ITextModel;
   title: string;
 }
@@ -86,7 +86,7 @@ export function MarkdownPreview({ name, model, title }: MarkdownPreviewProps) {
 }
 
 /** Selects whole lines in the editor with a file, once that shows. */
-function selectLines(name: TextDocumentName, { start, end }: { start: number; end: number }) {
+function selectLines(name: TextName, { start, end }: { start: number; end: number }) {
   const range = {
     startLineNumber: start,
     startColumn: 1,

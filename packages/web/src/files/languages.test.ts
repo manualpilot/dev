@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { LANGUAGES, nameLanguage, searchLanguages } from "./languages.ts";
+import { EXTENSIONS } from "@manualpilot/mp-dev-server/file-extensions";
+import { findCodeLanguage, findLanguage, LANGUAGES, nameLanguage, searchLanguages } from "./languages.ts";
 
 test("there are only languages with a name, in the order of that", () => {
   const names = LANGUAGES.map(({ name }) => name);
@@ -28,4 +29,42 @@ test("a search finds the names with all words, those that start with it first", 
   expect(search("cpp")).toContain("C++");
   expect(search("nothing like it")).toEqual([]);
   expect(search("")).toHaveLength(LANGUAGES.length);
+});
+
+test.each([
+  ["app.ts", "typescript"],
+  ["app.tsx", "tsx"],
+  ["css.d.ts", "typescript"],
+  ["README.MD", "markdown"],
+  // Those without an extension.
+  ["Makefile", "make"],
+  ["Dockerfile", "docker"],
+  // Those that the editor does not know.
+  ["main.h", "c"],
+  ["icon.SVG", "xml"],
+  [".gitignore", "plaintext"],
+  ["LICENSE", "plaintext"],
+  ["file.unknown", "plaintext"],
+  ["constructor", "plaintext"],
+  ["file.constructor", "plaintext"],
+])("the language of the file %s is %s", (name, language) => {
+  expect(findLanguage(name)).toBe(language);
+});
+
+test.each([
+  ["ts", "typescript"],
+  ["TypeScript", "typescript"],
+  ["bash", "shellscript"],
+  ["c++", "cpp"],
+  ["h", "c"],
+  ["text", undefined],
+  ["constructor", undefined],
+])("the language of a block of code with the name %s is %s", (name, language) => {
+  expect(findCodeLanguage(name)).toBe(language);
+});
+
+test("the server takes the files for its language servers for the same languages", () => {
+  for (const [extension, language] of Object.entries(EXTENSIONS)) {
+    expect(`${extension} is ${findLanguage(`file${extension}`)}`).toBe(`${extension} is ${language}`);
+  }
 });

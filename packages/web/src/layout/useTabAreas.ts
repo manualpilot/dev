@@ -35,6 +35,8 @@ export interface TabAreas {
   addBuffer: () => void;
   /** Shows a file in the main section, in the tab that it has, or else in a new one. */
   openFile: (path: string) => void;
+  /** The same for a file outside of the worktree, by its whole path. */
+  openExternal: (path: string) => void;
   /** Opens a new query for a data source, by the id of that, in a tab at the end of the main section, and selects it. */
   addQuery: (sourceId: number) => QueryTab;
   /**

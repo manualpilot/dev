@@ -1,0 +1,92 @@
+{
+  "typescript-7": {
+    "name": "TypeScript",
+    "version": "7.1.2",
+    "directory": "typescript-7.1.2",
+    "license": "Apache-2.0",
+    "files": ["lib/*"],
+    "downloads": {
+      "x64": {
+        "url": "https://registry.npmjs.org/@typescript/typescript-linux-x64/-/typescript-linux-x64-7.1.2.tgz",
+        "sha256": "aebf2043dea481bfe914e5c5243c3cd988ab3b390a412340de0f96583938e866"
+      },
+      "arm64": {
+        "url": "https://registry.npmjs.org/@typescript/typescript-linux-arm64/-/typescript-linux-arm64-7.1.2.tgz",
+        "sha256": "4a04ab4ee5df406b2de7fa09e8c32bdb6992d759cb7d646e176e19bbd8f2d7ea"
+      }
+    }
+  },
+  "typescript-6": {
+    "name": "TypeScript",
+    "version": "6.0.3",
+    "directory": "typescript-6.0.3",
+    "license": "Apache-2.0",
+    "files": ["package.json", "lib/lib*.d.ts", "lib/typescript.js", "lib/{,_}tsserver.js"],
+    "downloads": {
+      "any": {
+        "url": "https://registry.npmjs.org/typescript/-/typescript-6.0.3.tgz",
+        "sha256": "33cd0ee1beaa8c9e9d15a9da836c62ddea4c34a42d7c2d349dbc80d94165d22a"
+      }
+    }
+  },
+  "typescript-5": {
+    "name": "TypeScript",
+    "version": "5.9.3",
+    "directory": "typescript-5.9.3",
+    "license": "Apache-2.0",
+    "files": ["package.json", "lib/lib*.d.ts", "lib/typescript.js", "lib/{,_}tsserver.js"],
+    "downloads": {
+      "any": {
+        "url": "https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz",
+        "sha256": "10e108c9cf7d5f2879053dff18515fb405abf2ccef63eaaf017d9c571687a1d3"
+      }
+    }
+  },
+  "typescript-language-server": {
+    "name": "typescript-language-server",
+    "version": "6.1.0",
+    "directory": "typescript-language-server-6.1.0",
+    "license": "Apache-2.0",
+    "files": ["package.json", "lib/cli.mjs"],
+    "downloads": {
+      "any": {
+        "url": "https://registry.npmjs.org/typescript-language-server/-/typescript-language-server-6.1.0.tgz",
+        "sha256": "7e32f3958f4ce9f6e5d7169dd091602456896d2768a62a32b5abc62ea51767b0"
+      }
+    }
+  },
+  "ty": {
+    "name": "ty",
+    "version": "1.5.0",
+    "directory": "ty-1.5.0",
+    "license": "MIT",
+    "files": ["ty"],
+    "downloads": {
+      "x64": {
+        "url": "https://github.com/astral-sh/ty/releases/download/1.5.0/ty-x86_64-unknown-linux-gnu.tar.gz",
+        "sha256": "de0fbbcdecc1de7c6afc6f27719e342786113836ee1dc493c998b5a311e95e2e"
+      },
+      "arm64": {
+        "url": "https://github.com/astral-sh/ty/releases/download/1.5.0/ty-aarch64-unknown-linux-gnu.tar.gz",
+        "sha256": "c36bc9968dcc9dd8788bd220eef0b3d988e9e160cb4326ef43fb2796466eddd2"
+      }
+    }
+  },
+  "rust-analyzer": {
+    "name": "rust-analyzer",
+    "version": "2026-12-28",
+    "directory": "rust-analyzer-2026-12-28",
+    "license": "MIT OR Apache-2.0",
+    "files": ["rust-analyzer"],
+    "downloads": {
+      "x64": {
+        "url": "https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-28/rust-analyzer-x86_64-unknown-linux-gnu.gz",
+        "sha256": "2611c78a21cddfc3f7e8755783b1d984b81f4cf23f5cfec70a4f3a0378429578"
+      },
+      "arm64": {
+        "url": "https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-28/rust-analyzer-aarch64-unknown-linux-gnu.gz",
+        "sha256": "8c44f363581353a47fe8d8f200548ee98526015c9e0d9e40480ef83a434c4a77"
+      }
+    }
+  }
+}

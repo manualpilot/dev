@@ -1,9 +1,23 @@
 import { collectLanguageNames } from "@manualpilot/mp-dev-server/editor-files" with { type: "macro" };
-import { grammars } from "modern-monaco/shiki";
+import { getGrammarInfo, getLanguageIdFromPath, grammars } from "modern-monaco/shiki";
 
 /** The language of a text that is only that, as the editor calls it. */
 export const PLAIN_TEXT = "plaintext";
 export const MARKDOWN = "markdown";
+
+/** Languages by extension, for those that the editor does not know. */
+const MORE_EXTENSIONS = new Map([
+  ["cc", "cpp"],
+  ["conf", "ini"],
+  ["cxx", "cpp"],
+  ["h", "c"],
+  ["hh", "cpp"],
+  ["hpp", "cpp"],
+  ["htm", "html"],
+  ["patch", "diff"],
+  ["pyi", "python"],
+  ["svg", "xml"],
+]);
 
 const NAMES = new Map([...Object.entries(collectLanguageNames()), [PLAIN_TEXT, "Plain Text"]]);
 
@@ -29,4 +43,17 @@ export function searchLanguages(search: string) {
   );
   const starts = ({ name }: { name: string }) => name.toLowerCase().startsWith(text);
   return [...found.filter(starts), ...found.filter((language) => !starts(language))];
+}
+
+/** Finds the language of a file by its name. Some have no extension, such as "Makefile". */
+export function findLanguage(name: string) {
+  const extension = /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? "";
+  return (
+    getLanguageIdFromPath(name) ?? MORE_EXTENSIONS.get(extension) ?? getGrammarInfo(name)?.name ?? PLAIN_TEXT
+  );
+}
+
+/** Finds the language that a block of code has by its name there, which can be a short one, such as "ts". */
+export function findCodeLanguage(name: string) {
+  return getGrammarInfo(name)?.name ?? MORE_EXTENSIONS.get(name.toLowerCase());
 }

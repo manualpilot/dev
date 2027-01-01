@@ -7,6 +7,9 @@ export const TABS = "tabs";
 /** What the id of the view for a file starts with. The path of the file comes after it. */
 export const FILE_VIEW_PREFIX = "file:";
 
+/** The same for a file outside of the worktree, with its whole path. The name of its document ends with the prefix too. */
+export const EXTERNAL_VIEW_PREFIX = "external:";
+
 /** What the id of the view for a buffer starts with. The name of its document ends with the whole id. */
 export const BUFFER_VIEW_PREFIX = "buffer-";
 

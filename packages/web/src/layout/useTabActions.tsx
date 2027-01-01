@@ -1,8 +1,7 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { isBufferId, toFilePath, toFileViewId } from "../files/file-views.ts";
-import { PLAIN_TEXT } from "../files/languages.ts";
-import { findLanguage } from "../files/monaco.ts";
+import { findLanguage, PLAIN_TEXT } from "../files/languages.ts";
 import { saveBuffer, saveFileLanguage } from "../files/open-files.ts";
 import { toName } from "../files/paths.ts";
 import { SaveBufferModal } from "../files/SaveBufferModal.tsx";

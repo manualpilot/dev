@@ -347,7 +347,8 @@ export class Workbench {
       whitespaceInput: modal.getByRole("combobox", { name: "Render Whitespace" }),
       wordWrapInput: modal.getByRole("combobox", { name: "Word Wrap", exact: true }),
       wordWrapLimitInput: modal.getByRole("textbox", { name: "Word Wrap Limit" }),
-      saveButton: modal.getByRole("button", { name: "Save" }),
+      saveButton: section("Git").getByRole("button", { name: "Save" }),
+      toolchainInput: modal.getByRole("combobox", { name: "Toolchain Path" }),
       closeButton: modal.getByRole("button", { name: "Close" }),
     };
   }
@@ -462,7 +463,7 @@ export class Workbench {
     });
   }
 
-  private area(area: TabArea) {
+  area(area: TabArea) {
     return area === "Main section" ? this.page.getByRole("main") : this.panel(area);
   }
 
@@ -621,6 +622,8 @@ interface Fixtures {
    * that they also run where there can be none.
    */
   hasSandboxes: boolean;
+  /** Whether the server finds the Rust of this computer, if there is one. */
+  hasRust: boolean;
   /** A directory for the files of the test, which is deleted after it. */
   root: string;
   /** The Git repository of the workspace that is always there. */
@@ -636,7 +639,12 @@ interface Fixtures {
 async function startServer(
   databasePath: string,
   configHome: string,
-  { shell, saveDelay, hasSandboxes }: { shell: string; saveDelay: number; hasSandboxes: boolean },
+  {
+    shell,
+    saveDelay,
+    hasSandboxes,
+    variables,
+  }: { shell: string; saveDelay: number; hasSandboxes: boolean; variables: Record<string, string> },
 ) {
   const server = spawn("dist/mp-dev", {
     env: {
@@ -648,6 +656,7 @@ async function startServer(
       XDG_CONFIG_HOME: configHome,
       SHELL: shell,
       PS1: "$ ",
+      ...variables,
     },
     stdio: ["ignore", "pipe", "inherit"],
   });
@@ -674,6 +683,7 @@ export const test = base.extend<Fixtures>({
   saveDelay: [500, { option: true }],
   hasAllIcons: [true, { option: true }],
   hasSandboxes: [false, { option: true }],
+  hasRust: [true, { option: true }],
 
   // biome-ignore lint/correctness/noEmptyPattern: Playwright needs it.
   root: async ({}, use) => {
@@ -686,7 +696,7 @@ export const test = base.extend<Fixtures>({
   otherRepository: async ({ root }, use) => use(initRepository(join(root, "other"))),
 
   // Every test has a server of its own, as all browsers that use the same one have the same layout.
-  server: async ({ root, repository, shellName, saveDelay, hasAllIcons, hasSandboxes }, use) => {
+  server: async ({ root, repository, shellName, saveDelay, hasAllIcons, hasSandboxes, hasRust }, use) => {
     // The profile of the user that runs the tests could do anything. So could that of the system, which some builds of
     // bash load even with another file, unless they load none at all.
     const shell = join(root, shellName);
@@ -697,6 +707,8 @@ export const test = base.extend<Fixtures>({
       shell: hasSandboxes ? "/bin/bash" : shell,
       saveDelay,
       hasSandboxes,
+      // It looks in both of these.
+      variables: hasRust ? {} : { PATH: "/usr/bin:/bin", HOME: root },
     });
     try {
       const login = await fetch(new URL("/api/login", server.url), {

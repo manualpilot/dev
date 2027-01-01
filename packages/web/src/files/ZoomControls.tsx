@@ -1,10 +1,10 @@
 import { ActionIcon, Button } from "@mantine/core";
 import { IconMinus, IconPlus } from "@tabler/icons-react";
-import type { TextDocumentName } from "./open-files.ts";
+import type { TextName } from "./open-files.ts";
 import { setZoom, useZoom, zoomIn, zoomOut } from "./zooms.ts";
 
 /** The buttons that zoom an image. The one with the scale switches between the size that fits and that of the image. */
-export function ZoomControls({ name }: { name: TextDocumentName }) {
+export function ZoomControls({ name }: { name: TextName }) {
   const zoom = useZoom(name);
   if (!zoom) return;
   const { scale, fits } = zoom;

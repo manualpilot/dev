@@ -1,0 +1,10 @@
+{
+  "name": "@manualpilot/mp-dev-language-servers",
+  "private": true,
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "exports": {
+    "./servers.json": "./servers.json",
+    "./*.tar.zst": "./archives/*.tar.zst"
+  }
+}
