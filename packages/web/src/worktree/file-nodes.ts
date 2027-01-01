@@ -20,6 +20,13 @@ export function moveNode(files: Files, from: string, to: string): Files {
   return insertNode(removeNode(files, from), toParent(to), moved);
 }
 
+/** Whether something is in a list of files, or can still be in a directory that the server has not sent yet. */
+export function mayShow(files: Files | undefined, path: string): boolean {
+  if (files === undefined) return true;
+  const node = files?.find((candidate) => isInPlace(path, candidate.path));
+  return node !== undefined && (node.path === path || mayShow(node.children, path));
+}
+
 function findNode(files: Files | undefined, path: string): FileNode | undefined {
   const node = files?.find((candidate) => isInPlace(path, candidate.path));
   return node?.path === path ? node : node && findNode(node.children, path);

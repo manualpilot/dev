@@ -90,6 +90,79 @@ test("the path of a file from the worktree is above its text", async ({ page, wo
   expect(view.y).toBeGreaterThanOrEqual(bar.y + bar.height);
 });
 
+test("a click on the path of a file shows it in the worktree, also if that is closed or not in view", async ({
+  page,
+  repository,
+  workbench,
+}) => {
+  for (let index = 0; index < 60; index++) writeFileSync(join(repository, "src", `a${index}.ts`), "");
+  const { label } = workbench.textBar("Main section");
+  const item = page.locator('[role="treeitem"][data-value="src/app.ts"]');
+  const expectShown = async () => {
+    await expect(workbench.panel("Left panel")).toContainText("Worktree");
+    await expect(item).toBeFocused();
+    await expect(item).toBeInViewport();
+    await expect(item).toHaveAttribute("aria-selected", "true");
+  };
+  await row(page, "src").click();
+  await row(page, "app.ts").click();
+  await expect(text(page, "app.ts")).toBeVisible();
+
+  await row(page, "src").click();
+  await expect(item).toHaveCount(0);
+  await label.click();
+  await expectShown();
+
+  await workbench.closeButton("Left panel").click();
+  await expect(workbench.panel("Left panel")).toBeHidden();
+  await label.click();
+  await expectShown();
+
+  await row(page, "src").click();
+  await workbench.bringOtherIcon("Left panel");
+  await expect(page.locator(".worktree-label")).toHaveCount(0);
+  await label.click();
+  await expectShown();
+  await expect(workbench.tabs("Main section")).toHaveText(["app.ts"]);
+});
+
+test("a click on the path of a file in the bottom panel marks it in the worktree, next to the selected one", async ({
+  page,
+  workbench,
+}) => {
+  await row(page, "src").click();
+  await row(page, "app.ts").click();
+  await workbench.dragTabOver("Main section", 0, 0);
+  await page.mouse.up();
+  await expect(workbench.tabs("Bottom panel")).toHaveText(["app.ts", SHELL]);
+  await row(page, "README.md").click();
+  await expect(text(page, "README.md")).toBeVisible();
+
+  await workbench.textBar("Bottom panel").label.click();
+  await expect(page.locator('[role="treeitem"][data-value="src/app.ts"]')).toBeFocused();
+  await expect(row(page, "app.ts")).toHaveCSS("outline-style", "solid");
+  await expect(page.locator('[role="treeitem"][aria-selected="true"]')).toHaveText("README.md");
+  await expect(workbench.tabs("Bottom panel")).toHaveText(["app.ts", SHELL]);
+});
+
+test("a file that is gone does not take the focus when it comes back after a click on its path", async ({
+  page,
+  repository,
+  workbench,
+}) => {
+  await row(page, "src").click();
+  await row(page, "app.ts").click();
+  await expect(text(page, "app.ts")).toBeVisible();
+  unlinkSync(join(repository, "src/app.ts"));
+  await expect(row(page, "app.ts")).toHaveCount(0);
+  const { label } = workbench.textBar("Main section");
+  await label.click();
+  await expect(label).toBeFocused();
+  writeFileSync(join(repository, "src/app.ts"), "");
+  await expect(row(page, "app.ts")).toBeVisible();
+  await expect(label).toBeFocused();
+});
+
 test("Enter opens a file or directory, and the arrow keys do not open a file", async ({
   page,
   workbench,

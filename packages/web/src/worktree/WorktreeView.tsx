@@ -78,7 +78,12 @@ export function WorktreeView() {
     found[0]?.focus();
     return found.length > 0;
   };
-  useRevealed(session, focusRow);
+  useRevealed((path) => {
+    const row = findRows().find((row) => row.dataset.value === path);
+    // Only what the main section shows is selected, so the outline tells where another one is, also after a click.
+    row?.focus({ focusVisible: true });
+    return row !== undefined;
+  });
 
   // What these are about stays the same while they fade out.
   const [menuPath, setMenuPath] = useState("");

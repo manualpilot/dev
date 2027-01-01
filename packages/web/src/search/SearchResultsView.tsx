@@ -23,7 +23,7 @@ import { useLatestTabAreas } from "../layout/useTabAreas.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { useDelay } from "../useDelay.ts";
 import { type ColorScheme, findIcon } from "../worktree/icons.ts";
-import { useRevealDirectory } from "../worktree/reveal.ts";
+import { useReveal } from "../worktree/reveal.ts";
 import { useOpenFile } from "../worktree/useOpenFile.ts";
 import { describeResult, splitText, toEditorRange } from "./results.ts";
 import { markOpened, runSearch, stopSearch, useSearch, useStartedSearch } from "./searches.ts";
@@ -91,7 +91,7 @@ function ResultList({ title, result, opened }: ResultListProps) {
   const { name: session } = useCurrentSession();
   const latestTabs = useLatestTabAreas();
   const openFile = useOpenFile();
-  const revealDirectory = useRevealDirectory();
+  const reveal = useReveal();
   const scheme = useComputedColorScheme("light", { getInitialValueInEffect: false });
 
   const openLine = (path: string, line: FoundLine) => {
@@ -115,7 +115,7 @@ function ResultList({ title, result, opened }: ResultListProps) {
     markOpened(session, key);
     const line = file.lines[lineIndex ?? -1];
     if (line) openLine(file.path, line);
-    else if (file.path.endsWith("/")) revealDirectory(file.path);
+    else if (file.path.endsWith("/")) reveal(file.path);
     else focusView(await openFile(file.path));
   };
 

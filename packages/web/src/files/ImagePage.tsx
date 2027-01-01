@@ -13,10 +13,11 @@ interface ImagePageProps {
   title: string;
   /** The path that the bar has. */
   label: string;
+  onClickLabel: () => void;
 }
 
 /** An image in the worktree, also after its file changes. */
-export function ImagePage({ name, title, label }: ImagePageProps) {
+export function ImagePage({ name, title, label, onClickLabel }: ImagePageProps) {
   const [image, setImage] = useState<{ uri: string | undefined }>();
   // There is no text in it, but the server tells when the file changes.
   const { id, version } = useSharedDocument(name)?.status ?? {};
@@ -34,7 +35,11 @@ export function ImagePage({ name, title, label }: ImagePageProps) {
   }, [name, id, version]);
 
   return (
-    <PageWithBar label={label} actions={image?.uri !== undefined && <ZoomControls name={name} />}>
+    <PageWithBar
+      label={label}
+      onClickLabel={onClickLabel}
+      actions={image?.uri !== undefined && <ZoomControls name={name} />}
+    >
       <div className="file-view" tabIndex={-1} data-autofocus>
         {!image ? (
           <Loading />

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { FileNode, Files } from "@manualpilot/mp-dev-server/files";
-import { moveNode, removeNode } from "./file-nodes.ts";
+import { mayShow, moveNode, removeNode } from "./file-nodes.ts";
 
 const file = (path: string): FileNode => ({ name: path.replace(/.*\//, ""), path });
 const directory = (path: string, children?: Files): FileNode => ({
@@ -58,4 +58,16 @@ test("something is taken out, with all that is in it", () => {
     FILES.with(1, directory("src/", [directory("src/web/", []), file("src/index.ts")])),
   );
   expect(removeNode(FILES, "nope")).toEqual(FILES);
+});
+
+test("something may show if it is there, or in a directory that is not known yet", () => {
+  for (const path of ["README.md", "src/", "src/web/app.tsx", "docs/a.md", "docs/a/b.md"]) {
+    expect(mayShow(FILES, path)).toBe(true);
+  }
+  for (const path of ["nope", "src/nope.ts", "src/nope/app.tsx", "nope/app.tsx"]) {
+    expect(mayShow(FILES, path)).toBe(false);
+  }
+  expect(mayShow(undefined, "README.md")).toBe(true);
+  expect(mayShow(null, "README.md")).toBe(false);
+  expect(mayShow([directory("src/", null)], "src/index.ts")).toBe(false);
 });

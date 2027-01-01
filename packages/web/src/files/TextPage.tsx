@@ -11,6 +11,7 @@ import { ZoomControls } from "./ZoomControls.tsx";
 interface TextPageProps extends Omit<TextViewProps, "preview"> {
   /** What the bar has for it: the path of a file, or the name of a buffer. */
   label: string;
+  onClickLabel?: () => void;
   /** Whether the text is that of an SVG, which shows as an image at first. */
   isSvg?: boolean;
   /** Goes next to the type, and below the bar. */
@@ -20,7 +21,15 @@ interface TextPageProps extends Omit<TextViewProps, "preview"> {
 }
 
 /** The editor with a file or a buffer, below a bar that tells which one it is and what type it has. */
-export function TextPage({ label, isSvg = false, mark, notice, onPickLanguage, ...props }: TextPageProps) {
+export function TextPage({
+  label,
+  onClickLabel,
+  isSvg = false,
+  mark,
+  notice,
+  onPickLanguage,
+  ...props
+}: TextPageProps) {
   const { name, language } = props;
   const kind = isSvg ? "svg" : language === MARKDOWN ? "markdown" : undefined;
   const isPreview = usePreview(name, isSvg) && kind !== undefined;
@@ -44,7 +53,7 @@ export function TextPage({ label, isSvg = false, mark, notice, onPickLanguage, .
     </>
   );
   return (
-    <PageWithBar label={label} actions={actions}>
+    <PageWithBar label={label} onClickLabel={onClickLabel} actions={actions}>
       {notice}
       <TextView {...props} preview={isPreview ? kind : undefined} />
     </PageWithBar>
