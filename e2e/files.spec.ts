@@ -553,6 +553,54 @@ test("lines that were added, modified or removed since the last commit have a ma
   await expect.poll(() => lineChanges(other, "long.txt")).toEqual([]);
 });
 
+/** The colors on the left of the scroll bar, from top to bottom, each with the line that it starts at. */
+async function scrollBarChanges(page: Page, name: string) {
+  return editor(page, name)
+    .locator("canvas.decorationsOverviewRuler")
+    .evaluate((canvas: HTMLCanvasElement) => {
+      const names: Record<string, string> = {
+        "55,178,77": "added",
+        "34,139,230": "modified",
+        "139,26,26": "removed",
+      };
+      const pixels = canvas.getContext("2d")?.getImageData(2, 0, 1, canvas.height).data ?? [];
+      const colors = Array.from({ length: canvas.height }, (_, y) => {
+        return names[pixels.slice(4 * y, 4 * y + 3).join()];
+      });
+      return colors.flatMap((color, y) =>
+        color && color !== colors[y - 1] ? [{ color, place: y / canvas.height }] : [],
+      );
+    });
+}
+
+test("lines that changed since the last commit have a color on the scroll bar", async ({
+  page,
+  repository,
+}) => {
+  await row(page, "long.txt").click();
+  await expect(text(page, "long.txt")).toContainText("line 1");
+  expect(await scrollBarChanges(page, "long.txt")).toEqual([]);
+
+  const added = Array.from({ length: 30 }, () => "new\n").join("");
+  const changed = LONG.replace("line 50\n", `line 50\n${added}`)
+    .replace("line 150\n", "line one\n")
+    .replace("line 250\n", "");
+  writeFileSync(join(repository, "long.txt"), changed);
+  const colors = async () => (await scrollBarChanges(page, "long.txt")).map(({ color }) => color);
+  // None of them are in view but the first.
+  await expect.poll(colors).toEqual(["added", "modified", "removed"]);
+  const [first = 0, second = 0, third = 0] = (await scrollBarChanges(page, "long.txt")).map(
+    ({ place }) => place,
+  );
+  // They are at lines 51, 180 and 279.
+  expect((third - first) / (second - first)).toBeCloseTo((279 - 51) / (180 - 51), 1);
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(colors).toEqual(["added", "modified", "removed"]);
+  git(repository, "commit", "--all", "--message=Lines");
+  await expect.poll(colors).toEqual([]);
+});
+
 test("a new file has no marks until it is committed", async ({ page, repository }) => {
   writeFileSync(join(repository, "new.txt"), "one\ntwo");
   git(repository, "add", "new.txt");

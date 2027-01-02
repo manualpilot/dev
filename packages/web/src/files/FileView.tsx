@@ -133,6 +133,8 @@ function Editor({ monaco, file, model, readOnly, title, font, onSave, options, o
       fixedOverflowWidgets: true,
       // The context menu would be where the colors of the theme do not get to.
       useShadowDOM: false,
+      // On the scroll bar, lines that changed, matches of a search and problems are next to each other.
+      overviewRulerLanes: 3,
       ...options,
       model,
       readOnly,

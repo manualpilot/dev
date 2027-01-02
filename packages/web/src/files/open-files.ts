@@ -505,7 +505,7 @@ export class OpenFile implements EditorFile {
       bracketColorizationOptions: { enabled: false, independentColorPoolPerBracketType: false },
     });
     bindText(this.#monaco, model, text, () => this.#editor);
-    this.#lineMarks = markLineChanges(model);
+    this.#lineMarks = markLineChanges(this.#monaco, model);
     this.#lineMarks.compareWith(this.#committed);
     return model;
   }

@@ -56,8 +56,8 @@
 
 .preview-search-marks > span {
   position: absolute;
-  left: 1px;
-  width: 6px;
+  left: 5px;
+  width: 5px;
   height: 6px;
   background-color: #d186167e;
 }
