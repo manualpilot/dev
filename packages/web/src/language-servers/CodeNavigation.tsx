@@ -21,11 +21,12 @@ export function CodeNavigation() {
       "path" in file ? (`${session}/${file.path}` as const) : toExternalName(session, file.external);
     // A preview has no lines.
     setPreview(name, false);
-    flushSync(() => {
-      if ("path" in file) latestTabs.current.openFile(file.path);
-      else latestTabs.current.openExternal(file.external);
-    });
-    focusView("main");
+    const area = flushSync(() =>
+      "path" in file
+        ? latestTabs.current.openFile(file.path)
+        : latestTabs.current.openExternal(file.external),
+    );
+    focusView(area);
     loadMonaco().then((monaco) => findFile(monaco, name).select(range));
   });
   useEffect(() => setNavigator(session, (file, range) => show(file, range)), [session]);

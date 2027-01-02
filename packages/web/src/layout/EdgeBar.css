@@ -83,7 +83,8 @@
 /* Follows the pointer over the whole page. */
 .edge-bar-item[data-dragged] {
   position: fixed;
-  z-index: 2;
+  /* On top of the hovering tabs. */
+  z-index: 91;
 }
 
 .edge-bar-item[data-dragged] button {

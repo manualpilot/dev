@@ -1,6 +1,8 @@
 import type { QueryId } from "@manualpilot/mp-dev-server/documents";
 import type { TerminalStatus } from "@manualpilot/mp-dev-server/terminal-status";
 import { createContext, useContext, useLayoutEffect, useRef } from "react";
+import type { Box, Hovering } from "./hovering.ts";
+import type { Point } from "./view-landing.ts";
 import type { Area, TabArea, View } from "./views.tsx";
 
 /** A view that is in an area, where it has a tab or an icon. */
@@ -13,6 +15,11 @@ export interface OpenView extends View {
   status?: TerminalStatus;
   /** Whether something in it waits for the user. A terminal has that in its status. */
   needsUser?: boolean;
+  /** Only a tab that hovers has this. */
+  hovering?: Hovering & {
+    /** Whether it has a window of its own, in any browser. The page does not show it then. */
+    isPoppedOut: boolean;
+  };
 }
 
 /** Where the tab of a query is. */
@@ -24,19 +31,31 @@ export interface QueryTab {
 export interface TabAreas {
   /** The views, in the order of their tabs or icons. A view is in one area at most. */
   open: Record<Area, readonly OpenView[]>;
-  /** The view that is showing, or that would if the panel was open. There is none in an area without views. */
+  /**
+   * The view that is showing, or that would if the panel was open. There is none in an area without views. Of the hovering
+   * tabs that show, it is the one in front.
+   */
   active: Record<Area, OpenView | undefined>;
-  /** The ids of the views that are showing, which leaves out those of closed panels. That of the main section is first. */
+  /**
+   * The ids of the views that are showing, which leaves out those of closed panels and minimized tabs. That of the main
+   * section is first.
+   */
   shown: readonly string[];
+  /** Makes a view the active one of its area. A hovering tab shows again for that, and comes to the front. */
   select: (area: Area, id: string) => void;
+  /** Does the same, and opens the panel that it is in, or goes to the window that it has. */
+  reveal: (id: string, area: Area) => void;
   /** Opens a new terminal in a tab at the end of the row, and selects it. */
   addTerminal: (area: TabArea) => void;
   /** Opens a new buffer in a tab at the end of the main section, and selects it. */
   addBuffer: () => void;
-  /** Shows a file in the main section, in the tab that it has, or else in a new one. */
-  openFile: (path: string) => void;
+  /**
+   * Shows a file in the main section, in the tab that it has, or else in a new one. A tab that hovers goes on with that.
+   * Returns the area that has it.
+   */
+  openFile: (path: string) => Area;
   /** The same for a file outside of the worktree, by its whole path. */
-  openExternal: (path: string) => void;
+  openExternal: (path: string) => Area;
   /** Opens a new query for a data source, by the id of that, in a tab at the end of the main section, and selects it. */
   addQuery: (sourceId: number) => QueryTab;
   /**
@@ -68,9 +87,21 @@ export interface TabAreas {
   /**
    * Puts a tab or an icon in a place in an area, counted without itself. In another area than its own it becomes the
    * active one, and a side panel that is closed opens for it. A tab is an icon in the bar of a side panel. The other
-   * icons only go from one bar to the other.
+   * icons only go from one bar to the other. In the bottom bar, this is only for a tab that hovers already.
    */
   move: (id: string, area: Area, index: number) => void;
+  /**
+   * Has a tab hover, in front of the others. Without an index, it goes to the end of the bottom bar, or stays where it is
+   * there. One that has a window of its own comes back from that.
+   */
+  hover: (id: string, box: Box, index?: number) => void;
+  /**
+   * Gives a tab a window of its own, at a point on the screen if there is one, or goes to the one that it has. Once that
+   * closes, the tab hovers. One that does not hover yet needs the box for that. Returns whether the browser lets it.
+   */
+  popOut: (id: string, at?: Point, box?: Box) => boolean;
+  /** Changes how a hovering tab shows. */
+  changeHovering: (id: string, changes: Partial<Box & Pick<Hovering, "isMaximized" | "isMinimized">>) => void;
 }
 
 export const TabAreasContext = createContext<TabAreas | null>(null);

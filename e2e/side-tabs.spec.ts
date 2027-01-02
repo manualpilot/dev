@@ -103,14 +103,14 @@ for (const { side, panel, own } of SIDES) {
     await expect(workbench.sideInput(panel, SHELL)).toBeFocused();
   });
 
-  test(`a tab can be dropped on the ${side} panel, and its icon on the view below the tabs`, async ({
+  test(`a tab can be dropped anywhere on the ${side} bar, and its icon in the room next to the tabs`, async ({
     page,
     workbench,
   }) => {
     await workbench.addTab("Main section", 1);
-    const target = await workbench.panel(panel).boundingBox();
+    const target = await workbench.bar(side).boundingBox();
     const tab = await workbench.tabs("Main section").nth(0).boundingBox();
-    if (!target || !tab) throw new Error("the panel or the tab is not visible");
+    if (!target || !tab) throw new Error("the bar or the tab is not visible");
     await page.mouse.move(tab.x + 20, tab.y + 10);
     await page.mouse.down();
     await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 5 });
@@ -120,11 +120,11 @@ for (const { side, panel, own } of SIDES) {
     await expect(workbench.tabs("Main section")).toHaveCount(0);
 
     const icon = await workbench.icons(side).nth(1).boundingBox();
-    const main = await workbench.view("Main section").boundingBox();
-    if (!icon || !main) throw new Error("the icon or the main section is not visible");
+    const row = await workbench.tabSpace("Main section").boundingBox();
+    if (!icon || !row) throw new Error("the icon or the row of tabs is not visible");
     await page.mouse.move(icon.x + 10, icon.y + 10);
     await page.mouse.down();
-    await page.mouse.move(main.x + main.width / 2, main.y + main.height / 2, { steps: 5 });
+    await page.mouse.move(row.x + row.width / 2, row.y + row.height / 2, { steps: 5 });
     await page.mouse.up();
     await expect(workbench.tabs("Main section")).toHaveText(["file-1"]);
     await expectIcons(workbench, side, [own]);

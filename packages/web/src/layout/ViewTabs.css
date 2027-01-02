@@ -65,7 +65,8 @@
 /* Follows the pointer over the whole page. Fixed, as its row would clip it. */
 .view-tabs-tab[data-dragged] {
   position: fixed;
-  z-index: 2;
+  /* On top of the hovering tabs. */
+  z-index: 91;
   border-color: transparent;
   /* The same as while the pointer is on it. */
   background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));

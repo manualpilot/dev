@@ -260,10 +260,10 @@ function highlight(name: string, ranges: readonly Range[], priority = 0) {
  */
 function isForPage(target: EventTarget | null, page: Element) {
   if (!(target instanceof Element)) return false;
-  const [area, other] = [page, target].map(
-    (element) => element.closest<HTMLElement>("[data-view-area]")?.dataset.viewArea,
-  );
-  if (area === other) return true;
+  const [part, otherPart] = [page, target].map((element) => element.closest<HTMLElement>("[data-view-area]"));
+  const [area, other] = [part, otherPart].map((element) => element?.dataset.viewArea);
+  // Each hovering tab is a part of its own.
+  if (area === other) return area !== "hovering" || part === otherPart;
   if (area !== "main" || target.closest('input, textarea, [role="textbox"], [role="dialog"]')) return false;
   return !document.querySelector(`[data-view-area="${other}"] .markdown-preview`);
 }

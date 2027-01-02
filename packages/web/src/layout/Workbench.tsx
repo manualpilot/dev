@@ -13,6 +13,8 @@ import { useSessions } from "../sessions/useSessions.ts";
 import { useSharedDocument } from "../useSharedDocument.ts";
 import { EdgeBar } from "./EdgeBar.tsx";
 import { focusView } from "./focus.ts";
+import { HoveringBar } from "./HoveringBar.tsx";
+import { HoveringTabs } from "./HoveringTabs.tsx";
 import { Panel, PanelContent } from "./Panel.tsx";
 import { splitterProps } from "./splitter.ts";
 import { TabAreasProvider } from "./TabAreas.tsx";
@@ -42,7 +44,8 @@ const ROWS = [{ name: "bottom", pane: 1 }] as const;
  * panel have tabs instead, which can be opened, closed, and dragged in the same way. A tab can also be dragged to a side
  * panel, where it is an icon, and back. A side panel that is closed opens for what is dragged there. The main section
  * itself is always open; the bottom panel has a close button, and an icon in the main section reopens it.
- * Panels resize by dragging their edge, and collapse when dragged shut.
+ * Panels resize by dragging their edge, and collapse when dragged shut. A tab that is not dropped on a bar or a row of tabs
+ * hovers on top of all this, between the bars. The bottom bar has an icon for each of those.
  *
  * The top bar has the sessions of the workspace, each with its own tabs and panels. The icons that are not for a tab are
  * the same in all of them. The server keeps all this, and it is the same in every browser. Nothing shows until the
@@ -72,7 +75,7 @@ export function Workbench({ children }: { children: ReactNode }) {
         doc={session.doc}
         status={session.status}
       >
-        <TabAreasProvider layout={layout.doc} session={session.doc}>
+        <TabAreasProvider layout={layout.doc} session={session.doc} awareness={session.awareness}>
           <Middle session={session.doc} inert={!session.live}>
             {children}
           </Middle>
@@ -84,7 +87,6 @@ export function Workbench({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <footer className="workbench-footer" />
       <ConnectionWarning connected={layout.connected && session.connected} />
     </div>
   );
@@ -97,13 +99,14 @@ interface MiddleProps {
   children: ReactNode;
 }
 
-/** Everything between the top and bottom bars. */
+/** Everything below the top bar. */
 function Middle({ session, inert, children }: MiddleProps) {
   const closeBottomRef = useRef<HTMLButtonElement>(null);
   const openBottomRef = useRef<HTMLButtonElement>(null);
 
   const tabs = useTabAreas();
   const sideActions = { left: useTabActions("left"), right: useTabActions("right") };
+  const hoveringActions = useTabActions("hovering");
   const { panels, update, resetSize } = usePanels(session);
   // A side panel without views takes up no room, but keeps its size for when it has one again.
   const toColumn = (side: Side) => toPixels(panels[side].open && tabs.active[side] ? panels[side].size : 0);
@@ -188,102 +191,116 @@ function Middle({ session, inert, children }: MiddleProps) {
   };
 
   return (
-    <div className="workbench-middle" inert={inert}>
-      {renderSideBar("left")}
+    <>
+      <div className="workbench-middle" inert={inert}>
+        {renderSideBar("left")}
 
-      <Splitter
-        {...splitterProps}
-        className="workbench-columns"
-        sizes={columns}
-        onSizeChange={(sizes) => resize(COLUMNS, columns, sizes)}
-        onResizeStart={(handle) => startDrag(handle === 0 ? "left" : "right", columns)}
-        onResizeEnd={endDrag}
-        getHandleProps={(handle) => {
-          const side = handle === 0 ? "left" : "right";
-          return {
-            "aria-label": `Resize ${side} panel`,
-            disabled: !tabs.active[side],
-            onDoubleClick: () => resetSize(side),
-          };
-        }}
-      >
-        <Splitter.Pane
-          defaultSize={toPixels(panels.left.size)}
-          min="180px"
-          max="50%"
-          collapsible
-          collapseThreshold="100px"
-        >
-          {renderSidePanel("left", "Left panel")}
-        </Splitter.Pane>
-
-        <Splitter.Pane className="workbench-center" defaultSize="100%" min="160px">
+        <div className="workbench-content">
           <Splitter
             {...splitterProps}
-            orientation="vertical"
-            h="100%"
-            sizes={rows}
-            onSizeChange={(sizes) => resize(ROWS, rows, sizes)}
-            onResizeStart={() => startDrag("bottom", rows)}
+            className="workbench-columns"
+            sizes={columns}
+            onSizeChange={(sizes) => resize(COLUMNS, columns, sizes)}
+            onResizeStart={(handle) => startDrag(handle === 0 ? "left" : "right", columns)}
             onResizeEnd={endDrag}
-            getHandleProps={() => ({
-              "aria-label": "Resize bottom panel",
-              onDoubleClick: () => resetSize("bottom"),
-            })}
+            getHandleProps={(handle) => {
+              const side = handle === 0 ? "left" : "right";
+              return {
+                "aria-label": `Resize ${side} panel`,
+                disabled: !tabs.active[side],
+                onDoubleClick: () => resetSize(side),
+              };
+            }}
           >
-            <Splitter.Pane className="workbench-top" defaultSize="100%" min="80px">
-              <main className="workbench-main">
-                {children}
-                {!panels.bottom.open && (
-                  <Tooltip label="Open bottom panel" position="left">
-                    <ActionIcon
-                      ref={openBottomRef}
-                      className="workbench-reopen"
-                      variant="default"
-                      aria-label="Open bottom panel"
-                      onClick={openBottom}
-                    >
-                      <IconLayoutBottombar size={18} />
-                    </ActionIcon>
-                  </Tooltip>
-                )}
-              </main>
-            </Splitter.Pane>
             <Splitter.Pane
-              defaultSize={toPixels(panels.bottom.size)}
-              min="100px"
-              max="80%"
+              defaultSize={toPixels(panels.left.size)}
+              min="180px"
+              max="50%"
               collapsible
-              collapseThreshold="60px"
+              collapseThreshold="100px"
             >
-              <Panel label="Bottom panel">
-                <ViewTabs
-                  area="bottom"
-                  label="Bottom panel views"
-                  action={
-                    <CloseButton ref={closeBottomRef} aria-label="Close bottom panel" onClick={closeBottom} />
-                  }
-                />
-              </Panel>
+              {renderSidePanel("left", "Left panel")}
+            </Splitter.Pane>
+
+            <Splitter.Pane className="workbench-center" defaultSize="100%" min="160px">
+              <Splitter
+                {...splitterProps}
+                orientation="vertical"
+                h="100%"
+                sizes={rows}
+                onSizeChange={(sizes) => resize(ROWS, rows, sizes)}
+                onResizeStart={() => startDrag("bottom", rows)}
+                onResizeEnd={endDrag}
+                getHandleProps={() => ({
+                  "aria-label": "Resize bottom panel",
+                  onDoubleClick: () => resetSize("bottom"),
+                })}
+              >
+                <Splitter.Pane className="workbench-top" defaultSize="100%" min="80px">
+                  <main className="workbench-main">
+                    {children}
+                    {!panels.bottom.open && (
+                      <Tooltip label="Open bottom panel" position="left">
+                        <ActionIcon
+                          ref={openBottomRef}
+                          className="workbench-reopen"
+                          variant="default"
+                          aria-label="Open bottom panel"
+                          onClick={openBottom}
+                        >
+                          <IconLayoutBottombar size={18} />
+                        </ActionIcon>
+                      </Tooltip>
+                    )}
+                  </main>
+                </Splitter.Pane>
+                <Splitter.Pane
+                  defaultSize={toPixels(panels.bottom.size)}
+                  min="100px"
+                  max="80%"
+                  collapsible
+                  collapseThreshold="60px"
+                >
+                  <Panel label="Bottom panel">
+                    <ViewTabs
+                      area="bottom"
+                      label="Bottom panel views"
+                      action={
+                        <CloseButton
+                          ref={closeBottomRef}
+                          aria-label="Close bottom panel"
+                          onClick={closeBottom}
+                        />
+                      }
+                    />
+                  </Panel>
+                </Splitter.Pane>
+              </Splitter>
+            </Splitter.Pane>
+
+            <Splitter.Pane
+              defaultSize={toPixels(panels.right.size)}
+              min="180px"
+              max="50%"
+              collapsible
+              collapseThreshold="100px"
+            >
+              {renderSidePanel("right", "Right panel")}
             </Splitter.Pane>
           </Splitter>
-        </Splitter.Pane>
+          <HoveringTabs actions={hoveringActions} />
+        </div>
 
-        <Splitter.Pane
-          defaultSize={toPixels(panels.right.size)}
-          min="180px"
-          max="50%"
-          collapsible
-          collapseThreshold="100px"
-        >
-          {renderSidePanel("right", "Right panel")}
-        </Splitter.Pane>
-      </Splitter>
+        {renderSideBar("right")}
+        {sideActions.left.modals}
+        {sideActions.right.modals}
+      </div>
 
-      {renderSideBar("right")}
-      {sideActions.left.modals}
-      {sideActions.right.modals}
-    </div>
+      <footer className="workbench-footer" inert={inert}>
+        {tabs.open.hovering.length > 0 && <HoveringBar actions={hoveringActions} />}
+      </footer>
+      {hoveringActions.modals}
+    </>
   );
 }
 

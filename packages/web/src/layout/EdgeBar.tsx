@@ -27,8 +27,8 @@ interface EdgeBarProps {
 
 /**
  * The fixed bar on the left or right edge, with an icon for each view of the panel on that side. Icons can be dragged
- * into another order or to the other bar. Those that are for a tab can also go to an area with tabs, and have a context
- * menu.
+ * into another order or to the other bar. Those that are for a tab can also go to an area with tabs or hover, and have a
+ * context menu.
  */
 export function EdgeBar({ side, views, activeId, actions, onSelect }: EdgeBarProps) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -109,7 +109,7 @@ export function EdgeBar({ side, views, activeId, actions, onSelect }: EdgeBarPro
   };
 
   return (
-    <div className="edge-bar" data-side={side} data-view-area={side}>
+    <div className="edge-bar" data-side={side} data-view-area={side} data-view-bar>
       <div
         ref={mergedListRef}
         className="edge-bar-icons"

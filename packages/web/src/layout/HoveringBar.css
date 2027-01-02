@@ -1,0 +1,111 @@
+.hovering-bar {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+}
+
+/* Scrolls sideways when they do not fit. */
+.hovering-bar-list {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+/* The space between them is part of them, so that the gap for a dragged one is exactly its size. */
+.hovering-bar-item {
+  position: relative;
+  flex: none;
+  display: flex;
+  padding: 0 2px;
+}
+
+.hovering-bar-button {
+  max-width: 12rem;
+  /* The same as the sessions in the top bar. */
+  font-weight: var(--mantine-font-weight-regular);
+  /* Inside the button, as the list clips what is around it. */
+  outline-offset: -2px;
+  transition: opacity 100ms ease;
+}
+
+/* The tabs without the focus. What there is to know about them stays as it is. */
+.hovering-bar-item:not([data-focused], [data-dragged]) > .hovering-bar-button {
+  opacity: 0.7;
+}
+
+.hovering-bar-button [data-position="left"] {
+  flex: none;
+  margin-right: 6px;
+}
+
+/* As for the sessions, for a name that is too long. */
+.hovering-bar-label {
+  display: block;
+  height: auto;
+  line-height: normal;
+  text-box-trim: none;
+  text-overflow: ellipsis;
+}
+
+/* Takes the place of the button while the tab is renamed, with the name where it was. */
+.hovering-bar-name {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px 0 8px;
+}
+
+/* In the corner of the icon, and on top of the button, which has the click. */
+.hovering-bar-mark {
+  position: absolute;
+  top: 4px;
+  left: 22px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: currentColor;
+  pointer-events: none;
+}
+
+.hovering-bar-item:has([aria-pressed="true"]) > .hovering-bar-mark:not([data-status]) {
+  background-color: var(--mantine-color-white);
+}
+
+/* The ones that make way for a dragged one. After the drop they only finish a slide to where they are. */
+[data-dragging] > .hovering-bar-item:not([data-dragged]) {
+  /* On top of the gap, which they slide over. */
+  z-index: 1;
+  transition: transform 120ms ease;
+}
+
+/* The gap where the dragged one would go. It takes up room at the end of the bar, and shows further on. */
+.hovering-bar-list[data-drop]::after {
+  content: "";
+  flex: none;
+  width: calc(var(--dragged-size) - 4px);
+  margin: 0 2px;
+  border-radius: var(--mantine-radius-default);
+  transform: translateX(var(--drop-shift, 0));
+  background-color: color-mix(in srgb, var(--mantine-primary-color-filled) 15%, transparent);
+}
+
+/* Follows the pointer over the whole page. */
+.hovering-bar-item[data-dragged] {
+  position: fixed;
+  /* On top of the hovering tabs. */
+  z-index: 91;
+}
+
+.hovering-bar-item[data-dragged] button {
+  cursor: grabbing;
+  box-shadow:
+    0 0 0 1px var(--mantine-color-default-border),
+    var(--mantine-shadow-md);
+}
+
+.hovering-bar-item[data-dragged] button[aria-pressed="false"] {
+  background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+}

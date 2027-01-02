@@ -1,4 +1,3 @@
-import type { HocuspocusProvider } from "@hocuspocus/provider";
 import type { editor } from "modern-monaco/editor-core";
 import {
   createAbsolutePositionFromRelativePosition,
@@ -8,10 +7,9 @@ import {
   relativePositionToJSON,
   type Text as SharedText,
 } from "yjs";
+import type { Awareness } from "../useSharedDocument.ts";
 import type { Monaco } from "./monaco.ts";
 import "./collaborators.css";
-
-export type Awareness = NonNullable<HocuspocusProvider["awareness"]>;
 
 /** What each window that has a file open tells the others. */
 interface Collaborator {

@@ -5,8 +5,8 @@ import { useLatestTabAreas } from "../layout/useTabAreas.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 
 /**
- * Returns a function that shows a file in the main section, by its path as in FileNode. For a database it shows a query,
- * and adds it to the data sources for that. Returns the area that has it.
+ * Returns a function that shows a file, by its path as in FileNode. It goes to the main section, unless its tab hovers. For
+ * a database it shows a query, and adds it to the data sources for that. Returns the area that has it.
  */
 export function useOpenFile() {
   const { name: session, doc } = useCurrentSession();
@@ -18,8 +18,7 @@ export function useOpenFile() {
     if (isDatabase) openAdded(doc, source.id);
     return flushSync(() => {
       if (isDatabase) return latestTabs.current.openQuery(source.id).area;
-      latestTabs.current.openFile(path);
-      return "main";
+      return latestTabs.current.openFile(path);
     });
   };
 }

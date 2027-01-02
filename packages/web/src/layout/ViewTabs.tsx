@@ -23,9 +23,9 @@ interface ViewTabsProps {
 
 /**
  * A row of tabs and the view they pick, filling the parent. Tabs can be dragged into another order or to
- * another area, renamed with a double click, and closed, also with the middle button of the mouse. Their context menu
- * does that too, and closes several at once. After them there is room for a new one. Without any tabs, there is no
- * view.
+ * another area, or hover where they are dropped anywhere else. They can be renamed with a double click, and closed, also
+ * with the middle button of the mouse. Their context menu does that too, and closes several at once. After them there is
+ * room for a new one. Without any tabs, there is no view.
  */
 export function ViewTabs({ area, label, action }: ViewTabsProps) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -64,7 +64,7 @@ export function ViewTabs({ area, label, action }: ViewTabsProps) {
         if (id && id !== activeId) flushSync(() => tabs.select(area, id));
       }}
     >
-      <div className="view-tabs-header">
+      <div className="view-tabs-header" data-view-bar>
         <Tabs.List ref={mergedListRef} aria-label={label} data-view-list="x">
           {open.map((tab) => (
             <ViewTab

@@ -1,3 +1,4 @@
+import { randomId } from "@mantine/hooks";
 import { TABS, type TabName, toQueryTitle } from "@manualpilot/mp-dev-server/tabs";
 import { type ReactNode, useEffect } from "react";
 import type { Doc } from "yjs";
@@ -21,13 +22,18 @@ import { CodeNavigation } from "../language-servers/CodeNavigation.tsx";
 import { needsUser, SANDBOX_VIEW } from "../sandbox/status.ts";
 import { forgetSearch, SEARCH_RESULTS_VIEW } from "../search/searches.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
-import { useSharedMap } from "../useSharedDocument.ts";
+import { type Awareness, useSharedMap } from "../useSharedDocument.ts";
+import { useWorkspaces } from "../workspaces/WorkspacesProvider.tsx";
+import type { Box, Hovering } from "./hovering.ts";
+import { usePopOuts } from "./pop-out.ts";
 import { findPositions } from "./positions.ts";
 import { usePanels } from "./usePanels.ts";
 import { type OpenView, type QueryTab, type TabAreas, TabAreasContext } from "./useTabAreas.ts";
 import {
   AREAS,
   type Area,
+  DOCK_AREAS,
+  type DockArea,
   findTabView,
   isSide,
   nextTerminalId,
@@ -42,6 +48,8 @@ interface TabPlace extends TabName {
   position: number;
   /** The one that was picked for a buffer. */
   language?: string;
+  /** Only there while it hovers. */
+  hovering?: Hovering;
 }
 
 /** Where the icon is of a view that the side panels have at first. */
@@ -58,15 +66,17 @@ const DEFAULT_ICONS = SIDES.flatMap((side) =>
 interface TabAreasProviderProps {
   layout: Doc;
   session: Doc;
+  /** What the windows that have the session open tell each other. */
+  awareness: Awareness | null;
   children: ReactNode;
 }
 
 /**
- * Keeps the tabs, which can move between the main section and all panels. They are in the document of the session, so
- * that they are the same wherever it is open. The server puts the first one there. The other views of the side panels
- * have their places in the layout document, as those are the same in every session.
+ * Keeps the tabs, which can move between the main section and all panels, or hover on top of those. They are in the
+ * document of the session, so that they are the same wherever it is open. The server puts the first one there. The other
+ * views of the side panels have their places in the layout document, as those are the same in every session.
  */
-export function TabAreasProvider({ layout, session, children }: TabAreasProviderProps) {
+export function TabAreasProvider({ layout, session, awareness, children }: TabAreasProviderProps) {
   // The keys are the ids of the views. Each one is a key of its own: when two browsers change different ones at the same
   // time both changes stay, and when it is the same one the last change wins.
   const placeMap = session.getMap<TabPlace>(TABS);
@@ -80,9 +90,11 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
   const sides = { left: useSharedMap(sideMaps.left), right: useSharedMap(sideMaps.right) };
   const heightMap = session.getMap<number>(QUERY_HEIGHTS);
   const { panels, update: updatePanel } = usePanels(session);
+  const workspace = useWorkspaces().current.name;
 
   // Another window can close the tab of a file too.
   const { name: sessionName, unsaved, terminals, shell, dataSources, sandbox } = useCurrentSession();
+  const popOuts = usePopOuts(awareness, workspace, sessionName);
   useEffect(() => {
     const names = Object.keys(places).flatMap((id) => toTextName(sessionName, id) ?? []);
     keepFiles(sessionName, names);
@@ -98,7 +110,8 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
     if (view.id !== SANDBOX_VIEW) return [icon];
     return sandbox ? [{ ...icon, needsUser: needsUser(sandbox) }] : [];
   });
-  const tabs = Object.entries(places).flatMap(([id, { area, position, name, number, language }]) => {
+  const tabs = Object.entries(places).flatMap(([id, place]) => {
+    const { area, position, name, number, language } = place;
     const sourceId = toDataSourceId(id);
     const source = dataSources?.find((source) => source.id === sourceId);
     // Another window can have removed it, or it is not known yet.
@@ -110,10 +123,15 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
     const path = toFilePath(id);
     const isUnsaved = path === undefined ? isBufferId(id) : unsaved.includes(path);
     const status = view?.kind === "Terminal" ? (terminals?.[id]?.status ?? "idle") : undefined;
-    return view ? [{ ...view, isUnsaved, language, status, area, position }] : [];
+    const hovering = place.hovering && {
+      ...place.hovering,
+      isPoppedOut: popOuts.keys.includes(place.hovering.key),
+    };
+    return view ? [{ ...view, isUnsaved, language, status, hovering, area, position }] : [];
   });
+  const views: (OpenView & { area: Area; position: number })[] = [...icons, ...tabs];
   const toOpen = (area: Area) =>
-    [...icons, ...tabs]
+    views
       .filter((view) => view.area === area)
       // Two browsers can open a tab in the same place. Those have to end up in the same order in both.
       .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
@@ -122,9 +140,14 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
     bottom: toOpen("bottom"),
     left: toOpen("left"),
     right: toOpen("right"),
+    hovering: toOpen("hovering"),
   };
 
-  const toActive = (area: Area) => {
+  const toLevel = ({ hovering }: OpenView) => hovering?.level ?? 0;
+  const topLevel = Math.max(0, ...open.hovering.map(toLevel));
+  const isInPage = ({ hovering }: OpenView) => !hovering?.isMinimized && !hovering?.isPoppedOut;
+
+  const toActive = (area: DockArea) => {
     const activeId = isSide(area) ? (sides[area].activeId ?? SIDE_VIEWS[area][0]?.id) : activeIds[area];
     return open[area].find(({ id }) => id === activeId) ?? open[area][0];
   };
@@ -133,14 +156,22 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
     bottom: toActive("bottom"),
     left: toActive("left"),
     right: toActive("right"),
+    hovering: open.hovering.filter(isInPage).toSorted((a, b) => toLevel(b) - toLevel(a))[0],
   };
 
-  const shown = AREAS.flatMap((area) =>
-    area === "main" || panels[area].open ? (active[area]?.id ?? []) : [],
-  );
+  const shown = [
+    ...DOCK_AREAS.flatMap((area) => (area === "main" || panels[area].open ? (active[area]?.id ?? []) : [])),
+    ...open.hovering.flatMap((tab) => (isInPage(tab) || tab.hovering?.isPoppedOut ? tab.id : [])),
+  ];
+
+  const changeHovering = (id: string, changes: Partial<Hovering>) => {
+    // As it is now, since one click can change more than one thing.
+    const place = placeMap.get(id);
+    if (place?.hovering) placeMap.set(id, { ...place, hovering: { ...place.hovering, ...changes } });
+  };
 
   /** Without an id, it is for an area that has no views left. */
-  const activate = (area: Area, id: string | undefined) => {
+  const activate = (area: DockArea, id: string | undefined) => {
     if (isSide(area)) sideMaps[area].set("activeId", id);
     else if (id === undefined) activeMap.delete(area);
     else activeMap.set(area, id);
@@ -148,7 +179,8 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
 
   /** Does the same for what the user picks in this window. */
   const select = (area: Area, id: string) => {
-    activate(area, id);
+    if (area !== "hovering") activate(area, id);
+    else if (id !== active.hovering?.id) changeHovering(id, { isMinimized: false, level: topLevel + 1 });
     if (isQueryId(id)) markRecent(`${sessionName}:${id}`);
   };
 
@@ -168,7 +200,7 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
     });
 
   /** For views that leave their area: if one of them was the active one, the nearest one that stays takes over. */
-  const passOn = (ids: readonly string[], area: Area) => {
+  const passOn = (ids: readonly string[], area: DockArea) => {
     const index = open[area].findIndex(({ id }) => id === active[area]?.id && ids.includes(id));
     if (index === -1) return;
     const stays = ({ id }: OpenView) => !ids.includes(id);
@@ -182,7 +214,7 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
         placeMap.delete(id);
         heightMap.delete(id);
       }
-      for (const area of AREAS) passOn(ids, area);
+      for (const area of DOCK_AREAS) passOn(ids, area);
     });
 
   /** The ids of the tabs for a file, or for all files in a directory. */
@@ -200,30 +232,57 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
   const replaceTab = (id: string, path: string) => {
     const place = places[id];
     if (!place) return;
-    const { area, position } = place;
+    const { area, position, hovering } = place;
     const newId = toFileViewId(path);
     placeMap.delete(id);
-    placeMap.set(newId, { area, position });
-    if (active[area]?.id === id) activate(area, newId);
+    placeMap.set(newId, hovering ? { area, position, hovering } : { area, position });
+    if (area !== "hovering" && active[area]?.id === id) activate(area, newId);
   };
 
-  /** Shows a view in the main section, in the tab that it has, or else in a new one. */
-  const show = (id: string) => {
-    if (id === active.main?.id) return;
+  /** Has a tab hover, in front of the others. Without an index, it stays where it is in the bottom bar, or goes last. */
+  const startHovering = (id: string, box: Box, key: string, index?: number) => {
+    const place = places[id];
+    if (!place) return;
+    const { area: from } = place;
+    const { x, y, width, height } = box;
+    const level = topLevel + 1;
+    const hovering = { key, x, y, width, height, level, isMaximized: false, isMinimized: false };
+    session.transact(() => {
+      if (from === "hovering" && index === undefined) placeMap.set(id, { ...place, hovering });
+      else put(id, "hovering", index ?? open.hovering.length, { ...place, hovering });
+      if (from !== "hovering") passOn([id], from);
+      if (isQueryId(id)) markRecent(`${sessionName}:${id}`);
+    });
+  };
+
+  /** Selects a view, and opens the panel that it is in, or goes to the window that it has. */
+  const reveal = (id: string, area: Area) => {
+    const hovering = open.hovering.find((tab) => tab.id === id)?.hovering;
+    if (hovering?.isPoppedOut) return void popOuts.show(hovering);
+    session.transact(() => {
+      if (id !== active[area]?.id) select(area, id);
+      if (area !== "main" && area !== "hovering") updatePanel(area, { open: true });
+    });
+  };
+
+  /**
+   * Shows a view in the main section, in the tab that it has, or else in a new one. One that hovers goes on with that.
+   * Returns the area that has it.
+   */
+  const show = (id: string): Area => {
     const from = places[id]?.area;
+    if (from === "hovering") {
+      reveal(id, from);
+      return from;
+    }
+    if (id === active.main?.id) return "main";
     session.transact(() => {
       if (from !== "main") put(id, "main", open.main.length);
       if (from && from !== "main") passOn([id], from);
       activate("main", id);
     });
+    return "main";
   };
-
-  /** Selects a view, and opens the panel that it is in. */
-  const reveal = (id: string, area: Area) =>
-    session.transact(() => {
-      if (id !== active[area]?.id) select(area, id);
-      if (area !== "main") updatePanel(area, { open: true });
-    });
 
   const addQuery = (sourceId: number): QueryTab => {
     const id = createQueryId(sourceId);
@@ -253,6 +312,7 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
     active,
     shown,
     select,
+    reveal,
     addTerminal: (area) => add(nextTerminalId(Object.keys(places)), area),
     addBuffer: () => add(createBufferId(), "main", { name: nameBuffer(new Date()) }),
     openFile: (path) => show(toFileViewId(path)),
@@ -294,14 +354,32 @@ export function TabAreasProvider({ layout, session, children }: TabAreasProvider
       if (!from) return;
       layout.transact(() =>
         session.transact(() => {
-          put(id, area, index);
+          const { hovering, ...place } = places[id] ?? {};
+          put(id, area, index, area === "hovering" ? { ...place, hovering } : place);
           if (from === area) return;
-          passOn([id], from);
-          select(area, id);
+          if (from !== "hovering") passOn([id], from);
+          if (area !== "hovering") select(area, id);
           if (isSide(area)) updatePanel(area, { open: true });
         }),
       );
     },
+    hover: (id, box, index) => {
+      const key = places[id]?.hovering?.key;
+      // A window that it has closes once there is no tab with its key anymore.
+      const isFree = key !== undefined && !popOuts.keys.includes(key);
+      startHovering(id, box, isFree ? key : randomId(), index);
+    },
+    popOut: (id, at, box) => {
+      const place = places[id];
+      // Another browser can close a tab while it is dragged.
+      if (!place) return false;
+      if (place.hovering) return popOuts.show(place.hovering, at);
+      const key = randomId();
+      if (!box || !popOuts.show({ ...box, key }, at)) return false;
+      startHovering(id, box, key);
+      return true;
+    },
+    changeHovering,
   };
 
   return (

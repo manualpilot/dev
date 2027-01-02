@@ -43,10 +43,18 @@
   min-height: 0;
 }
 
+/* What is between the bars on the sides, and the room that hovering tabs have. */
+.workbench-content {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-width: 0;
+}
+
 /* Over all of the above while the next session loads. Most load so fast that it would only flicker, so it waits. */
 .workbench-loading {
   position: absolute;
-  z-index: 2;
+  z-index: 92;
   /* The height of the bars. */
   inset: 2.25rem 0;
   display: flex;
@@ -88,7 +96,8 @@
   overflow: hidden;
 }
 
-/* A line around the part that has the focus. Over its content, as that would cover it otherwise. */
+/* A line around the part that has the focus. Over its content, as that would cover it otherwise. Hovering tabs have one
+ * too, which is in HoveringTabs.css. */
 .workbench-main:focus-within::after,
 .panel:focus-within::after {
   content: "";

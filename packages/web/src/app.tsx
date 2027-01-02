@@ -1,4 +1,6 @@
 import { useWindowEvent } from "@mantine/hooks";
+import { PopOut } from "./layout/PopOut.tsx";
+import { POP_OUT } from "./layout/pop-out.ts";
 import { ViewTabs } from "./layout/ViewTabs.tsx";
 import { Workbench } from "./layout/Workbench.tsx";
 import { PreferencesProvider } from "./preferences/PreferencesProvider.tsx";
@@ -11,9 +13,13 @@ export function App() {
   return (
     <PreferencesProvider>
       <WorkspacesProvider>
-        <Workbench>
-          <ViewTabs area="main" label="Main section views" />
-        </Workbench>
+        {POP_OUT ? (
+          <PopOut address={POP_OUT} />
+        ) : (
+          <Workbench>
+            <ViewTabs area="main" label="Main section views" />
+          </Workbench>
+        )}
       </WorkspacesProvider>
     </PreferencesProvider>
   );

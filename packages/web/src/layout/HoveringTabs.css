@@ -1,0 +1,144 @@
+/* All the room that hovering tabs have. What is below goes on working next to them. */
+.hovering-tabs {
+  position: absolute;
+  /* On top of what an editor has in it, and below the modals and menus. */
+  z-index: 90;
+  inset: 0;
+  pointer-events: none;
+  /* Not to be seen, but Chromium draws the shadows again and again on top of a terminal below them otherwise. */
+  opacity: 0.999;
+}
+
+.hovering-tab {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-default);
+  overflow: hidden;
+  background-color: var(--mantine-color-body);
+  box-shadow: var(--mantine-shadow-lg);
+  pointer-events: auto;
+}
+
+.hovering-tab[data-maximized] {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Lets the gap in the list below it show through. */
+.hovering-tab[data-landing] {
+  opacity: 0.4;
+}
+
+/* As in Workbench.css. */
+.hovering-tab:focus-within::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--mantine-primary-color-filled) 50%, transparent);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.hovering-tab-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 2.25rem;
+  padding-right: 4px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-8));
+}
+
+.hovering-tab-title {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px 0 12px;
+  user-select: none;
+  touch-action: none;
+}
+
+.hovering-tab-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  /* Keeps what is in it below the edges. */
+  isolation: isolate;
+}
+
+.hovering-tab-edges > * {
+  position: absolute;
+  z-index: 1;
+  touch-action: none;
+}
+
+.hovering-tab-edges > [data-edge="n"] {
+  inset: 0 0 auto;
+  height: 4px;
+}
+
+.hovering-tab-edges > [data-edge="s"] {
+  inset: auto 0 0;
+  height: 4px;
+}
+
+.hovering-tab-edges > [data-edge="e"] {
+  inset: 0 0 0 auto;
+  width: 4px;
+}
+
+.hovering-tab-edges > [data-edge="w"] {
+  inset: 0 auto 0 0;
+  width: 4px;
+}
+
+/* The corners come last in the page, so they are on top of the edges. */
+.hovering-tab-edges > [data-edge="ne"] {
+  inset: 0 0 auto auto;
+  width: 8px;
+  height: 8px;
+}
+
+.hovering-tab-edges > [data-edge="se"] {
+  inset: auto 0 0 auto;
+  width: 8px;
+  height: 8px;
+}
+
+.hovering-tab-edges > [data-edge="sw"] {
+  inset: auto auto 0 0;
+  width: 8px;
+  height: 8px;
+}
+
+.hovering-tab-edges > [data-edge="nw"] {
+  inset: 0 auto auto 0;
+  width: 8px;
+  height: 8px;
+}
+
+/* With what there is to know about the tab in its corner. */
+.hovering-tab-icon {
+  position: relative;
+  flex: none;
+  display: flex;
+}
+
+.hovering-tab-mark {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: currentColor;
+  pointer-events: none;
+}

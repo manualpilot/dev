@@ -53,10 +53,14 @@ export type TabArea = "main" | "bottom";
 export type Side = "left" | "right";
 
 /** The parts of the page that show one of their views at a time. */
-export type Area = TabArea | Side;
+export type DockArea = TabArea | Side;
+
+/** Where a view can be. The hovering tabs are on top of the other areas, and any number of them can show. */
+export type Area = DockArea | "hovering";
 
 export const SIDES: readonly Side[] = ["left", "right"];
-export const AREAS: readonly Area[] = ["main", "bottom", ...SIDES];
+export const DOCK_AREAS: readonly DockArea[] = ["main", "bottom", ...SIDES];
+export const AREAS: readonly Area[] = [...DOCK_AREAS, "hovering"];
 
 export function isSide(area: Area): area is Side {
   return area === "left" || area === "right";
@@ -138,7 +142,12 @@ export const SIDE_VIEWS: Record<Side, readonly View[]> = {
   ],
 };
 
+/** Whether a view is for a tab, also while that is an icon, and not one that the side panels have at first. */
+export function isTab(id: string) {
+  return !SIDES.some((side) => SIDE_VIEWS[side].some((view) => view.id === id));
+}
+
 /** The areas that a view can be in. Only a tab can go to all of them. */
 export function findAreas(id: string) {
-  return SIDES.some((side) => SIDE_VIEWS[side].some((view) => view.id === id)) ? SIDES : AREAS;
+  return isTab(id) ? AREAS : SIDES;
 }

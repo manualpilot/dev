@@ -98,8 +98,8 @@ function ResultList({ title, result, opened }: ResultListProps) {
     const name = `${session}/${path}` as const;
     // A preview has no lines.
     setPreview(name, false);
-    flushSync(() => latestTabs.current.openFile(path));
-    focusView("main");
+    const area = flushSync(() => latestTabs.current.openFile(path));
+    focusView(area);
     loadMonaco().then(
       (monaco) => findFile(monaco, name).select(toEditorRange(line)),
       // This shows in place of the text.

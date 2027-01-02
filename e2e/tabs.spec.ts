@@ -131,8 +131,8 @@ for (const area of AREAS) {
       const dragged = workbench.tabs(other).nth(1);
       const name = await dragged.innerText();
       const start = await dragged.boundingBox();
-      const end = await workbench.view(area).boundingBox();
-      if (!start || !end) throw new Error("the tab or the empty area is not visible");
+      const end = await workbench.tabSpace(area).boundingBox();
+      if (!start || !end) throw new Error("the tab or the empty row is not visible");
       await page.mouse.move(start.x + 20, start.y + 10);
       await page.mouse.down();
       await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 5 });
@@ -296,19 +296,18 @@ test("a tab dragged from the bottom panel to the main section shows there, also 
   await expectMoved();
 });
 
-test("a tab can be dropped on the view below the other tabs, and go back the same way", async ({
+test("moving an inactive tab to the other area leaves the active one as it is", async ({
   page,
   workbench,
 }) => {
   const [main, bottom] = [workbench.tabs("Main section"), workbench.tabs("Bottom panel")];
-  await workbench.dragTabOver("Main section", 2, 2, 100);
+  await workbench.dragTabOver("Main section", 2, 2);
   await page.mouse.up();
   await expect(main).toHaveText(["file-1", "file-2"]);
   await expect(bottom).toHaveText(["Terminal 1", "Terminal 2", "file-3", "Terminal 3"]);
-  // Moving an inactive tab leaves the active one as it is.
   await expect(main.nth(0)).toHaveAttribute("aria-selected", "true");
 
-  await workbench.dragTabOver("Bottom panel", 2, 1, 100);
+  await workbench.dragTabOver("Bottom panel", 2, 1);
   await page.mouse.up();
   await expect(main).toHaveText(["file-1", "file-3", "file-2"]);
   await expect(bottom).toHaveText(["Terminal 1", "Terminal 2", "Terminal 3"]);
@@ -333,14 +332,19 @@ test("a dragged tab follows the pointer out of its row, and nothing changes when
     page.mouse.move(second.x + 20 + x, second.y + 10 + y, { steps: 5 });
   const tabAt = (x: number, y: number) => ({ x: second.x + x, y: second.y + y });
 
-  // Over the view of its own area, its place in the row stays open.
+  // A bit beside its own row, its place there stays open.
   await moveBy(0, 0);
   await page.mouse.down();
-  await moveBy(30, 100);
-  await expect.poll(boxes).toEqual(before.with(1, tabAt(30, 100)));
+  await moveBy(30, 40);
+  await expect.poll(boxes).toEqual(before.with(1, tabAt(30, 40)));
 
-  // Over the other area, the gap is in the row there, and the one in its own row closes.
-  const down = target.y - second.y + 80;
+  // Where there is no row, it has no place in any.
+  await moveBy(30, 100);
+  await expect.poll(boxes).toEqual(before.with(1, tabAt(30, 100)).with(2, second));
+  await expect(page.locator("[data-drop]")).toHaveCount(0);
+
+  // Over the other row, the gap is there.
+  const down = target.y - second.y + 5;
   await moveBy(-60, down);
   await expect.poll(async () => (await boxes())[1]).toEqual(tabAt(-60, down));
   await expect.poll(async () => (await boxes())[2]).toEqual(second);
@@ -353,7 +357,7 @@ test("a dragged tab follows the pointer out of its row, and nothing changes when
   await expect(bottom).toHaveText(["Terminal 1", "Terminal 2", "Terminal 3"]);
 });
 
-test("a tab let go over its own area goes back to its place without being selected", async ({
+test("a tab let go beside its own row goes back to its place without being selected", async ({
   page,
   workbench,
 }) => {
@@ -363,6 +367,7 @@ test("a tab let go over its own area goes back to its place without being select
   await page.mouse.move(box.x + 20, box.y + 10);
   await page.mouse.down();
   await page.mouse.move(box.x + 20, box.y + 120, { steps: 5 });
+  await page.mouse.move(box.x + 20, box.y + 45, { steps: 5 });
   await page.mouse.up();
   await expect.poll(() => main.nth(1).boundingBox()).toEqual(box);
   await expect(main).toHaveText(["file-1", "file-2", "file-3"]);
@@ -411,7 +416,7 @@ for (const area of AREAS) {
   });
 }
 
-test("a tab stays in the main section while the bottom panel is closed", async ({ page, workbench }) => {
+test("a tab cannot go to the bottom panel while that is closed", async ({ page, workbench }) => {
   await workbench.closeButton("Bottom panel").click();
   const main = workbench.tabs("Main section");
   const box = await main.nth(0).boundingBox();
@@ -420,7 +425,9 @@ test("a tab stays in the main section while the bottom panel is closed", async (
   await page.mouse.down();
   await page.mouse.move(box.x + 20, (page.viewportSize()?.height ?? 0) - 5, { steps: 5 });
   await page.mouse.up();
-  await expect(main).toHaveText(["file-1", "file-2", "file-3"]);
+  await expect(main).toHaveText(["file-2", "file-3"]);
+  await expect(workbench.hoveringItems()).toHaveText(["file-1"]);
+  await workbench.hovering("file-1").minimizeButton.click();
   await workbench.openButton("Bottom panel").click();
   await expect(workbench.tabs("Bottom panel")).toHaveCount(3);
 });

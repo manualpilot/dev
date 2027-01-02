@@ -39,9 +39,9 @@ export function MarkdownPreview({ name, model, title }: MarkdownPreviewProps) {
     if (anchor !== undefined) goToAnchor(target, anchor);
     const lines = toLines(anchor ?? "");
     if (lines && !isImage(path)) selectLines(target, lines);
-    flushSync(() => tabs.openFile(path));
+    const area = flushSync(() => tabs.openFile(path));
     // The link that had it is gone.
-    focusView("main");
+    focusView(area);
   });
 
   useEffect(() => {

@@ -4,13 +4,16 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { Doc, type Map as SharedMap } from "yjs";
 import { WINDOW_ID } from "./api.ts";
 
-const SERVER_URL = `${window.location.origin.replace(/^http/, "ws")}/api/documents?window=${WINDOW_ID}`;
+const SERVER_URL = `${window.location.origin.replace(/^http/, "ws")}/api/documents?window=${encodeURIComponent(WINDOW_ID)}`;
 
 /**
  * When to try to connect again, in milliseconds. The page cannot be used until then, so the time between two tries
  * stays short.
  */
 const RETRY = { delay: 500, minDelay: 500, maxDelay: 2000 };
+
+/** What the windows that have a document open tell each other about themselves. It ends with the window. */
+export type Awareness = NonNullable<HocuspocusProvider["awareness"]>;
 
 /** Connects to a document. That happens again each time that the server cannot be reached for a while. */
 export function connect(name: DocumentName, options: Partial<HocuspocusProviderConfiguration>) {
@@ -21,6 +24,7 @@ interface SharedDocument<Name> {
   /** The one that it was opened with, which can be from before the name changed. */
   name: Name;
   doc: Doc;
+  awareness: Awareness | null;
   /** What the server has sent to everyone that has the document open. A message has only the parts that are new. */
   status: Readonly<Record<string, unknown>>;
   /** False while this is still the document from before the name changed. Changes to that one go nowhere. */
@@ -47,7 +51,8 @@ export function useSharedDocument<Name extends DocumentName>(name: Name, onMessa
       setShared((before) => (before && before.connected !== connected ? { ...before, connected } : before));
     const provider = connect(name, {
       document: doc,
-      onSynced: () => setShared({ name, doc, status, live: true, connected: true }),
+      onSynced: () =>
+        setShared({ name, doc, awareness: provider.awareness, status, live: true, connected: true }),
       onConnect: () => setConnected(true),
       onDisconnect: () => setConnected(false),
       onStateless: ({ payload }) => {

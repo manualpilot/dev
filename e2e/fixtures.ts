@@ -41,7 +41,7 @@ export function tabTitle(area: TabArea, view: number) {
 
 /** Finds and drives the panels of the application frame (packages/web/src/layout/Workbench.tsx). */
 export class Workbench {
-  constructor(private readonly page: Page) {}
+  constructor(readonly page: Page) {}
 
   /** Goes to the page of a workspace and waits for the frame, which only shows once it has the layout. */
   async open(path = WORKSPACE) {
@@ -438,6 +438,49 @@ export class Workbench {
     await this.page.mouse.move(end.x + end.width / 2 + offset.x, end.y + end.height / 2 + offset.y, {
       steps: 5,
     });
+  }
+
+  /** Drags a tab of an area to a point on the page where there is no list. The tab is a position, counting from 0. */
+  async hoverTab(area: TabArea, index: number, x: number, y: number) {
+    await this.settle();
+    const box = await this.tabs(area).nth(index).boundingBox();
+    if (!box) throw new Error("the tab is not visible");
+    await this.page.mouse.move(box.x + 20, box.y + 10);
+    await this.page.mouse.down();
+    await this.page.mouse.move(x + 20, y + 10, { steps: 5 });
+    await this.page.mouse.up();
+  }
+
+  /** A hovering tab that shows, by its title, and what is in it. */
+  hovering(title: string) {
+    const window = this.page
+      .locator(".hovering-tab")
+      .and(this.page.getByRole("region", { name: title, exact: true }));
+    return {
+      window,
+      title: window.locator(".hovering-tab-title"),
+      /** From left to right. */
+      buttons: window.locator(".hovering-tab-header").getByRole("button"),
+      popOutButton: window.getByRole("button", { name: "Pop out" }),
+      maximizeButton: window.getByRole("button", { name: "Maximize" }),
+      restoreButton: window.getByRole("button", { name: "Restore" }),
+      minimizeButton: window.getByRole("button", { name: "Minimize" }),
+      closeButton: window.getByRole("button", { name: `Close ${title}` }),
+      edge: (name: string) => window.locator(`[data-edge="${name}"]`),
+      input: window.getByRole("textbox", { name: title, exact: true }),
+    };
+  }
+
+  /** The names of the hovering tabs in the bottom bar, from left to right. */
+  hoveringItems() {
+    return this.bar("bottom").getByRole("toolbar", { name: "Hovering tabs" }).getByRole("button");
+  }
+
+  /** What is between the bars on the edges of the page, which is all that hovering tabs can cover. */
+  async room() {
+    const box = await this.page.locator(".workbench-content").boundingBox();
+    if (!box) throw new Error("the page does not show");
+    return box;
   }
 
   /** The names of the icons in the bar on a side, from top to bottom. */

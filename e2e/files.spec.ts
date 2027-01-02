@@ -336,6 +336,30 @@ test.describe("without a save after a pause", () => {
     await expect.poll(read).toBe("Read me1");
     await expect(workbench.unsavedMarks(MAIN)).toHaveCount(0);
   });
+
+  test("a file that is not saved has a circle on its tab, in every window, which leaves the tab as it is", async ({
+    context,
+    page,
+    workbench,
+  }) => {
+    await row(page, "README.md").click();
+    const other = new Workbench(await openOther(context, "README.md", "Read me"));
+    const marks = workbench.unsavedMarks(MAIN);
+    const tab = workbench.tabs(MAIN).nth(0);
+    await goToEnd(page, "README.md");
+    await expect(marks).toHaveCount(0);
+    const before = await tab.boundingBox();
+    await page.keyboard.type("1");
+    await expect(marks).toHaveCount(1);
+    await expect(other.unsavedMarks(MAIN)).toHaveCount(1);
+    expect(await tab.boundingBox()).toEqual(before);
+    const mark = await marks.boundingBox();
+    const name = await tab.locator("span").first().boundingBox();
+    expect((mark?.x ?? 0) + (mark?.width ?? 0)).toBeLessThan(name?.x ?? 0);
+    await page.keyboard.press("Control+s");
+    await expect(marks).toHaveCount(0);
+    await expect(other.unsavedMarks(MAIN)).toHaveCount(0);
+  });
 });
 
 test("a change to the file goes together with what is typed at the same time", async ({
@@ -985,29 +1009,6 @@ test("a renamed file stays in its directory, with what was typed, and shows in o
   await expect(text(page, "b.ts")).toHaveText("# Title");
   await expect.poll(() => readFileSync(join(repository, "docs/b.ts"), "utf8")).toBe("# Title");
   expect(readdirSync(join(repository, "docs"))).toEqual(["b.ts"]);
-});
-
-test("a file that is not saved has a circle on its tab, in every window, which leaves the tab as it is", async ({
-  context,
-  page,
-  workbench,
-}) => {
-  await row(page, "README.md").click();
-  const other = new Workbench(await openOther(context, "README.md", "Read me"));
-  const marks = workbench.unsavedMarks(MAIN);
-  const tab = workbench.tabs(MAIN).nth(0);
-  await goToEnd(page, "README.md");
-  await expect(marks).toHaveCount(0);
-  const before = await tab.boundingBox();
-  await page.keyboard.type("1");
-  await expect(marks).toHaveCount(1);
-  await expect(other.unsavedMarks(MAIN)).toHaveCount(1);
-  expect(await tab.boundingBox()).toEqual(before);
-  const mark = await marks.boundingBox();
-  const name = await tab.locator("span").first().boundingBox();
-  expect((mark?.x ?? 0) + (mark?.width ?? 0)).toBeLessThan(name?.x ?? 0);
-  await expect(marks).toHaveCount(0);
-  await expect(other.unsavedMarks(MAIN)).toHaveCount(0);
 });
 
 test("a tab with a file that cannot be saved only closes after it is confirmed", async ({
