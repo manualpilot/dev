@@ -138,7 +138,7 @@ function toCommand(name: string, docs: CommandDocs): DatabaseCommand {
   // Some are only a sign, as in "XADD key * field value".
   const options = all.flatMap(({ token }) => (token && /^[a-z]/i.test(token) ? [token.toUpperCase()] : []));
   return {
-    name: name.replace("|", " ").toUpperCase(),
+    name: name.replaceAll("|", " ").toUpperCase(),
     options: [...new Set(options)],
     ...(hasKey && { hasKey }),
     ...(hasMoreKeys && { hasMoreKeys }),

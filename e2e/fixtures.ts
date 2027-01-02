@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { spawn } from "node:child_process";
-import { rmSync, writeFileSync } from "node:fs";
+import { closeSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import { test as base, expect, type Locator, type Page, type WebSocketRoute } from "@playwright/test";
@@ -662,10 +662,14 @@ interface Fixtures {
   failOnPageErrors: undefined;
 }
 
-/** Starts the server on a free port, with a database that only has the password, and returns its address. */
+/**
+ * Starts the server on a free port, with a database that only has the password, and returns its address. Its errors go
+ * to a file, as some tests cause them on purpose, and they would show between the results.
+ */
 async function startServer(
   databasePath: string,
   configHome: string,
+  logPath: string,
   {
     shell,
     saveDelay,
@@ -673,6 +677,7 @@ async function startServer(
     variables,
   }: { shell: string; saveDelay: number; hasSandboxes: boolean; variables: Record<string, string> },
 ) {
+  const log = openSync(logPath, "w");
   const server = spawn("dist/mp-dev", {
     env: {
       ...process.env,
@@ -685,13 +690,17 @@ async function startServer(
       PS1: "$ ",
       ...variables,
     },
-    stdio: ["ignore", "pipe", "inherit"],
+    stdio: ["ignore", "pipe", log],
   });
+  closeSync(log);
+  const exited = new Promise<void>((resolve) => server.once("exit", () => resolve()));
   const url = await new Promise<string>((resolve, reject) => {
     server.once("error", reject);
-    server.once("exit", (code) => reject(new Error(`the server stopped with code ${code}`)));
+    server.once("exit", (code) =>
+      reject(new Error(`the server stopped with code ${code}\n${readFileSync(logPath, "utf8")}`)),
+    );
     let output = "";
-    server.stdout.on("data", (data) => {
+    server.stdout?.on("data", (data) => {
       output += data;
       const address = /Listening on (\S+)/.exec(output)?.[1];
       if (address) resolve(address);
@@ -702,7 +711,11 @@ async function startServer(
   db.query("INSERT INTO password (id, hash) VALUES (1, ?)").run(await Bun.password.hash(PASSWORD));
   if (!hasSandboxes) turnSandboxesOff(db);
   db.close();
-  return { url, stop: () => server.kill() };
+  const stop = async () => {
+    server.kill();
+    await exited;
+  };
+  return { url, stop };
 }
 
 export const test = base.extend<Fixtures>({
@@ -723,13 +736,18 @@ export const test = base.extend<Fixtures>({
   otherRepository: async ({ root }, use) => use(initRepository(join(root, "other"))),
 
   // Every test has a server of its own, as all browsers that use the same one have the same layout.
-  server: async ({ root, repository, shellName, saveDelay, hasAllIcons, hasSandboxes, hasRust }, use) => {
+  server: async (
+    { root, repository, shellName, saveDelay, hasAllIcons, hasSandboxes, hasRust },
+    use,
+    testInfo,
+  ) => {
     // The profile of the user that runs the tests could do anything. So could that of the system, which some builds of
     // bash load even with another file, unless they load none at all.
     const shell = join(root, shellName);
     const options = shellName === "bash" ? '--rcfile "$ENV"' : "--norc";
     writeFileSync(shell, `#!/bin/sh\nexec bash --noprofile ${options}\n`, { mode: 0o755 });
-    const server = await startServer(join(root, "test.sqlite"), join(root, "config"), {
+    const logPath = join(root, "server.log");
+    const server = await startServer(join(root, "test.sqlite"), join(root, "config"), logPath, {
       // A sandbox has nothing of the directory of the test, and no profile either.
       shell: hasSandboxes ? "/bin/bash" : shell,
       saveDelay,
@@ -756,7 +774,9 @@ export const test = base.extend<Fixtures>({
       if (!hasAllIcons) await placeIcons(testServer, { search: hidden, "data-sources": hidden });
       await use(testServer);
     } finally {
-      server.stop();
+      await server.stop();
+      const body = Bun.stripANSI(readFileSync(logPath, "utf8"));
+      if (body) await testInfo.attach("server log", { body, contentType: "text/plain" });
     }
   },
 

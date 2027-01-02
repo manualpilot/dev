@@ -32,6 +32,11 @@ test("every part has its place in the text, also while quotes are still open", (
   expect(tokenizeRedis('"a\\').map(({ text }) => text)).toEqual(['"a\\']);
 });
 
+test("a lot of white space does not take long", () => {
+  const space = " ".repeat(100_000);
+  expect(splitCommands(`${space}# a\nGET${space}#`)).toEqual([["GET", "#"]]);
+});
+
 test.each([
   ["a\\n", "a\\n"],
   ['"a\\n\\x41\\q\\"\\\\"', 'a\nAq"\\'],

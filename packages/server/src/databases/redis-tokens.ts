@@ -8,9 +8,12 @@ export interface RedisToken {
   end: number;
 }
 
-/** As redis-cli reads them, where quotes can also start within an argument. Only a whole line can be a comment. */
+/**
+ * As redis-cli reads them, where quotes can also start within an argument. Only a whole line can be a comment. Double
+ * quotes that are still open can end with a backslash that has nothing after it.
+ */
 const TOKENS =
-  /(?<comment>(?<=(?:^|\n)[^\S\n]*)#[^\n]*)|(?<end>\n)|(?<argument>(?:"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)|'(?:\\'|[^'])*(?:'|$)|[^\s"'])+)/g;
+  /(?<comment>#(?<=(?:^|\n)[^\S\n]*#)[^\n]*)|(?<end>\n)|(?<argument>(?:"(?:\\[\s\S]|[^"\\])*["\\]?|'(?:\\'|[^'])*(?:'|$)|[^\s"'])+)/g;
 
 /** Splits a text into the parts that Redis sees in it. The web app uses this too. */
 export function tokenizeRedis(text: string): RedisToken[] {
