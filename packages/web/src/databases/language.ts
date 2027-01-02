@@ -1,8 +1,10 @@
+import type { DatabaseKind, DatabaseSchema } from "@manualpilot/mp-dev-server/databases";
 import type { languages } from "modern-monaco/editor-core";
 import { loadMonaco, type Monaco } from "../files/monaco.ts";
-import { type Suggestion, suggest } from "./completions.ts";
+import { type Suggestion, type Suggestions, suggest } from "./completions.ts";
 import { DIALECTS } from "./dialects.ts";
 import { parseQueryName } from "./query-views.ts";
+import { suggestRedis } from "./redis-completions.ts";
 import { getSchema } from "./schemas.ts";
 
 let isSetUp = false;
@@ -28,36 +30,29 @@ function registerDialects(monaco: Monaco) {
     column: CompletionItemKind.Field,
     function: CompletionItemKind.Function,
     setting: CompletionItemKind.Property,
+    key: CompletionItemKind.Field,
   };
 
-  for (const dialect of Object.values(DIALECTS)) {
-    const pairs = [
-      { open: "(", close: ")" },
-      { open: "[", close: "]" },
-      { open: "'", close: "'", notIn: ["string", "comment"] },
-      { open: '"', close: '"', notIn: ["string", "comment"] },
-      ...(dialect.kind === "postgres" ? [] : [{ open: "`", close: "`", notIn: ["string", "comment"] }]),
-    ];
-    monaco.languages.setLanguageConfiguration(dialect.kind, {
-      comments: { lineComment: "--", blockComment: ["/*", "*/"] },
-      brackets: [["(", ")"]],
-      autoClosingPairs: pairs,
-      surroundingPairs: pairs,
-    });
-    monaco.languages.registerCompletionItemProvider(dialect.kind, {
-      triggerCharacters: [".", " ", dialect.quote],
+  const register = (
+    kind: DatabaseKind,
+    triggerCharacters: string[],
+    isQuote: (character: string | undefined) => boolean,
+    suggestAt: (text: string, offset: number, schema: DatabaseSchema | undefined) => Suggestions,
+  ) => {
+    monaco.languages.registerCompletionItemProvider(kind, {
+      triggerCharacters,
       provideCompletionItems: (model, position, { triggerCharacter }) => {
-        const sql = model.getValue();
+        const text = model.getValue();
         const offset = model.getOffsetAt(position);
         // The path is a / with the name of the document after it.
         const query = parseQueryName(model.uri.path.slice(1));
         const schema = query && getSchema(`${query.session}:${query.sourceId}`);
-        const { items, start, end, isExpected } = suggest(sql, offset, schema, dialect);
+        const { items, start, end, isExpected } = suggestAt(text, offset, schema);
         // A space comes after every word, and most of the time nobody looks for something then.
         if (triggerCharacter === " " && !isExpected) return { suggestions: [] };
         const range = monaco.Range.fromPositions(model.getPositionAt(start), model.getPositionAt(end));
-        const isCall = sql[offset] === "(";
-        const isQuoted = sql[start] === dialect.quote;
+        const isCall = text[offset] === "(";
+        const isQuoted = isQuote(text[start]);
         return {
           suggestions: items.map(({ type, label, insert = label, detail }, index) => ({
             label: detail === undefined ? label : { label, description: detail },
@@ -72,5 +67,39 @@ function registerDialects(monaco: Monaco) {
         };
       },
     });
+  };
+
+  for (const dialect of Object.values(DIALECTS)) {
+    const pairs = [
+      { open: "(", close: ")" },
+      { open: "[", close: "]" },
+      ...toPairs("'", '"', ...(dialect.kind === "postgres" ? [] : ["`"])),
+    ];
+    monaco.languages.setLanguageConfiguration(dialect.kind, {
+      comments: { lineComment: "--", blockComment: ["/*", "*/"] },
+      brackets: [["(", ")"]],
+      autoClosingPairs: pairs,
+      surroundingPairs: pairs,
+    });
+    register(
+      dialect.kind,
+      [".", " ", dialect.quote],
+      (character) => character === dialect.quote,
+      (text, offset, schema) => suggest(text, offset, schema, dialect),
+    );
   }
+
+  monaco.languages.setLanguageConfiguration("redis", {
+    comments: { lineComment: "#" },
+    autoClosingPairs: toPairs("'", '"'),
+    surroundingPairs: toPairs("'", '"'),
+    // A key is one word, also with the colons in it.
+    wordPattern: /[^\s"']+/,
+  });
+  register("redis", [" ", '"'], (character) => character === '"', suggestRedis);
+}
+
+/** What the editor closes by itself, unless it is a part of a text. */
+function toPairs(...quotes: readonly string[]) {
+  return quotes.map((quote) => ({ open: quote, close: quote, notIn: ["string", "comment"] }));
 }

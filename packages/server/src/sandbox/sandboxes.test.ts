@@ -26,6 +26,7 @@ import { openTerminals } from "../terminals.ts";
 import { createOpenApp } from "../test-app.ts";
 import { createMysql, hasMysqlPort } from "../test-mysql.ts";
 import { createPostgres, hasPostgresPort } from "../test-postgres.ts";
+import { createRedis, hasRedisPort } from "../test-redis.ts";
 import { createTemporaryDirectory, git, hasSandboxes, initRepository } from "../test-repository.ts";
 import { openSandboxes, type SandboxStatus } from "./sandboxes.ts";
 
@@ -705,9 +706,29 @@ describeSandboxes("a workspace with a sandbox", () => {
     expect(result).toMatchObject({ error: `unable to open database: ${outside}` });
   });
 
-  for (const { kind, hasPort, create, sleep } of [
-    { kind: "postgres", hasPort: hasPostgresPort, create: createPostgres, sleep: "SELECT pg_sleep(30)" },
-    { kind: "mysql", hasPort: hasMysqlPort, create: () => createMysql(), sleep: "SELECT SLEEP(30)" },
+  const selectOne = "SELECT 1 AS a";
+  for (const { kind, hasPort, create, one, sleep } of [
+    {
+      kind: "postgres",
+      hasPort: hasPostgresPort,
+      create: createPostgres,
+      one: selectOne,
+      sleep: "SELECT pg_sleep(30)",
+    },
+    {
+      kind: "mysql",
+      hasPort: hasMysqlPort,
+      create: () => createMysql(),
+      one: selectOne,
+      sleep: "SELECT SLEEP(30)",
+    },
+    {
+      kind: "redis",
+      hasPort: hasRedisPort,
+      create: () => createRedis(),
+      one: 'EVAL "return 1" 0',
+      sleep: "BLPOP nothing 30",
+    },
   ] as const) {
     test.skipIf(!hasPort)(
       `a query only gets to a server that the sandbox can connect to, and stops there too: ${kind}`,
@@ -729,7 +750,7 @@ describeSandboxes("a workspace with a sandbox", () => {
 
           const query = (text: string, signal?: AbortSignal) =>
             api["data-sources"]({ id: 1 }).query.post({ session: "session-1", text }, { fetch: { signal } });
-          expect((await query("SELECT 1 AS a")).data?.results).toMatchObject([{ rows: [[1]] }]);
+          expect((await query(one)).data?.results).toMatchObject([{ rows: [[1]] }]);
           const waiting = new AbortController();
           const endless = query(sleep, waiting.signal);
           while ((await countRunning(sleep)) === 0) await Bun.sleep(50);

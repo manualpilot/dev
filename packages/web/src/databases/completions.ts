@@ -5,7 +5,17 @@ import { isTable, needsSchema } from "./object-nodes.ts";
 
 /** Something that can come next in a query. */
 export interface Suggestion {
-  type: "keyword" | "type" | "table" | "view" | "index" | "trigger" | "column" | "function" | "setting";
+  type:
+    | "keyword"
+    | "type"
+    | "table"
+    | "view"
+    | "index"
+    | "trigger"
+    | "column"
+    | "function"
+    | "setting"
+    | "key";
   /** What shows, which is also what is looked for in what was typed. */
   label: string;
   /** What goes in the text, if that is something else. */

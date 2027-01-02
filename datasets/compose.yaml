@@ -38,3 +38,26 @@ services:
       test: healthcheck.sh --connect --innodb_initialized
       interval: 1s
       retries: 60
+
+  redis:
+    image: redis:8-alpine
+    command: redis-server --requirepass test
+    environment:
+      # For redis-cli.
+      REDISCLI_AUTH: test
+    ports: ["127.0.0.1:16379:6379"]
+    healthcheck:
+      test: redis-cli ping | grep PONG
+      interval: 1s
+      retries: 60
+
+  valkey:
+    image: valkey/valkey:9-alpine
+    command: valkey-server --requirepass test
+    environment:
+      VALKEYCLI_AUTH: test
+    ports: ["127.0.0.1:16380:6379"]
+    healthcheck:
+      test: valkey-cli ping | grep PONG
+      interval: 1s
+      retries: 60

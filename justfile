@@ -14,6 +14,8 @@ sqlite_options := "json_object('file', '" + sqlite_file + "')"
 postgres_options := "json_object('host', '127.0.0.1', 'port', 15432, 'user', 'postgres', 'password', 'test', 'database', 'shop')"
 mysql_options := "json_object('host', '127.0.0.1', 'port', 13306, 'user', 'root', 'password', 'test', 'database', 'shop')"
 mariadb_options := "json_object('host', '127.0.0.1', 'port', 13307, 'user', 'root', 'password', 'test', 'database', 'shop')"
+redis_options := "json_object('host', '127.0.0.1', 'port', 16379, 'password', 'test', 'database', 0)"
+valkey_options := "json_object('host', '127.0.0.1', 'port', 16380, 'password', 'test', 'database', 0)"
 
 [private]
 default:
@@ -34,7 +36,7 @@ datasets: check-database
     # Also if something below fails.
     trap down EXIT
     {{ just }} start
-    {{ just }} sqlite fill-postgres fill-mysql fill-mariadb
+    {{ just }} sqlite fill-postgres fill-mysql fill-mariadb fill-redis fill-valkey
     echo "The datasets are there until Ctrl+C"
     {{ compose }} logs --follow --tail 0
 
@@ -64,8 +66,22 @@ mariadb: check-database (start "mariadb") fill-mariadb
 fill-mariadb: && (add "mariadb" "mysql" mariadb_options)
     cat datasets/mysql.sql datasets/mariadb.sql | {{ compose }} exec -T --env MYSQL_PWD=test mariadb mariadb shop
 
+# Start Redis with a new dataset and add it as a data source
+redis: check-database (start "redis") fill-redis
+
+[private]
+fill-redis: && (add "redis" "redis" redis_options)
+    cat datasets/valkey.lua datasets/redis.lua | {{ compose }} exec -T redis redis-cli -e --eval /dev/stdin
+
+# Start Valkey with a new dataset and add it as a data source
+valkey: check-database (start "valkey") fill-valkey
+
+[private]
+fill-valkey: && (add "valkey" "redis" valkey_options)
+    {{ compose }} exec -T valkey valkey-cli -e --eval /dev/stdin < datasets/valkey.lua
+
 # Remove the test datasets, with their servers and data sources
-datasets-down: check-database (remove "sqlite" sqlite_options) (remove "postgres" postgres_options) (remove "mysql" mysql_options) (remove "mysql" mariadb_options)
+datasets-down: check-database (remove "sqlite" sqlite_options) (remove "postgres" postgres_options) (remove "mysql" mysql_options) (remove "mysql" mariadb_options) (remove "redis" redis_options) (remove "redis" valkey_options)
     {{ compose }} down --volumes
     rm -f "{{ sqlite_file }}"
 

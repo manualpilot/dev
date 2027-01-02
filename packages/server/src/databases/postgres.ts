@@ -1,3 +1,4 @@
+import { userInfo } from "node:os";
 import { readConnectionUrl } from "./connection-url.ts";
 import { POSTGRES_COMMAND } from "./postgres-command.ts";
 import type { PostgresRequest } from "./postgres-process.ts";
@@ -29,6 +30,7 @@ export interface PostgresOptions {
 
 /** The databases on a Postgres server. Each request has a process of its own, as it says there. */
 export const postgres: Driver<PostgresOptions> = {
+  name: ({ database }) => database,
   // The password is only for the server.
   describe: ({ host, port, user, database }) => `${user}@${host}:${port}/${database}`,
   readSchema: (options, place, signal) => request<DatabaseSchema>({ kind: "schema", options }, place, signal),
@@ -47,7 +49,8 @@ export async function findPostgres(url: string, place: DatabasePlace) {
 export function parseConnectionUrl(url: string): PostgresOptions {
   const found = readConnectionUrl(url, ["postgres", "postgresql"]);
   if (!found) throw new DatabaseError("Enter a URL like postgres://user:password@host:5432/database");
-  const { host, port, user, password, database, parameters } = found;
+  const { host, port, password, database, parameters } = found;
+  const user = found.user || userInfo().username;
   const pick = <Value extends string>(name: string, values: readonly Value[]) => {
     const value = parameters.get(name);
     if (value === null) return;

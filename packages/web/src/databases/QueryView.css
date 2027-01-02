@@ -22,6 +22,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  container-type: inline-size;
   border-top: 1px solid var(--mantine-color-default-border);
 }
 
@@ -46,6 +47,8 @@
 
 .database-table :is(th, td) {
   max-width: 22.5rem;
+  /* That of one line, also for a row with only empty texts. */
+  height: calc(1.125rem + 5px);
   padding: 2px 8px;
   border: 0 solid var(--mantine-color-default-border);
   border-width: 0 1px 1px 0;
@@ -58,6 +61,7 @@
 
 .database-table th {
   position: sticky;
+  z-index: 1;
   top: 0;
   background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
   font-weight: 600;
@@ -81,4 +85,57 @@
   outline-offset: -1px;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.database-keys {
+  width: 100%;
+}
+
+/* What a key has gets all of the width that is left. More than about ten lines of it scroll. */
+.database-table td:has(> .database-value) {
+  max-width: none;
+}
+
+.database-value {
+  /* One that is too wide scrolls too, and does not make the column wider for all others. */
+  contain: inline-size;
+  min-width: 10rem;
+  max-height: 15rem;
+  overflow: auto;
+  /* The names of its columns go below those of the outer table. */
+  isolation: isolate;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* A table in it is as wide as the cell, which has the lines around it, and its last column has all that is left. */
+.database-value .database-table {
+  width: 100%;
+}
+
+.database-value :is(th, td) {
+  width: 1px;
+}
+
+.database-value :is(th, td):last-child {
+  width: auto;
+  min-width: 8rem;
+  max-width: none;
+  border-right-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: pre-wrap;
+}
+
+.database-value tr:last-child > td {
+  border-bottom-width: 0;
+}
+
+/* There is always room for what the keys have. */
+.database-keys > tbody > tr > td:first-child {
+  max-width: min(22.5rem, 50cqw);
+}
+
+.database-table td:has(> .database-value > .database-table) {
+  padding: 0;
 }

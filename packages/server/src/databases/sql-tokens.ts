@@ -1,4 +1,4 @@
-import type { DatabaseKind } from "./types.ts";
+import type { SqlKind } from "./types.ts";
 
 /** A part of a text in SQL. White space has none. */
 export interface SqlToken {
@@ -18,7 +18,7 @@ const WORD = /(?<word>[A-Za-z_\x80-\uffff][\w$\x80-\uffff]*)/;
 const SYMBOL = /(?<symbol>[^\s])/;
 
 /** What is in quotes can go on until the end, while it is being typed. */
-const TOKENS: Readonly<Record<DatabaseKind, RegExp>> = {
+const TOKENS: Readonly<Record<SqlKind, RegExp>> = {
   sqlite: join(
     /(?<comment>--[^\n]*|\/\*[\s\S]*?(?:\*\/|$))/,
     /(?<string>[xX]?'[^']*(?:''[^']*)*(?:'|$))/,
@@ -63,7 +63,7 @@ function join(...patterns: readonly RegExp[]) {
 }
 
 /** Splits a text into the parts that the database sees in it. The web app uses this too. */
-export function tokenizeSql(sql: string, kind: DatabaseKind): SqlToken[] {
+export function tokenizeSql(sql: string, kind: SqlKind): SqlToken[] {
   const tokens: SqlToken[] = [];
   const pattern = new RegExp(TOKENS[kind]);
   /** Only if it is another one than the semicolon. */
@@ -118,7 +118,7 @@ export function isWord(token: SqlToken | undefined, ...words: readonly string[])
 }
 
 /** Splits a text into its statements, without those that are empty. The ones in another one are a part of that. */
-export function splitStatements(sql: string, kind: DatabaseKind): SqlToken[][] {
+export function splitStatements(sql: string, kind: SqlKind): SqlToken[][] {
   const isOpen = { sqlite: isOpenTrigger, postgres: isOpenBody, mysql: isOpenRoutine }[kind];
   const statements: SqlToken[][] = [];
   let statement: SqlToken[] = [];

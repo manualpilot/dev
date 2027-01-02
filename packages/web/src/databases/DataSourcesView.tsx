@@ -12,15 +12,16 @@ import { removeDataSource, renameDataSource } from "./data-source-actions.ts";
 import { ObjectLabel, SourceLabel } from "./ObjectLabel.tsx";
 import {
   canOpen,
-  isTable,
+  getOpenMap,
   listOpenAtFirst,
   type ObjectNode,
   toSourceNode,
   toSourceValue,
 } from "./object-nodes.ts";
-import { showRows } from "./queries.ts";
+import { replaceQuery } from "./queries.ts";
 import { toDataSourceId } from "./query-views.ts";
 import { RemoveDataSourceModal } from "./RemoveDataSourceModal.tsx";
+import { toRowsQuery } from "./rows-query.ts";
 import { loadSchema, useSchemas } from "./schemas.ts";
 import "./DataSourcesView.css";
 
@@ -31,16 +32,15 @@ const isChevron = ({ target }: MouseEvent) =>
 
 /**
  * The databases that the session can query, each with what is in it. A click on one shows its query, and the one with a
- * query that shows is the selected one here. A double click on a table shows its rows there. If there are more queries
- * for a database, it is the one that was used last. What is open is in the document of the session, so it is the same in
- * every browser.
+ * query that shows is the selected one here. A double click on a table, a key or the prefix of some keys shows what is in
+ * it there. If there are more queries for a database, it is the one that was used last. What is open is in the document
+ * of the session, so it is the same in every browser.
  */
 export function DataSourcesView() {
   const { name: session, doc, dataSources = NONE } = useCurrentSession();
   const { shown, openQuery, addQuery } = useTabAreas();
   const latestTabs = useLatestTabAreas();
-  // Those that nobody has opened or closed yet are not in it.
-  const openMap = doc.getMap<boolean>("open-database-objects");
+  const openMap = getOpenMap(doc);
   const changed = useSharedMap(openMap);
   const open = useMemo(
     () => ({ ...Object.fromEntries(listOpenAtFirst(dataSources).map((value) => [value, true])), ...changed }),
@@ -133,9 +133,10 @@ export function DataSourcesView() {
     };
     // Both of its clicks come first, after which what is open is the same as before.
     const handleDoubleClick = (event: MouseEvent) => {
-      if (isChevron(event) || !("object" in content) || !isTable(content.object)) return;
+      const text = isChevron(event) || !("object" in content) ? undefined : toRowsQuery(content);
+      if (text === undefined) return;
       const { id } = openQuery(source.id);
-      showRows(`${session}:${id}`, source.kind, { schema: content.schema, name: content.object.name });
+      replaceQuery(`${session}:${id}`, text);
     };
     const rowProps = { ...elementProps, onClick: handleClick, onDoubleClick: handleDoubleClick };
 

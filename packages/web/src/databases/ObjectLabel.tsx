@@ -7,6 +7,7 @@ import {
   IconColumns3,
   IconDatabaseOff,
   IconEye,
+  IconFolder,
   IconKey,
   IconListSearch,
   IconSchema,
@@ -22,6 +23,8 @@ const ICONS: Record<Exclude<DatabaseObject["type"], "group">, Icon> = {
   index: IconListSearch,
   trigger: IconBolt,
   column: IconColumns3,
+  prefix: IconFolder,
+  key: IconKey,
 };
 
 /** The logos are among the icons for files. */
@@ -29,6 +32,7 @@ const LOGOS: Record<DatabaseKind, string> = {
   sqlite: "/api/icons/file_type_sqlite",
   postgres: "/api/icons/file_type_pgsql",
   mysql: "/api/icons/file_type_mysql",
+  redis: "/api/icons/file_type_redis",
 };
 const MARIADB_LOGO = "/api/icons/file_type_mariadb";
 

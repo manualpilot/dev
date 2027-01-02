@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { readName, splitStatements, tokenizeSql } from "./sql-tokens.ts";
-import type { DatabaseKind } from "./types.ts";
+import type { SqlKind } from "./types.ts";
 
 /** The texts of the statements, from the first to the last of their tokens. */
-function split(sql: string, kind: DatabaseKind = "sqlite") {
+function split(sql: string, kind: SqlKind = "sqlite") {
   return splitStatements(sql, kind).map((tokens) => sql.slice(tokens[0]?.start, tokens.at(-1)?.end));
 }
 

@@ -46,7 +46,7 @@ export function QueryView({ id, title }: { id: QueryId; title: string }) {
   const { name: session, doc, dataSources } = useCurrentSession();
   const source = dataSources?.find((source) => source.id === toDataSourceId(id));
   const name = `${session}:${id}` as const;
-  const { result, running } = useQuery(name);
+  const { result, text, running } = useQuery(name);
   const canStop = useDelay(running, STOP_DELAY);
   const lineHeight = findLineHeight(usePreferences().fonts.editor.size);
   const { height, minHeight, setHeight, reset } = useQueryHeight(doc, id, lineHeight);
@@ -116,7 +116,8 @@ export function QueryView({ id, title }: { id: QueryId; title: string }) {
               </Text>
             )}
           </div>
-          {result && <QueryResults result={result} />}
+          {/* Those of another query start from the top. */}
+          {result && <QueryResults key={text} result={result} />}
         </section>
       </Splitter.Pane>
     </Splitter>

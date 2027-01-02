@@ -5,8 +5,10 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { mysql } from "../packages/server/src/databases/mysql.ts";
 import { postgres } from "../packages/server/src/databases/postgres.ts";
+import { redis } from "../packages/server/src/databases/redis.ts";
 import { createMysql, MYSQL_SERVERS } from "../packages/server/src/test-mysql.ts";
 import { createPostgres, hasPostgres, hasPostgresPort } from "../packages/server/src/test-postgres.ts";
+import { createRedis, REDIS_SERVERS } from "../packages/server/src/test-redis.ts";
 import { expect, holdAnswers, test, Workbench } from "./fixtures.ts";
 
 const MAIN = "Main section";
@@ -92,7 +94,7 @@ class Databases {
   }
 
   /** Opens the modal to add a data source. */
-  async add(kind: "SQLite" | "Postgres" | "MySQL / MariaDB" = "SQLite") {
+  async add(kind: "SQLite" | "Postgres" | "MySQL / MariaDB" | "Redis / Valkey" = "SQLite") {
     await this.addButton().click();
     await this.kinds().filter({ hasText: kind }).click();
     const modal = this.page.getByRole("dialog", { name: "Add data source" });
@@ -233,7 +235,7 @@ test("a data source is added by the path of its file, which is suggested", async
   await expect(databases.addButton()).toBeFocused();
 
   await page.keyboard.press("Enter");
-  await expect(databases.kinds()).toHaveText(["SQLite", "Postgres", "MySQL / MariaDB"]);
+  await expect(databases.kinds()).toHaveText(["SQLite", "Postgres", "MySQL / MariaDB", "Redis / Valkey"]);
   await expect(page.getByRole("menu", { name: "Add data source" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(databases.kinds()).toHaveCount(0);
@@ -280,6 +282,30 @@ test("the tree has what is in the database, as it is after a query or a refresh"
   await expect(databases.rows()).toHaveText(["app.db", `There is no file '${file}'`]);
 });
 
+test("a data source that was not added in the page is closed at first, and stays open once it is opened", async ({
+  page,
+  root,
+}) => {
+  await databases.open();
+  const other = join(root, "other.db");
+  change(other, "CREATE TABLE elsewhere (a)");
+  // As the justfile adds the test datasets.
+  const db = new Database(join(root, "test.sqlite"));
+  db.run(
+    `INSERT INTO data_sources (workspace_id, kind, name, options)
+     SELECT id, 'sqlite', 'other.db', json_object('file', ?) FROM workspaces`,
+    [other],
+  );
+  db.close();
+  await page.reload();
+  await expect(databases.rows()).toHaveText([...TABLES, "other.db"]);
+  await databases.row("other.db").click();
+  const opened = [...TABLES, "other.db", "Tables", "elsewhere"];
+  await expect(databases.rows()).toHaveText(opened);
+  await page.reload();
+  await expect(databases.rows()).toHaveText(opened);
+});
+
 test("the arrow keys go through the tree, and Enter shows a data source", async ({ page, workbench }) => {
   await databases.open();
   await workbench.tabs(MAIN).first().click({ button: "middle" });
@@ -293,6 +319,26 @@ test("the arrow keys go through the tree, and Enter shows a data source", async 
   await page.keyboard.press("Enter");
   await expect(workbench.tabs(MAIN)).toHaveText(["app.db"]);
   await expect(databases.rows()).toHaveText(TABLES);
+});
+
+test("the results of another query start from the top, and those of the same one stay where they are", async ({
+  page,
+}) => {
+  const count = (from: number) =>
+    `WITH RECURSIVE n (i) AS (SELECT ${from} UNION ALL SELECT i + 1 FROM n LIMIT 200) SELECT i FROM n`;
+  await databases.open();
+  await databases.run(count(1));
+  const first = databases.cells().first();
+  await expect(first).toHaveText("1");
+  await databases.cells().last().scrollIntoViewIfNeeded();
+  await expect(first).not.toBeInViewport();
+  const answer = page.waitForResponse(/\/query$/);
+  await page.keyboard.press("Control+Enter");
+  await answer;
+  await expect(databases.cells().last()).toBeInViewport();
+  await databases.run(count(2));
+  await expect(first).toHaveText("2");
+  await expect(first).toBeInViewport();
 });
 
 test("a double click on a table shows its rows, in the place of the query that was there", async ({
@@ -735,6 +781,9 @@ test("the sessions have the same data sources, each with its own data, query and
   await expect(workbench.tabs(MAIN)).toHaveCount(0);
   await page.getByRole("button", { name: "Data Sources", exact: true }).click();
   const otherFile = join(root, "config/mp-dev/worktrees/e2e-other/app.db");
+  // It was added in the other one.
+  await expect(databases.rows()).toHaveText(["app.db"]);
+  await databases.row("app.db").locator(".data-source-chevron").click();
   await expect(databases.rows()).toHaveText(["app.db", `There is no file '${otherFile}'`]);
   copyFileSync(file, otherFile);
   change(otherFile, "DROP TABLE posts; UPDATE users SET name = 'Joan'");
@@ -987,6 +1036,96 @@ for (const [name, server] of MYSQL_SERVERS) {
       await expect(databases.row("later")).toBeVisible();
       await databases.run("DROP TABLE later");
       await expect(databases.row("later")).toHaveCount(0);
+    });
+  });
+}
+
+for (const [name, server] of REDIS_SERVERS) {
+  test.describe(`a ${name} database`, () => {
+    test.skip(!server, "there is no URL for one");
+
+    let database: Awaited<ReturnType<typeof createRedis>>;
+    let source: string;
+    test.beforeAll(async () => {
+      database = await createRedis(server);
+      source = redis.name(database.options);
+      const { client } = database;
+      await client.send("HSET", ["user:1", "name", "Ada", "city", "London"]);
+      await client.send("HSET", ["user:2", "name", "Grace"]);
+      await client.send("SET", ["user:full name", "Ada Lovelace"]);
+      await client.send("ZADD", ["scores", "1.5", "ada", "2", "grace"]);
+    });
+    test.afterAll(() => database?.drop());
+
+    test.beforeEach(({ page, workbench }) => {
+      databases = new Databases(page, workbench, source);
+    });
+
+    test("is added by its URL, and runs commands", async ({ page, workbench }) => {
+      await page.getByRole("button", { name: "Data Sources", exact: true }).click();
+      const { modal, urlInput } = await databases.add("Redis / Valkey");
+      await expect(urlInput).toBeFocused();
+      await urlInput.fill("localhost");
+      await urlInput.press("Enter");
+      await expect(modal).toContainText("Enter a URL like redis://");
+      await urlInput.fill(database.url);
+      await urlInput.press("Enter");
+      await expect(databases.editor()).toBeFocused();
+      await expect(workbench.tabs(MAIN)).toHaveText([source]);
+      await expect(databases.rows()).toHaveText([source, "user:", "scoreszset"]);
+      await databases.expectLogo(source, "file_type_redis");
+      await databases.row(source).getByText(source).hover();
+      await expect(page.getByRole("tooltip")).toHaveText(redis.describe(database.options));
+
+      await databases.row("user:").dblclick();
+      await expect(databases.text()).toHaveText("SCAN 0 MATCH user:* COUNT 1000000");
+      await expect(databases.cells()).toHaveText([
+        // A cell with a table, and then those in it.
+        ...["user:1", /Ada.*London/, "name", "Ada", "city", "London"],
+        ...["user:2", /Grace/, "name", "Grace"],
+        ...["user:full name", "Ada Lovelace"],
+      ]);
+      await expect(databases.rows()).toHaveText([source, "user:", "scoreszset"]);
+      await databases.row("scores").dblclick();
+      await expect(databases.text()).toHaveText("ZRANGE scores 0 99 WITHSCORES");
+      await expect(databases.cells()).toHaveText(["ada", "1.5", "grace", "2"]);
+
+      await databases.run("GET scores");
+      await expect(databases.results().getByRole("alert")).toContainText("WRONGTYPE");
+      await databases.run("BLPOP nothing 0");
+      await databases.results().getByRole("button", { name: "Stop" }).click();
+      await expect(databases.results().getByRole("alert")).toHaveText("The query was stopped");
+      await expect.poll(() => database.countRunning("BLPOP nothing 0")).toBe(0);
+      await databases.run("SET later 1");
+      await expect(databases.row("later")).toBeVisible();
+      await databases.run("DEL later");
+      await expect(databases.row("later")).toHaveCount(0);
+    });
+
+    test("suggests its commands and keys", async ({ page }) => {
+      await page.getByRole("button", { name: "Data Sources", exact: true }).click();
+      const { urlInput } = await databases.add("Redis / Valkey");
+      await urlInput.fill(database.url);
+      await urlInput.press("Enter");
+      await expect(databases.row("scores")).toBeVisible();
+      await databases.editor().focus();
+      await page.keyboard.type("hgeta");
+      await expect(databases.suggestions().first()).toHaveText("hgetall");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type(" ");
+      await expect(databases.suggestions()).toHaveText(["scores", "user:1", "user:2", "user:full name"]);
+      await page.keyboard.type("user:2");
+      await expect(databases.suggestions()).toHaveText(["user:2"]);
+      await page.keyboard.press("Tab");
+      await expect(databases.text()).toHaveText("hgetall user:2");
+      await page.keyboard.press("Control+Enter");
+      await expect(databases.cells()).toHaveText(["name", "Grace"]);
+
+      await databases.write("GET ");
+      await page.keyboard.type("ful");
+      await expect(databases.suggestions()).toHaveText(["user:full name"]);
+      await page.keyboard.press("Tab");
+      await expect(databases.text()).toHaveText('GET "user:full name"');
     });
   });
 }

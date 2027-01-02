@@ -1,15 +1,16 @@
-import type { DatabaseKind, QueryResult } from "@manualpilot/mp-dev-server/databases";
+import type { QueryResult } from "@manualpilot/mp-dev-server/databases";
 import type { QueryDocumentName, SessionDocumentName } from "@manualpilot/mp-dev-server/documents";
 import { api } from "../api.ts";
 import { loadMonaco } from "../files/monaco.ts";
 import { findFile } from "../files/open-files.ts";
-import { DIALECTS, selectRows, type TableName } from "./dialects.ts";
 import { parseQueryName } from "./query-views.ts";
 import { SharedStates, useSharedStates } from "./shared-states.ts";
 
 interface QueryState {
   /** What came of the last query in this window. */
   result?: QueryResult;
+  /** The text of that query. */
+  text?: string;
   /** Stops the one that runs. */
   running?: AbortController;
 }
@@ -31,7 +32,7 @@ export async function runQuery(name: QueryDocumentName, text: string) {
   queries.set(name, { ...before, running });
   const finish = (result: QueryResult) => {
     // The tab can be closed by now.
-    if (queries.getAll().get(name)?.running === running) queries.set(name, { result });
+    if (queries.getAll().get(name)?.running === running) queries.set(name, { result, text });
   };
   const fail = (error: string) => finish({ results: [], error, duration: 0 });
   running.signal.addEventListener("abort", () => fail("The query was stopped"));
@@ -54,11 +55,10 @@ export function stopQuery(name: QueryDocumentName) {
 }
 
 /**
- * Puts the query for the rows of a table or a view in the place of another one, and runs it. If that one still runs, it
- * stops. The text is there once it shows.
+ * Puts a query in the place of another one, and runs it. If that one still runs, it stops. The text is there once it
+ * shows.
  */
-export function showRows(name: QueryDocumentName, kind: DatabaseKind, table: TableName) {
-  const text = selectRows(table, DIALECTS[kind]);
+export function replaceQuery(name: QueryDocumentName, text: string) {
   const { running, ...others } = queries.getAll().get(name) ?? {};
   // Without this first, it would show that it was stopped.
   if (running) queries.set(name, others);

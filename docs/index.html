@@ -391,7 +391,9 @@ bun run dev</code></pre>
                 Runs the unit tests. Here and in the browser tests, those about Postgres are skipped without
                 <code>TEST_POSTGRES_URL</code>, the URL of a server of version 15 or later, with a user who can create
                 databases. In the same way, those about MySQL and MariaDB need <code>TEST_MYSQL_URL</code>, for version
-                8 or later, and <code>TEST_MARIADB_URL</code>, for version 10.11 or later.
+                8 or later, and <code>TEST_MARIADB_URL</code>, for version 10.11 or later. Those about Redis and Valkey
+                need <code>TEST_REDIS_URL</code> and <code>TEST_VALKEY_URL</code>, both for version 7.2 or later. They
+                only use databases that are empty.
               </td>
             </tr>
             <tr>

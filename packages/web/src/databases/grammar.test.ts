@@ -3,6 +3,7 @@ import { type Highlighter, initShiki } from "modern-monaco/shiki";
 import darkPlus from "tm-themes/themes/dark-plus.json";
 import { DIALECTS, type Dialect } from "./dialects.ts";
 import { createGrammar } from "./grammar.ts";
+import { REDIS_GRAMMAR } from "./redis-grammar.ts";
 
 /** What the theme has these colors for. */
 const COLORS: Record<string, string> = {
@@ -19,13 +20,13 @@ let highlighter: Highlighter;
 
 beforeAll(async () => {
   highlighter = await initShiki({
-    langs: Object.values(DIALECTS).map(createGrammar),
+    langs: [...Object.values(DIALECTS).map(createGrammar), REDIS_GRAMMAR],
     themes: [darkPlus as never],
   });
 });
 
 /** The parts of a line that have a color, with what that is for. */
-function color(line: string, lang: Dialect["kind"] = "sqlite") {
+function color(line: string, lang: Dialect["kind"] | "redis" = "sqlite") {
   const [tokens] = highlighter.codeToTokensBase(line, { lang, theme: "dark-plus" });
   return (tokens as { content: string; color: string }[])
     .filter(({ content }) => content.trim())
@@ -113,4 +114,25 @@ test("MySQL has strings, names and comments of its own", () => {
     "number 40101",
     "keyword SET",
   ]);
+});
+
+test("a command for Redis has a color, and what it gets has one if it is a string or a number", () => {
+  const colorRedis = (line: string) => color(line, "redis");
+  expect(colorRedis('set user:1 "a\\n\\x00b" EX 10')).toEqual([
+    "keyword set",
+    'string "a',
+    "escape \\n\\x00",
+    'string b"',
+    "number 10",
+  ]);
+  expect(colorRedis("  CONFIG GET maxmemory")).toEqual(["keyword CONFIG GET"]);
+  expect(colorRedis("JSON.GET 'it\\'s' $.a -1.5")).toEqual([
+    "keyword JSON.GET",
+    "string 'it",
+    "escape \\'",
+    "string s'",
+    "number -1.5",
+  ]);
+  expect(colorRedis("# it's 1 GET")).toEqual(["comment # it's 1 GET"]);
+  expect(colorRedis("GET # 2a")).toEqual(["keyword GET"]);
 });

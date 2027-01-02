@@ -1,6 +1,5 @@
-import { isUtf8 } from "node:buffer";
 import { SQL } from "bun";
-import { cutText, MAX_BINARY, MAX_ROWS, MAX_SIZE, ROLLED_BACK, readNumber } from "./limits.ts";
+import { cutText, isText, MAX_ROWS, MAX_SIZE, ROLLED_BACK, readBinary, readNumber } from "./limits.ts";
 import type { MysqlOptions } from "./mysql.ts";
 import { createSchemaQuery, toSchema } from "./mysql-schema.ts";
 import { runServerProcess } from "./server-process.ts";
@@ -218,16 +217,6 @@ function findReader({ type, flags }: Column, getValues: () => (Buffer | null | u
 
 function readText(value: Buffer): Cell {
   return cutText(value.toString());
-}
-
-function readBinary(value: Buffer): Cell {
-  return { binary: value.toString("hex", 0, MAX_BINARY), size: value.length };
-}
-
-/** Whether this can be a text, which has no control characters other than tabs and line breaks. */
-function isText(value: Buffer) {
-  const hasControl = value.subarray(0, 1000).some((byte) => byte < 32 && ![9, 10, 13].includes(byte));
-  return !hasControl && isUtf8(value);
 }
 
 /** Whether an error is that there is no connection, or not anymore. */

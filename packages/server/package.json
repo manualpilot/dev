@@ -22,6 +22,8 @@
     "./licenses": "./src/licenses.ts",
     "./open-directories": "./src/open-directories.ts",
     "./preferences": "./src/preferences.ts",
+    "./redis-reads": "./src/databases/redis-reads.ts",
+    "./redis-tokens": "./src/databases/redis-tokens.ts",
     "./sandboxes": "./src/sandbox/sandboxes.ts",
     "./search": "./src/search/types.ts",
     "./search-pattern": "./src/search/pattern.ts",

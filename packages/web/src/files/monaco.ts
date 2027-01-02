@@ -5,6 +5,7 @@ import darkPlus from "tm-themes/themes/dark-plus.json";
 import lightPlus from "tm-themes/themes/light-plus.json";
 import { DIALECTS } from "../databases/dialects.ts";
 import { createGrammar } from "../databases/grammar.ts";
+import { REDIS_GRAMMAR } from "../databases/redis-grammar.ts";
 import { installServices } from "../language-servers/models.ts";
 import { setUpLanguageServers } from "../language-servers/set-up.ts";
 
@@ -47,7 +48,7 @@ function startHighlighter() {
   return initShiki({
     cdn: window.location.origin,
     themes: Object.values(THEMES) as TextmateTheme[],
-    langs: Object.values(DIALECTS).map(createGrammar),
+    langs: [...Object.values(DIALECTS).map(createGrammar), REDIS_GRAMMAR],
   });
 }
 

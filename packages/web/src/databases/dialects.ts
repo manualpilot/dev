@@ -1,9 +1,9 @@
-import type { DatabaseKind } from "@manualpilot/mp-dev-server/databases";
+import type { SqlKind } from "@manualpilot/mp-dev-server/databases";
 
-/** The language of the queries for one kind of database. */
+/** The language of the queries for one kind of database, if that is SQL. */
 export interface Dialect {
   /** Also the name of the language in the editor. */
-  kind: DatabaseKind;
+  kind: SqlKind;
   /** What is suggested, which can be more than one word. */
   keywords: readonly string[];
   /** The other words that have a meaning. Those that are also common names are only above, together with another word. */
@@ -365,14 +365,14 @@ const MYSQL: Dialect = {
   quote: "`",
 };
 
-export const DIALECTS: Readonly<Record<DatabaseKind, Dialect>> = {
+export const DIALECTS: Readonly<Record<SqlKind, Dialect>> = {
   sqlite: SQLITE,
   postgres: POSTGRES,
   mysql: MYSQL,
 };
 
 /** How many rows a query for all of a table asks for. The user can change that in the text. */
-const ROW_LIMIT = 100;
+export const ROW_LIMIT = 100;
 
 /** All words that have a meaning, in uppercase. In a query, other things need quotes if they have such a name. */
 export function listWords({ keywords, otherWords }: Dialect) {

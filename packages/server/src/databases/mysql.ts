@@ -1,3 +1,4 @@
+import { userInfo } from "node:os";
 import { readConnectionUrl } from "./connection-url.ts";
 import { MYSQL_COMMAND } from "./mysql-command.ts";
 import type { MysqlRequest } from "./mysql-process.ts";
@@ -41,6 +42,7 @@ const SSL_MODES: Readonly<Record<string, SslMode>> = {
 
 /** The databases on a MySQL or MariaDB server. Each request has a process of its own, as it says there. */
 export const mysql: Driver<MysqlOptions> = {
+  name: ({ host, database }) => database ?? host,
   // The password is only for the server.
   describe: ({ host, port, user, database }) =>
     `${user}@${host}:${port}${database === undefined ? "" : `/${database}`}`,
@@ -69,7 +71,7 @@ export function parseMysqlUrl(url: string): MysqlOptions {
   return {
     host: parameters.get("socket") || host || "localhost",
     port: port ?? 3306,
-    user,
+    user: user || userInfo().username,
     ...(password && { password }),
     ...(database && { database }),
     ...(sslMode && { sslMode }),

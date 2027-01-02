@@ -1,4 +1,4 @@
-import { isAbsolute, relative, resolve } from "node:path";
+import { basename, isAbsolute, relative, resolve } from "node:path";
 import { expandHome } from "../directories.ts";
 import { getServerCommand } from "../sandbox/bubblewrap.ts";
 import { readAnswer } from "./answers.ts";
@@ -20,6 +20,7 @@ export interface SqliteOptions {
 
 /** The databases that are a file for SQLite. Each request has a process of its own, as it says there. */
 export const sqlite: Driver<SqliteOptions> = {
+  name: ({ file }) => basename(file),
   describe: ({ file }) => file,
   readSchema: ({ file }, place, signal) =>
     request<DatabaseSchema>({ kind: "schema", file: resolve(place.worktree, file) }, place, signal),

@@ -60,9 +60,15 @@ const MORE_FILES = {
 export function collectIcons(): Record<string, string> {
   const directory = join(findVscodeIcons(), "icons");
   const files = readdirSync(directory).filter((file) => file.endsWith(".svg"));
-  return Object.fromEntries(
+  const icons = Object.fromEntries(
     files.map((file) => [file.slice(0, -".svg".length), readFileSync(join(directory, file), "utf8")]),
   );
+  return { ...icons, file_type_redis: cutLogo(icons.folder_type_redis) };
+}
+
+/** Takes the logo out of the icon for a directory, as there is none for a file. The first shape is the directory. */
+function cutLogo(icon = "") {
+  return icon.replace(/viewBox="[^"]*"/, 'viewBox="9.5 10.5 22 22"').replace(/<path[^>]*>/, "");
 }
 
 /** Which of the icons is for what. This is for use as a macro too. */

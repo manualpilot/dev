@@ -8,11 +8,13 @@ import { useLatestTabAreas } from "../layout/useTabAreas.ts";
 import { useCurrentSession } from "../sessions/CurrentSession.tsx";
 import { DirectoryInput } from "../workspaces/DirectoryInput.tsx";
 import { addServer, addSqlite } from "./data-source-actions.ts";
+import { openAdded } from "./object-nodes.ts";
 
 const NAMES: Record<DatabaseKind, string> = {
   sqlite: "SQLite",
   postgres: "Postgres",
   mysql: "MySQL / MariaDB",
+  redis: "Redis / Valkey",
 };
 const KINDS = Object.keys(NAMES) as DatabaseKind[];
 
@@ -23,6 +25,7 @@ export function AddDataSource() {
   const [kind, setKind] = useState<DatabaseKind>("sqlite");
   const buttonRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const { doc } = useCurrentSession();
   const latestTabs = useLatestTabAreas();
 
   const open = (kind: DatabaseKind) => {
@@ -34,6 +37,7 @@ export function AddDataSource() {
     buttonRef.current?.focus();
   };
   const show = (id: number) => {
+    openAdded(doc, id);
     const { area } = flushSync(() => {
       setOpened(false);
       return latestTabs.current.openQuery(id);

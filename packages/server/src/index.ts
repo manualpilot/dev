@@ -1,6 +1,7 @@
 import { ARCHIVE_COMMAND } from "./archive/archive-command.ts";
 import { MYSQL_COMMAND } from "./databases/mysql-command.ts";
 import { POSTGRES_COMMAND } from "./databases/postgres-command.ts";
+import { REDIS_COMMAND } from "./databases/redis-command.ts";
 import { SQLITE_COMMAND } from "./databases/sqlite-command.ts";
 import { MOUNT_COMMAND } from "./sandbox/mount-command.ts";
 import { NETWORK_COMMAND } from "./sandbox/network-command.ts";
@@ -17,6 +18,9 @@ if (process.argv[2] === SQLITE_COMMAND) {
 } else if (process.argv[2] === MYSQL_COMMAND) {
   const { runMysqlProcess } = await import("./databases/mysql-process.ts");
   await runMysqlProcess();
+} else if (process.argv[2] === REDIS_COMMAND) {
+  const { runRedisProcess } = await import("./databases/redis-process.ts");
+  await runRedisProcess();
 } else if (process.argv[2] === SEARCH_COMMAND) {
   const { runSearchProcess } = await import("./search/search-process.ts");
   await runSearchProcess();

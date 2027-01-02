@@ -1,7 +1,15 @@
 import { expect, test } from "bun:test";
 import type { TreeNodeData } from "@mantine/core";
 import type { DatabaseObject } from "@manualpilot/mp-dev-server/databases";
-import { canOpen, listOpenAtFirst, type ObjectNode, toSourceNode } from "./object-nodes.ts";
+import { Doc } from "yjs";
+import {
+  canOpen,
+  getOpenMap,
+  listOpenAtFirst,
+  type ObjectNode,
+  openAdded,
+  toSourceNode,
+} from "./object-nodes.ts";
 
 const SOURCE = { id: 3, kind: "sqlite", name: "app.db", location: "app.db", revision: 0 } as const;
 
@@ -32,6 +40,14 @@ test("every object has a value of its own, whatever is in its name", () => {
   // The data source, two groups and three tables.
   expect(values.filter(canOpen)).toHaveLength(6);
   expect(values).toEqual(expect.arrayContaining(listOpenAtFirst([SOURCE])));
+});
+
+test("a data source opens when it is added, unless someone has closed it before", () => {
+  const doc = new Doc();
+  openAdded(doc, 3);
+  getOpenMap(doc).set("4", false);
+  openAdded(doc, 4);
+  expect(getOpenMap(doc).toJSON()).toEqual({ "3": true, "4": false });
 });
 
 test("a data source that cannot be read has the reason in it", () => {
@@ -69,7 +85,19 @@ test("what is in a schema has the name of that with it, unless it can go without
   ]);
   const values = listValues(node);
   expect(new Set(values).size).toBe(7);
-  expect(listOpenAtFirst([source])).toEqual(["3", "3/schema:public", "3/schema:public/group:Tables"]);
+  expect(listOpenAtFirst([source])).toEqual(["3/schema:public", "3/schema:public/group:Tables"]);
   expect(values).toEqual(expect.arrayContaining(listOpenAtFirst([source])));
   expect(values.filter(canOpen)).toHaveLength(7);
+});
+
+test("nothing opens in Redis but the data source, as the keys with a prefix are not in the tree", () => {
+  const source = { ...SOURCE, kind: "redis" } as const;
+  const objects: DatabaseObject[] = [
+    { type: "prefix", name: "a:" },
+    { type: "key", name: "a", detail: "hash" },
+  ];
+  const node = toSourceNode(source, { schema: { objects, functions: [], settings: [], keys: ["a", "a:1"] } });
+  expect(listValues(node)).toEqual(["3", "3/prefix:a%3A", "3/key:a"]);
+  expect(listValues(node).filter(canOpen)).toEqual(["3"]);
+  expect(listOpenAtFirst([source])).toEqual([]);
 });
