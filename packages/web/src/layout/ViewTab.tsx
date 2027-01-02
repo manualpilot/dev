@@ -4,6 +4,7 @@ import { StatusMark } from "../terminal/StatusMark.tsx";
 import { TabMenu } from "./TabMenu.tsx";
 import { TabNameInput } from "./TabNameInput.tsx";
 import type { OpenView } from "./useTabAreas.ts";
+import { ViewIcon } from "./ViewIcon.tsx";
 
 interface ViewTabProps {
   tab: OpenView;
@@ -30,7 +31,8 @@ interface ViewTabProps {
 export function ViewTab(props: ViewTabProps) {
   const { tab, active, isOnly, naming, onFocusView, onStartNaming, onSaveName, onStopNaming } = props;
   const { onClose, onCloseAll, onCloseOthers } = props;
-  const { id, title, isUnsaved, status } = tab;
+  const { id, title, icon, isUnsaved, status } = tab;
+  const fileIcon = "fileName" in icon && <ViewIcon icon={icon} size={16} />;
 
   const handleMouseDown = (event: MouseEvent) => {
     // The middle button would scroll the row. A click on the close button would leave the field, and save the name before
@@ -77,11 +79,13 @@ export function ViewTab(props: ViewTabProps) {
         {status && <StatusMark className="view-tabs-status" status={status} />}
         {naming ? (
           <div className="view-tabs-name" data-view-name={id}>
+            {fileIcon}
             <TabNameInput tab={tab} onSave={onSaveName} onClose={onStopNaming} />
           </div>
         ) : (
           <Tabs.Tab
             value={id}
+            leftSection={fileIcon}
             // Otherwise the tab has the focus until the click.
             onMouseDown={(event) => event.preventDefault()}
             onClick={handleClick}

@@ -34,7 +34,7 @@ test("a tab that is not dropped on a list hovers there, also after a reload", as
     await expect(title).toHaveText("two.txt");
     await expect(workbench.hoveringItems()).toHaveText(["two.txt"]);
     await expect(workbench.hoveringItems()).toHaveAttribute("aria-pressed", "true");
-    await expect(workbench.hoveringItems().locator("svg")).toHaveCount(1);
+    await expect(workbench.hoveringItems().locator("img")).toHaveCount(1);
     expect(await boxOf(workbench, "two.txt")).toEqual([400 - room.x, 200 - room.y, 640, 400]);
   };
   await expectHovering();

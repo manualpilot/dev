@@ -45,6 +45,46 @@ function editor(page: Page, name: string) {
   return page.locator(".monaco-editor").filter({ has: page.getByRole("textbox", { name, exact: true }) });
 }
 
+test("the tab of a file has the icon for what it is, wherever it goes", async ({ page, workbench }) => {
+  /** Expects the files in a part of the page to have these icons, and all of them to be there. */
+  const expectIcons = async (place: Locator, names: string[]) => {
+    const read = () =>
+      place
+        .locator("img")
+        .evaluateAll((images: HTMLImageElement[]) =>
+          images.map((image) => (image.naturalWidth > 0 ? image.src.replace(/.*\//, "") : "")),
+        );
+    await expect.poll(read).toEqual(names);
+  };
+  await row(page, "README.md").click();
+  await workbench.addFile("AGENTS.md");
+  await workbench.addFile("other");
+  await workbench.addBuffer();
+  const tabs = workbench.tabs("Main section");
+  const others = ["default_file", "default_file"];
+  await expectIcons(tabs, ["file_type_markdown", "file_type_light_agents", ...others]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expectIcons(tabs, ["file_type_markdown", "file_type_agents", ...others]);
+
+  // A new name can come with another icon.
+  await workbench.renameTab("Main section", 2, "other.ts");
+  await expectIcons(tabs.nth(2), ["file_type_typescript"]);
+
+  await workbench.hoverTab("Main section", 2, 400, 200);
+  await expectIcons(workbench.hovering("other.ts").title, ["file_type_typescript"]);
+  await expectIcons(workbench.hoveringItems(), ["file_type_typescript"]);
+  await workbench.dragTabToIcon(["Main section", 0], ["right", 0]);
+  await page.mouse.up();
+  await expectIcons(workbench.icons("right"), ["file_type_markdown"]);
+
+  // The button of the view that shows is dark on a light page.
+  await page.emulateMedia({ colorScheme: "light" });
+  await expectIcons(tabs.nth(0), ["file_type_light_agents"]);
+  await workbench.dragTabToIcon(["Main section", 0], ["right", 0]);
+  await page.mouse.up();
+  await expectIcons(workbench.icons("right"), ["file_type_agents", "file_type_markdown"]);
+});
+
 test("a click on a file opens it in the main section, and another click goes back to its tab", async ({
   page,
   workbench,
@@ -353,9 +393,12 @@ test.describe("without a save after a pause", () => {
     await expect(marks).toHaveCount(1);
     await expect(other.unsavedMarks(MAIN)).toHaveCount(1);
     expect(await tab.boundingBox()).toEqual(before);
+    // It is in the corner of the icon.
     const mark = await marks.boundingBox();
-    const name = await tab.locator("span").first().boundingBox();
-    expect((mark?.x ?? 0) + (mark?.width ?? 0)).toBeLessThan(name?.x ?? 0);
+    const icon = await tab.locator("img").boundingBox();
+    if (!mark || !icon) throw new Error("the icon does not show");
+    expect(Math.abs(mark.x + mark.width / 2 - (icon.x + icon.width))).toBeLessThanOrEqual(1);
+    expect(Math.abs(mark.y + mark.height / 2 - icon.y)).toBeLessThanOrEqual(1);
     await page.keyboard.press("Control+s");
     await expect(marks).toHaveCount(0);
     await expect(other.unsavedMarks(MAIN)).toHaveCount(0);

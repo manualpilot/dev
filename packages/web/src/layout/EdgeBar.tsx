@@ -8,6 +8,7 @@ import { TabNameInput } from "./TabNameInput.tsx";
 import type { TabActions } from "./useTabActions.tsx";
 import type { OpenView } from "./useTabAreas.ts";
 import { useViewDrop } from "./useViewDrop.ts";
+import { ViewIcon } from "./ViewIcon.tsx";
 import { showItem } from "./view-items.ts";
 import type { Side } from "./views.tsx";
 import "./EdgeBar.css";
@@ -42,7 +43,7 @@ export function EdgeBar({ side, views, activeId, actions, onSelect }: EdgeBarPro
   }, [activeId]);
 
   const renderItem = (view: OpenView) => {
-    const { id, title, icon: Icon, kind, isUnsaved, status, needsUser } = view;
+    const { id, title, icon, kind, isUnsaved, status, needsUser } = view;
     const active = id === activeId;
     const naming = id === actions.renamedId;
     const label = kind ? `${title} (${kind})` : title;
@@ -56,7 +57,7 @@ export function EdgeBar({ side, views, activeId, actions, onSelect }: EdgeBarPro
           aria-pressed={active}
           onClick={() => onSelect(id)}
         >
-          <Icon size={18} />
+          <ViewIcon icon={icon} size={18} onFilled={active} />
         </ActionIcon>
       </Tooltip>
     );

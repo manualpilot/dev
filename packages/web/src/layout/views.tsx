@@ -2,7 +2,6 @@ import {
   type Icon,
   IconDatabase,
   IconDatabaseSearch,
-  IconFile,
   IconListSearch,
   IconListTree,
   IconSearch,
@@ -34,8 +33,8 @@ import { WorktreeView } from "../worktree/WorktreeView.tsx";
 export interface View {
   id: string;
   title: string;
-  /** Stands for it in the bar of a side panel. */
-  icon: Icon;
+  /** Stands for it wherever it has an icon. That of a file goes by its name. */
+  icon: Icon | { fileName: string };
   /**
    * What a tab is for, where "External" is a file outside of the worktree. Undefined for the views that the side panels
    * have at first, which are never a tab.
@@ -71,15 +70,16 @@ export function findTabView(id: string, name?: string, language?: string): View 
   const path = toFilePath(id);
   if (path !== undefined) {
     const title = path.replace(/.*\//s, "");
-    return { id, title, icon: IconFile, kind: "File", content: <FilePage path={path} /> };
+    return { id, title, icon: { fileName: title }, kind: "File", content: <FilePage path={path} /> };
   }
   const externalPath = toExternalPath(id);
   if (externalPath !== undefined) {
-    const title = name ?? externalPath.replace(/.*\//s, "");
+    const fileName = externalPath.replace(/.*\//s, "");
+    const title = name ?? fileName;
     return {
       id,
       title,
-      icon: IconFile,
+      icon: { fileName },
       kind: "External",
       content: <ExternalFilePage path={externalPath} title={title} />,
     };
@@ -87,7 +87,7 @@ export function findTabView(id: string, name?: string, language?: string): View 
   if (isBufferId(id)) {
     const title = name ?? "Buffer";
     const content = <BufferView id={id} title={title} language={language} />;
-    return { id, title, icon: IconFile, kind: "Buffer", content };
+    return { id, title, icon: { fileName: title }, kind: "Buffer", content };
   }
   if (isQueryId(id)) {
     const title = name ?? "Query";

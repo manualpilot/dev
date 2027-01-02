@@ -10,6 +10,7 @@ import { useHoveringDrag } from "./useHoveringDrag.ts";
 import type { TabActions } from "./useTabActions.tsx";
 import { type OpenView, useTabAreas } from "./useTabAreas.ts";
 import { useLanding } from "./useViewDrop.ts";
+import { ViewIcon } from "./ViewIcon.tsx";
 import "./HoveringTabs.css";
 
 const FILLED = { left: 0, top: 0, width: "100%", height: "100%" };
@@ -41,7 +42,7 @@ interface HoveringTabProps {
  * a list of tabs or icons, or out of the browser, and resizes by its edges and corners. Anything that is done in it brings it to the front.
  */
 function HoveringTab({ tab, hovering, actions }: HoveringTabProps) {
-  const { id, title, icon: Icon, isUnsaved, status, content } = tab;
+  const { id, title, icon, isUnsaved, status, content } = tab;
   const { isMaximized, level } = hovering;
   const ref = useRef<HTMLElement>(null);
   const tabs = useTabAreas();
@@ -90,7 +91,7 @@ function HoveringTab({ tab, hovering, actions }: HoveringTabProps) {
           onClick={focus}
         >
           <span className="hovering-tab-icon">
-            <Icon size={16} />
+            <ViewIcon icon={icon} size={16} />
             {isUnsaved && <span className="hovering-tab-mark" role="img" aria-label="Not saved" />}
             {status && <StatusMark className="hovering-tab-mark" status={status} />}
           </span>

@@ -10,6 +10,7 @@ import { TabNameInput } from "./TabNameInput.tsx";
 import type { TabActions } from "./useTabActions.tsx";
 import { type OpenView, useTabAreas } from "./useTabAreas.ts";
 import { useViewDrop } from "./useViewDrop.ts";
+import { ViewIcon } from "./ViewIcon.tsx";
 import { showItem } from "./view-items.ts";
 import "./HoveringBar.css";
 
@@ -42,7 +43,7 @@ export function HoveringBar({ actions }: { actions: TabActions }) {
   };
 
   const renderItem = (tab: OpenView) => {
-    const { id, title, icon: Icon, isUnsaved, status } = tab;
+    const { id, title, icon, isUnsaved, status } = tab;
     const shows = tabs.shown.includes(id);
     const naming = id === actions.renamedId;
     return (
@@ -57,7 +58,7 @@ export function HoveringBar({ actions }: { actions: TabActions }) {
         <div className="hovering-bar-item" data-view={id} data-focused={id === focusedId || undefined}>
           {naming ? (
             <div className="hovering-bar-name" data-view-name={id}>
-              <Icon size={16} />
+              <ViewIcon icon={icon} size={16} />
               <TabNameInput
                 tab={tab}
                 onSave={(name) => actions.saveName(tab, name)}
@@ -70,7 +71,7 @@ export function HoveringBar({ actions }: { actions: TabActions }) {
               size="compact-sm"
               variant={shows ? "filled" : "subtle"}
               color={shows ? undefined : "gray"}
-              leftSection={<Icon size={16} />}
+              leftSection={<ViewIcon icon={icon} size={16} onFilled={shows} />}
               aria-pressed={shows}
               onClick={() => toggle(tab)}
             >
