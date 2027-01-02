@@ -120,7 +120,6 @@ test("the arrow keys move the cursor in the terminal right after a click on its 
   workbench,
 }) => {
   await openTerminal(page, workbench);
-  await run(page, "clear");
   await page.keyboard.type("echo ac");
   await openTerminal(page, workbench, 2);
   await workbench.bottomTab(1).click();
